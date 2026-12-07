@@ -131,6 +131,13 @@ place. The file has the same shape as the Agentfile `settings:` block: the
 top-level `work_policy:` key holds the user Work policy and the top-level
 `checkpoint:` key holds this setting.
 
+If you used `~/.anamnesis/policy.yaml`, move it with `anamnesis migrate
+settings`. Until then, anamnesis reads `policy.yaml` as the user `work_policy`
+while `settings.yaml` has no `work_policy`.
+
+To keep the lead from stopping while other work runs, change `stop_continue`
+to `true`.
+
 ```yaml
 checkpoint:
   enabled: true            # optional: a checkpoint section without it means true
@@ -141,6 +148,7 @@ checkpoint:
   stop_continue: false     # true: hold one Stop for a check (user layer only)
   wake_timer: true         # mention `anamnesis checkpoint wait` in the Stop reason
   max_unproductive: 3      # stop holding Stop after this many checks without progress
+  max_idle_wakes: 6        # stop the wake timer chain after this many wakes without progress
 ```
 
 One project can also set it in the Agentfile:
@@ -217,6 +225,18 @@ Three points use the setting:
    command for the next timer, with the same `--session` and `--for`. Claude
    Code wakes the session when the background command ends. One timer runs per
    session.
+
+   The timer chain stops by itself:
+   - Each wake computes the progress fingerprint. When it is the same as at the
+     last wake (or at the start of the first wait), the idle wake count goes up
+     by one. A change resets it to 0.
+   - When the count reaches `max_idle_wakes` (default 6, about 2 hours at
+     `PT20M`), the wake still prints the prompt, but the last line is
+     "paused: no progress for N wakes" instead of the next command. While this
+     state lasts, `Stop` does not hold a stop to re-arm the timer. Progress
+     ends the pause.
+   - When the linked Work is closed or waits for the user, the wake prints no
+     next command.
 
 Each injection (PostToolBatch, Stop reason, wait output) has the line "Re-check
 the current state with tools. Do not repeat your previous answer." after its
