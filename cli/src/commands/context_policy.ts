@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { anamnesisHome, userPolicyPath } from "../core/anamnesis_home.js";
 import {
-	parseUserWorkPolicy,
+	parseUserPolicyDocument,
 	stringifyUserWorkPolicy,
 	UserWorkPolicyError,
 	type WorkPolicyBundlePreset,
@@ -112,7 +112,7 @@ function plannedStatus(
 	let currentHash: string | null = null;
 	try {
 		currentHash = hashWorkPolicyValue(
-			parseUserWorkPolicy(fs.readFileSync(filePath, "utf8"), filePath),
+			parseUserPolicyDocument(fs.readFileSync(filePath, "utf8"), filePath),
 		);
 	} catch (error) {
 		if (!(error instanceof UserWorkPolicyError)) throw error;

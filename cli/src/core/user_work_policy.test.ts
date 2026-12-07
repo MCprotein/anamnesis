@@ -17,7 +17,9 @@ import {
 	WorkPolicyBundlePreset,
 	workPolicyBundle,
 } from "./user_work_policy.js";
+import { DEFAULT_CHECKPOINT_PROMPT } from "./checkpoint_config.js";
 import { resolveWorkPolicy } from "./work_policy.js";
+import { workSectionsOf } from "./work_policy_document.js";
 
 let root: string;
 let env: NodeJS.ProcessEnv;
@@ -94,11 +96,19 @@ describe("user work policy", () => {
 			},
 			review: { preset: "advisory" },
 			delegation: { parallelism: "auto", max_agents: 4 },
+			checkpoint: {
+				enabled: true,
+				interval: "PT20M",
+				prompt: DEFAULT_CHECKPOINT_PROMPT,
+				stop_continue: false,
+			},
 		});
 		const resolved = resolveWorkPolicy([
 			{
 				kind: "user",
-				config: workPolicyBundle(WorkPolicyBundlePreset.Recommended),
+				config: workSectionsOf(
+					workPolicyBundle(WorkPolicyBundlePreset.Recommended),
+				),
 				source_refs: [],
 			},
 		]);

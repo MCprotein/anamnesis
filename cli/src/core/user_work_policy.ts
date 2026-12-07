@@ -2,11 +2,20 @@ import * as fs from "node:fs";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { userPolicyPath } from "./anamnesis_home.js";
 import {
+	type CheckpointConfig,
+	DEFAULT_CHECKPOINT_PROMPT,
+	PRODUCT_CHECKPOINT_POLICY,
+} from "./checkpoint_config.js";
+import {
 	hashWorkPolicyValue,
 	type WorkPolicyConfig,
 	type WorkPolicyLayer,
-	workPolicyConfigSchema,
 } from "./work_policy.js";
+import {
+	type WorkPolicyDocument,
+	workPolicyDocumentSchema,
+	workSectionsOf,
+} from "./work_policy_document.js";
 
 export const USER_POLICY_SOURCE = "user:policy.yaml";
 
@@ -17,7 +26,7 @@ export type WorkPolicyBundlePreset =
 	(typeof WorkPolicyBundlePreset)[keyof typeof WorkPolicyBundlePreset];
 
 const WORK_POLICY_BUNDLES: Readonly<
-	Record<WorkPolicyBundlePreset, WorkPolicyConfig>
+	Record<WorkPolicyBundlePreset, WorkPolicyDocument>
 > = {
 	[WorkPolicyBundlePreset.Recommended]: {
 		reconciliation: {
@@ -31,6 +40,12 @@ const WORK_POLICY_BUNDLES: Readonly<
 		},
 		review: { preset: "advisory" },
 		delegation: { parallelism: "auto", max_agents: 4 },
+		checkpoint: {
+			enabled: true,
+			interval: PRODUCT_CHECKPOINT_POLICY.interval,
+			prompt: DEFAULT_CHECKPOINT_PROMPT,
+			stop_continue: false,
+		},
 	},
 };
 
@@ -54,7 +69,7 @@ export function parseWorkPolicyBundlePreset(
 
 export function workPolicyBundle(
 	preset: WorkPolicyBundlePreset,
-): WorkPolicyConfig {
+): WorkPolicyDocument {
 	return structuredClone(WORK_POLICY_BUNDLES[preset]);
 }
 
@@ -62,12 +77,20 @@ export interface UserWorkPolicy {
 	path: string;
 	config: WorkPolicyConfig;
 	content_hash: string;
+	checkpoint?: CheckpointConfig;
 }
 
 export function parseUserWorkPolicy(
 	content: string,
 	filePath: string,
 ): WorkPolicyConfig {
+	return workSectionsOf(parseUserPolicyDocument(content, filePath)) ?? {};
+}
+
+export function parseUserPolicyDocument(
+	content: string,
+	filePath: string,
+): WorkPolicyDocument {
 	let raw: unknown;
 	try {
 		raw = parseYaml(content);
@@ -80,7 +103,7 @@ export function parseUserWorkPolicy(
 				: `${filePath}: YAML parse error`,
 		);
 	}
-	const parsed = workPolicyConfigSchema.safeParse(raw ?? {});
+	const parsed = workPolicyDocumentSchema.safeParse(raw ?? {});
 	if (!parsed.success) {
 		const issues = parsed.error.issues
 			.map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`)
@@ -103,11 +126,13 @@ export function readUserWorkPolicy(
 			`${filePath}: cannot read: ${(error as Error).message}`,
 		);
 	}
-	const config = parseUserWorkPolicy(content, filePath);
+	const document = parseUserPolicyDocument(content, filePath);
+	const config = workSectionsOf(document) ?? {};
 	return {
 		path: filePath,
 		config,
 		content_hash: hashWorkPolicyValue(config),
+		...(document.checkpoint ? { checkpoint: document.checkpoint } : {}),
 	};
 }
 
@@ -119,8 +144,8 @@ export function userWorkPolicyLayer(policy: UserWorkPolicy): WorkPolicyLayer {
 	};
 }
 
-export function stringifyUserWorkPolicy(config: WorkPolicyConfig): string {
-	return stringifyYaml(workPolicyConfigSchema.parse(config), {
+export function stringifyUserWorkPolicy(config: WorkPolicyDocument): string {
+	return stringifyYaml(workPolicyDocumentSchema.parse(config), {
 		indent: 2,
 		lineWidth: 100,
 	});

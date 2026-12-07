@@ -150,6 +150,27 @@ describe("migrate policy", () => {
 		expect(fs.readFileSync(path.join(project, "Agentfile"), "utf8")).toContain("work_policy");
 	});
 
+	it("keeps a project checkpoint section when it removes an init default block", () => {
+		configure();
+		const project = makeProject(
+			"checkpointed",
+			`${INIT_DEFAULT_BLOCK}    checkpoint:\n      prompt: Project check.\n`,
+		);
+		const result = migratePolicy({ projectRoot: project, all: false, dryRun: false, env });
+		expect(result.projects[0]?.outcome).toBe(PolicyMigrationOutcome.Removed);
+		const agentfile = readAgentfile(project);
+		expect(agentfile.version === 2 && agentfile.settings?.work_policy).toEqual({
+			checkpoint: { prompt: "Project check." },
+		});
+	});
+
+	it("writes the recommended checkpoint section with stop_continue off", () => {
+		configure();
+		const written = fs.readFileSync(userPolicyPath(env), "utf8");
+		expect(written).toContain("checkpoint:");
+		expect(written).toContain("stop_continue: false");
+	});
+
 	it("keeps a customized block and reports it", () => {
 		configure();
 		const project = makeProject(
@@ -222,6 +243,19 @@ describe("doctor work policy findings", () => {
 		expect(issues).toContainEqual(
 			expect.objectContaining({
 				message: "reconciliation=user review=project delegation=user",
+			}),
+		);
+	});
+
+	it("reports the checkpoint values and their layers", () => {
+		configure();
+		const issues = workPolicyDoctorIssues(makeProject("delta"), env);
+		expect(issues).toContainEqual(
+			expect.objectContaining({
+				severity: "info",
+				code: WorkPolicyDoctorCode.Checkpoint,
+				message:
+					"enabled=true(user) interval=PT20M(user) stop_continue=false(user) prompt=user",
 			}),
 		);
 	});

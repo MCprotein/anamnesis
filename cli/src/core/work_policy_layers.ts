@@ -8,6 +8,10 @@ import {
 	type WorkPolicyLayer,
 	type WorkPolicyLayerKind,
 } from "./work_policy.js";
+import {
+	type WorkPolicyDocument,
+	workSectionsOf,
+} from "./work_policy_document.js";
 
 export const WorkPolicySection = {
 	Reconciliation: "reconciliation",
@@ -56,12 +60,18 @@ export function matchingInitWorkPolicyDefault(
 	);
 }
 
-export function projectWorkPolicyConfig(
+export function projectWorkPolicyDocument(
 	projectRoot: string,
-): WorkPolicyConfig | undefined {
+): WorkPolicyDocument | undefined {
 	if (!findAgentfile(projectRoot)) return undefined;
 	const agentfile = readAgentfile(projectRoot);
 	return agentfile.version === 2 ? agentfile.settings?.work_policy : undefined;
+}
+
+export function projectWorkPolicyConfig(
+	projectRoot: string,
+): WorkPolicyConfig | undefined {
+	return workSectionsOf(projectWorkPolicyDocument(projectRoot));
 }
 
 export function collectWorkPolicyLayers(

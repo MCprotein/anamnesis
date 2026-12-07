@@ -6,6 +6,7 @@ import { userPolicyPath } from "../core/anamnesis_home.js";
 import { readProjectRegistry } from "../core/project_registry.js";
 import { readUserWorkPolicy } from "../core/user_work_policy.js";
 import type { WorkPolicyConfig } from "../core/work_policy.js";
+import { workSectionsOf } from "../core/work_policy_document.js";
 import {
 	matchingInitWorkPolicyDefault,
 	WORK_POLICY_SECTIONS,
@@ -117,8 +118,9 @@ export function migrateProjectPolicy(
 	if (!agentfilePath) return result(PolicyMigrationOutcome.NoAgentfile);
 	const content = fs.readFileSync(agentfilePath, "utf8");
 	const agentfile = parseAgentfile(content);
-	const config =
+	const document =
 		agentfile.version === 2 ? agentfile.settings?.work_policy : undefined;
+	const config = workSectionsOf(document);
 	if (!config) return result(PolicyMigrationOutcome.NoProjectPolicy);
 	const matched = matchingInitWorkPolicyDefault(config);
 	if (!matched) return result(PolicyMigrationOutcome.KeptCustomized);
@@ -138,7 +140,10 @@ export function migrateProjectPolicy(
 		});
 	if (input.dryRun)
 		return result(PolicyMigrationOutcome.WouldRemove, { matchedDefaultSince });
-	const nextContent = withoutProjectWorkPolicy(content);
+	const nextContent = withoutProjectWorkPolicy(
+		content,
+		document?.checkpoint !== undefined,
+	);
 	parseAgentfile(nextContent);
 	const backupPath = writeAgentfileBackup({
 		projectRoot: input.projectRoot,
@@ -153,8 +158,17 @@ export function migrateProjectPolicy(
 	});
 }
 
-function withoutProjectWorkPolicy(content: string): string {
+function withoutProjectWorkPolicy(
+	content: string,
+	keepCheckpoint: boolean,
+): string {
 	const document = parseDocument(content);
-	document.deleteIn(["settings", "work_policy"]);
+	if (!keepCheckpoint) {
+		document.deleteIn(["settings", "work_policy"]);
+		return String(document);
+	}
+	for (const section of WORK_POLICY_SECTIONS) {
+		document.deleteIn(["settings", "work_policy", section]);
+	}
 	return String(document);
 }

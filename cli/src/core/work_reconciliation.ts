@@ -530,7 +530,7 @@ function sortedUnique(values: readonly string[]): string[] {
 	return [...new Set(values)].sort(compareCodeUnits);
 }
 
-function parseIsoDurationMilliseconds(value: string): number {
+export function parseIsoDurationMilliseconds(value: string): number {
 	const match = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(value);
 	if (!match || (!match[1] && !match[2] && !match[3])) {
 		throw new Error(`invalid reconciliation duration: ${value}`);
