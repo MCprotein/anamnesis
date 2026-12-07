@@ -1,7 +1,4 @@
-import * as fs from "node:fs";
-import * as path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { z } from "zod";
 import {
 	CHECKPOINT_FIELDS,
 	CheckpointField,
@@ -18,13 +15,26 @@ import {
 	newCheckpointSessionState,
 	readCheckpointSessionState,
 	recordCheckpoint,
+	unproductiveCount,
 	writeCheckpointSessionState,
 } from "../core/checkpoint_state.js";
+import {
+	acquireWaitLock,
+	processIsAlive,
+	releaseWaitLock,
+	type WaitLock,
+	waitLockPath,
+} from "../core/checkpoint_wait_lock.js";
 import { supportedIsoDuration } from "../core/work_policy.js";
 import { parseIsoDurationMilliseconds } from "../core/work_reconciliation.js";
 import { resolveWorkStateRoot } from "../core/work_storage.js";
 import { sha256 } from "../util/hash.js";
-import { CHECKPOINT_CLIENT_KEY, sessionLedgerHead } from "./checkpoint_hook.js";
+import {
+	CHECKPOINT_CLIENT_KEY,
+	CHECKPOINT_RECHECK_LINE,
+	checkpointWaitCommand,
+	sessionLedgerHead,
+} from "./checkpoint_hook.js";
 
 export interface CheckpointShowResult {
 	schema_version: "anamnesis.checkpoint-show.v1";
@@ -48,7 +58,9 @@ export function showCheckpoint(
 
 export function formatCheckpointShow(result: CheckpointShowResult): string {
 	const width = Math.max(...CHECKPOINT_FIELDS.map((field) => field.length));
-	const rows = CHECKPOINT_FIELDS.filter((field) => field !== CheckpointField.Prompt).map(
+	const rows = CHECKPOINT_FIELDS.filter(
+		(field) => field !== CheckpointField.Prompt,
+	).map(
 		(field) =>
 			`  ${field.padEnd(width)}  ${String(result.policy[field])}  (${result.sources[field]})`,
 	);
@@ -91,16 +103,6 @@ export interface CheckpointWaitResult {
 	lock_path: string | null;
 }
 
-const waitLockSchema = z
-	.object({
-		pid: z.number().int().positive(),
-		session_id: z.string().nullable(),
-		started_at: z.string(),
-		duration_ms: z.number().int().positive(),
-	})
-	.strict();
-type WaitLock = z.infer<typeof waitLockSchema>;
-
 export function parseWaitDuration(value: string): number {
 	if (!supportedIsoDuration.safeParse(value).success) {
 		throw new Error(`--for must be an ISO duration such as PT20M: ${value}`);
@@ -115,10 +117,15 @@ export async function waitCheckpoint(
 	const clock = input.clock ?? Date.now;
 	const pid = input.pid ?? process.pid;
 	const isAlive = input.is_alive ?? processIsAlive;
-	const sleep = input.sleep ?? ((ms: number) => delay(ms).then(() => undefined));
+	const sleep =
+		input.sleep ?? ((ms: number) => delay(ms).then(() => undefined));
 	const before = resolveCheckpointPolicy(input.project_root, env).policy;
 	if (!before.enabled) {
-		return { status: CheckpointWaitStatus.Disabled, output: null, lock_path: null };
+		return {
+			status: CheckpointWaitStatus.Disabled,
+			output: null,
+			lock_path: null,
+		};
 	}
 	const durationMs = input.for_duration
 		? parseWaitDuration(input.for_duration)
@@ -127,19 +134,35 @@ export async function waitCheckpoint(
 	const key = input.session_id
 		? checkpointSessionKey(CHECKPOINT_CLIENT_KEY, input.session_id)
 		: null;
-	if (key) {
-		const session = readCheckpointSessionState(state.state_root, key);
-		if (session && session.unproductive_count >= before.max_unproductive) {
+	const session = key
+		? readCheckpointSessionState(state.state_root, key)
+		: null;
+	if (input.session_id && session) {
+		const count = unproductiveCount(
+			session,
+			checkpointProgressFingerprint({
+				project_root: input.project_root,
+				ledger_head: sessionLedgerHead(
+					{
+						project_root: input.project_root,
+						state_root: input.state_root,
+						client: "claude-code",
+					},
+					input.session_id,
+				),
+			}),
+		);
+		if (count >= before.max_unproductive) {
 			return {
 				status: CheckpointWaitStatus.Paused,
-				output: `anamnesis checkpoint: paused after ${session.unproductive_count} checks without progress; no timer started.`,
+				output: `anamnesis checkpoint: paused after ${count} held stops without progress; no timer started.`,
 				lock_path: null,
 			};
 		}
 	}
-	const lockPath = path.join(
+	const lockPath = waitLockPath(
 		ensureCheckpointStateDir(state.state_root),
-		`wait-${key ?? "project"}.lock`,
+		key,
 	);
 	const record: WaitLock = {
 		pid,
@@ -178,17 +201,6 @@ export async function waitCheckpoint(
 			newCheckpointSessionState(now);
 		const next = recordCheckpoint(current, {
 			now,
-			progress: checkpointProgressFingerprint({
-				project_root: input.project_root,
-				ledger_head: sessionLedgerHead(
-					{
-						project_root: input.project_root,
-						state_root: input.state_root,
-						client: "claude-code",
-					},
-					input.session_id,
-				),
-			}),
 			prompt_hash: sha256(after.prompt),
 		});
 		writeCheckpointSessionState(state.state_root, key, {
@@ -203,98 +215,10 @@ export async function waitCheckpoint(
 		status: CheckpointWaitStatus.Woke,
 		output: [
 			`anamnesis checkpoint (wake timer, ${input.for_duration ?? after.interval}): run this check now, then continue or wait again.`,
+			CHECKPOINT_RECHECK_LINE,
 			after.prompt.trimEnd(),
+			`To wait again, run \`${checkpointWaitCommand(input.session_id, input.for_duration)}\` in the background and stop.`,
 		].join("\n"),
 		lock_path: lockPath,
 	};
-}
-
-export interface WaitLockHeld {
-	holder: WaitLock | null;
-}
-
-export function acquireWaitLock(
-	lockPath: string,
-	record: WaitLock,
-	nowMs: number,
-	isAlive: (pid: number) => boolean,
-): WaitLockHeld | null {
-	const temp = `${lockPath}.${record.pid}.${nowMs}.tmp`;
-	fs.writeFileSync(temp, `${JSON.stringify(record)}\n`, "utf8");
-	try {
-		for (let attempt = 0; attempt < 2; attempt += 1) {
-			try {
-				// comment: link fails when the lock exists, so a complete lock file appears in one step.
-				fs.linkSync(temp, lockPath);
-				return null;
-			} catch (error) {
-				if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-			}
-			const holder = readWaitLock(lockPath);
-			const stale = holder
-				? waitLockIsStale(holder, nowMs, isAlive)
-				: unreadableLockIsStale(lockPath, nowMs, record.duration_ms);
-			if (!stale) return { holder };
-			fs.rmSync(lockPath, { force: true });
-		}
-		return { holder: readWaitLock(lockPath) };
-	} finally {
-		fs.rmSync(temp, { force: true });
-	}
-}
-
-function unreadableLockIsStale(
-	lockPath: string,
-	nowMs: number,
-	durationMs: number,
-): boolean {
-	try {
-		return nowMs - fs.statSync(lockPath).mtimeMs > durationMs * 2;
-	} catch {
-		return true;
-	}
-}
-
-export function waitLockIsStale(
-	holder: WaitLock,
-	nowMs: number,
-	isAlive: (pid: number) => boolean,
-): boolean {
-	const startedMs = Date.parse(holder.started_at);
-	return (
-		!isAlive(holder.pid) ||
-		!Number.isFinite(startedMs) ||
-		nowMs - startedMs > holder.duration_ms * 2
-	);
-}
-
-function readWaitLock(lockPath: string): WaitLock | null {
-	try {
-		const parsed = waitLockSchema.safeParse(
-			JSON.parse(fs.readFileSync(lockPath, "utf8")),
-		);
-		return parsed.success ? parsed.data : null;
-	} catch {
-		return null;
-	}
-}
-
-function releaseWaitLock(lockPath: string, record: WaitLock): void {
-	const holder = readWaitLock(lockPath);
-	if (
-		holder &&
-		holder.pid === record.pid &&
-		holder.started_at === record.started_at
-	) {
-		fs.rmSync(lockPath, { force: true });
-	}
-}
-
-function processIsAlive(pid: number): boolean {
-	try {
-		process.kill(pid, 0);
-		return true;
-	} catch (error) {
-		return (error as NodeJS.ErrnoException).code === "EPERM";
-	}
 }

@@ -2,20 +2,23 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { checkpointProgressFingerprint } from "../core/checkpoint_progress.js";
 import {
 	checkpointSessionKey,
 	newCheckpointSessionState,
 	readCheckpointSessionState,
 	writeCheckpointSessionState,
 } from "../core/checkpoint_state.js";
-import { resolveWorkStateRoot } from "../core/work_storage.js";
 import {
 	acquireWaitLock,
+	waitLockIsStale,
+} from "../core/checkpoint_wait_lock.js";
+import { resolveWorkStateRoot } from "../core/work_storage.js";
+import {
 	CheckpointWaitStatus,
 	formatCheckpointShow,
 	showCheckpoint,
 	waitCheckpoint,
-	waitLockIsStale,
 } from "./checkpoint.js";
 
 const roots: string[] = [];
@@ -26,12 +29,17 @@ afterEach(() => {
 });
 
 function tempDir(): string {
-	const dir = fs.mkdtempSync(path.join(os.tmpdir(), "anamnesis-checkpoint-cmd-"));
+	const dir = fs.mkdtempSync(
+		path.join(os.tmpdir(), "anamnesis-checkpoint-cmd-"),
+	);
 	roots.push(dir);
 	return dir;
 }
 
-function setup(policy: string | null): { root: string; env: NodeJS.ProcessEnv } {
+function setup(policy: string | null): {
+	root: string;
+	env: NodeJS.ProcessEnv;
+} {
 	const home = tempDir();
 	if (policy !== null) {
 		fs.writeFileSync(path.join(home, "policy.yaml"), policy, "utf8");
@@ -43,7 +51,9 @@ const START = Date.parse("2026-12-01T00:00:00.000Z");
 
 describe("checkpoint show", () => {
 	it("shows each value with its layer", () => {
-		const { root, env } = setup("checkpoint:\n  interval: PT15M\n  prompt: Check now.\n");
+		const { root, env } = setup(
+			"checkpoint:\n  interval: PT15M\n  prompt: Check now.\n",
+		);
 		const result = showCheckpoint(root, env);
 		expect(result.policy.interval).toBe("PT15M");
 		expect(result.sources.interval).toBe("user");
@@ -77,7 +87,9 @@ describe("checkpoint wait", () => {
 	});
 
 	it("sleeps for the interval, prints the prompt, and releases the lock", async () => {
-		const { root, env } = setup("checkpoint:\n  interval: PT20M\n  prompt: Check now.\n");
+		const { root, env } = setup(
+			"checkpoint:\n  interval: PT20M\n  prompt: Check now.\n",
+		);
 		const sleeps: number[] = [];
 		const result = await waitCheckpoint({
 			project_root: root,
@@ -92,7 +104,12 @@ describe("checkpoint wait", () => {
 		expect(sleeps).toEqual([20 * 60_000]);
 		expect(result.status).toBe(CheckpointWaitStatus.Woke);
 		expect(result.output).toBe(
-			"anamnesis checkpoint (wake timer, PT20M): run this check now, then continue or wait again.\nCheck now.",
+			[
+				"anamnesis checkpoint (wake timer, PT20M): run this check now, then continue or wait again.",
+				"Re-check the current state with tools. Do not repeat your previous answer.",
+				"Check now.",
+				"To wait again, run `anamnesis checkpoint wait --session 'session-1'` in the background and stop.",
+			].join("\n"),
 		);
 		expect(fs.existsSync(result.lock_path ?? "")).toBe(false);
 		const state = readCheckpointSessionState(
@@ -124,6 +141,37 @@ describe("checkpoint wait", () => {
 				sleep: async () => {},
 			}),
 		).rejects.toThrow("--for must be an ISO duration");
+	});
+
+	it("prints the exact next wait command and does not count a wake as unproductive", async () => {
+		const { root, env } = setup("checkpoint:\n  prompt: Check now.\n");
+		const stateRoot = resolveWorkStateRoot(root).state_root;
+		const key = checkpointSessionKey("claude", "it's-1");
+		const progress = checkpointProgressFingerprint({
+			project_root: root,
+			ledger_head: null,
+		});
+		writeCheckpointSessionState(stateRoot, key, {
+			...newCheckpointSessionState("2026-12-01T00:00:00.000Z"),
+			progress_at_checkpoint: progress,
+			unproductive_count: 1,
+		});
+		for (let round = 0; round < 3; round += 1) {
+			const result = await waitCheckpoint({
+				project_root: root,
+				session_id: "it's-1",
+				for_duration: "PT5M",
+				env,
+				sleep: async () => {},
+			});
+			expect(result.status).toBe(CheckpointWaitStatus.Woke);
+			expect(result.output?.split("\n").at(-1)).toBe(
+				"To wait again, run `anamnesis checkpoint wait --session 'it'\"'\"'s-1' --for PT5M` in the background and stop.",
+			);
+		}
+		expect(readCheckpointSessionState(stateRoot, key)?.unproductive_count).toBe(
+			1,
+		);
 	});
 
 	it("runs one timer per session and reports a running one", async () => {
@@ -186,11 +234,17 @@ describe("checkpoint wait", () => {
 	});
 
 	it("starts no timer after max_unproductive checks without progress", async () => {
-		const { root, env } = setup("checkpoint:\n  prompt: Check now.\n  max_unproductive: 2\n");
+		const { root, env } = setup(
+			"checkpoint:\n  prompt: Check now.\n  max_unproductive: 2\n",
+		);
 		const stateRoot = resolveWorkStateRoot(root).state_root;
 		const key = checkpointSessionKey("claude", "session-1");
 		writeCheckpointSessionState(stateRoot, key, {
 			...newCheckpointSessionState("2026-12-01T00:00:00.000Z"),
+			progress_at_checkpoint: checkpointProgressFingerprint({
+				project_root: root,
+				ledger_head: null,
+			}),
 			unproductive_count: 2,
 		});
 		const result = await waitCheckpoint({
@@ -235,8 +289,14 @@ describe("checkpoint wait lock", () => {
 	it("replaces a stale lock", () => {
 		const lockPath = path.join(tempDir(), "wait.lock");
 		fs.writeFileSync(lockPath, JSON.stringify(holder));
-		const mine = { ...holder, pid: 200, started_at: "2026-12-01T01:00:00.000Z" };
-		expect(acquireWaitLock(lockPath, mine, START + 3_600_000, () => false)).toBeNull();
+		const mine = {
+			...holder,
+			pid: 200,
+			started_at: "2026-12-01T01:00:00.000Z",
+		};
+		expect(
+			acquireWaitLock(lockPath, mine, START + 3_600_000, () => false),
+		).toBeNull();
 		expect(JSON.parse(fs.readFileSync(lockPath, "utf8")).pid).toBe(200);
 	});
 });

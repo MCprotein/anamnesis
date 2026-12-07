@@ -97,16 +97,31 @@ export function writeCheckpointSessionState(
 
 export function recordCheckpoint(
 	state: CheckpointSessionState,
-	input: { now: string; progress: string; prompt_hash: string },
+	input: { now: string; prompt_hash: string },
 ): CheckpointSessionState {
-	const unproductive =
-		state.progress_at_checkpoint !== null &&
-		state.progress_at_checkpoint === input.progress;
 	return {
 		...state,
 		last_checkpoint_at: input.now,
-		progress_at_checkpoint: input.progress,
-		unproductive_count: unproductive ? state.unproductive_count + 1 : 0,
 		prompt_hash: input.prompt_hash,
+	};
+}
+
+export function unproductiveCount(
+	state: CheckpointSessionState,
+	progress: string,
+): number {
+	return state.progress_at_checkpoint === progress ? state.unproductive_count : 0;
+}
+
+export function recordStopBlock(
+	state: CheckpointSessionState,
+	input: { now: string; progress: string; prompt_hash: string; turn: string | null },
+): CheckpointSessionState {
+	return {
+		...recordCheckpoint(state, input),
+		progress_at_checkpoint: input.progress,
+		unproductive_count: unproductiveCount(state, input.progress) + 1,
+		last_block_turn: input.turn,
+		last_block_progress: input.progress,
 	};
 }

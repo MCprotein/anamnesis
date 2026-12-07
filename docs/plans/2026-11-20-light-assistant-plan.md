@@ -267,21 +267,24 @@ checkpoint:
 |---|---|
 | 1. `PostToolBatch` | 세션의 마지막 점검 뒤 `interval`이 지나면 `prompt` 원문을 넣는다. Work briefing과 같은 hook 출력 하나로 합친다. 열린 Work가 없어도 동작한다 |
 | 2. `Stop` | user `policy.yaml`의 `stop_continue`가 켜져 있으면 Work 유무와 관계없이 `decision: block`을 1회 낸다. 이유: 팀원이 조용히 쉬는 세션에는 열린 Work가 없는 경우가 많다. 이유 글은 `prompt` 원문, 질문 안내, 타이머 안내다 |
-| 3. `anamnesis checkpoint wait` | background 깨우기 타이머다. 기다린 뒤 설정을 다시 읽고 `prompt`를 출력한다. 꺼져 있으면 출력하지 않는다 |
+| 3. `anamnesis checkpoint wait` | background 깨우기 타이머다. 기다린 뒤 설정을 다시 읽고 `prompt`를 출력한다. 마지막 줄은 다음 타이머를 거는 명령 원문(`--session`, `--for` 포함)이다. 꺼져 있으면 출력하지 않는다 |
 | 4. `anamnesis checkpoint show` | 적용 값과 칸마다 출처 층을 보인다. `doctor`에도 한 줄 보인다 |
+
+주입 머리말(PostToolBatch, Stop 이유 글, wait 출력)에는 "Re-check the current state with tools. Do not repeat your previous answer." 한 줄을 넣는다. 이유: 깨어난 세션이 이전 보고를 다시 쓰지 않고 상태를 도구로 다시 확인하게 한다.
 
 ### 8a.4 안전장치
 
 1. `stop_hook_active`가 true면 막지 않는다.
 2. 마지막 assistant 글의 마지막 문단에 `?`가 있으면 막지 않는다. 물음표 없는 요청형 질문은 찾지 못한다.
 3. 한 턴에 1회만 막는다.
-4. 같은 진행 fingerprint(Work ledger head, git HEAD, `git status --porcelain` hash)에서는 다시 막지 않는다.
-5. 진행 없는 점검이 `max_unproductive`번 이어지면 막기와 타이머를 멈춘다. 진행이 바뀌면 횟수를 0으로 돌린다.
-6. 연결된 Work가 닫혔거나 사용자 결정을 기다리면(막힘, 충돌, review·delegation `ask`) 막지 않는다.
-7. user 층의 `enabled: false`는 항상 이긴다. `stop_continue`는 user 층이 켤 때만 켜진다. 이유: 공유 저장소의 Agentfile이 사용자 설정을 뒤집지 못하게 한다.
-8. 타이머 lock은 세션당 하나다. pid가 죽었거나 기다림 시간의 2배를 넘긴 lock은 정리한다.
-9. hook 하위 명령은 `NO_COLOR=1`로 실행하고 `FORCE_COLOR`를 지운다.
-10. wrapper는 assistant 글과 transcript를 CLI에 넘기지 않는다. 상태 파일에는 prompt 원문 대신 hash만 둔다.
+4. 같은 진행 fingerprint에서는 다시 막지 않는다. fingerprint는 Work ledger head와, 프로젝트와 연결된 각 git worktree(최대 16개)의 HEAD와 `git status --porcelain` hash다. 이유: 팀원은 `.claude/worktrees/agent-*`에서 편집하고 커밋한다.
+5. 예외: 같은 fingerprint라도 `wake_timer`가 켜져 있고 이 세션의 살아 있는 wait lock이 없으면 1회 막는다. 이유 글은 prompt 없이 wait 재설정 명령 한 줄이다. 이유: 팀원만 일하는 동안 lead를 깨우는 타이머 체인이 끊기지 않게 한다.
+6. 진행 없는 Stop 막기가 `max_unproductive`번 이어지면 막기와 타이머를 멈춘다. 진행이 바뀌면 횟수를 0으로 돌린다. PostToolBatch 주입과 `checkpoint wait` 깨어남은 세지 않는다.
+7. 연결된 Work가 닫혔거나 사용자 결정을 기다리면(막힘, 충돌, review·delegation `ask`) 막지 않는다.
+8. user 층의 `enabled: false`는 항상 이긴다. `stop_continue`는 user 층이 켤 때만 켜진다. 이유: 공유 저장소의 Agentfile이 사용자 설정을 뒤집지 못하게 한다.
+9. 타이머 lock은 세션당 하나다. pid가 죽었거나 기다림 시간의 2배를 넘긴 lock은 정리한다.
+10. hook 하위 명령은 `NO_COLOR=1`로 실행하고 `FORCE_COLOR`를 지운다.
+11. wrapper는 assistant 글과 transcript를 CLI에 넘기지 않는다. 상태 파일에는 prompt 원문 대신 hash만 둔다.
 
 ### 8a.5 Codex와 Cursor
 

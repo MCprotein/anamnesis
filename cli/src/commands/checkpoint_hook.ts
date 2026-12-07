@@ -7,18 +7,25 @@ import { checkpointProgressFingerprint } from "../core/checkpoint_progress.js";
 import {
 	type CheckpointSessionState,
 	checkpointSessionKey,
+	checkpointStateDir,
 	newCheckpointSessionState,
 	readCheckpointSessionState,
 	recordCheckpoint,
+	recordStopBlock,
+	unproductiveCount,
 	writeCheckpointSessionState,
 } from "../core/checkpoint_state.js";
+import { hasLiveWaitLock, waitLockPath } from "../core/checkpoint_wait_lock.js";
 import { readWorkCursor } from "../core/work_cursor.js";
 import { readWorkLedger } from "../core/work_ledger.js";
 import {
 	foldWorkProjection,
 	type WorkProjection,
 } from "../core/work_projection.js";
-import { resolveWorkStateRoot, type WorkStateRoot } from "../core/work_storage.js";
+import {
+	resolveWorkStateRoot,
+	type WorkStateRoot,
+} from "../core/work_storage.js";
 import { sha256 } from "../util/hash.js";
 import { workLocations } from "./work_command_input.js";
 import {
@@ -60,6 +67,7 @@ export const CheckpointStopReason = {
 	AlreadyBlockedThisTurn: "already_blocked_this_turn",
 	SameProgress: "same_progress",
 	Unproductive: "unproductive_limit",
+	RearmTimer: "rearm_timer",
 	Unavailable: "unavailable",
 } as const;
 export type CheckpointStopReason =
@@ -124,13 +132,19 @@ function evaluateBatchCheckpoint(
 	input: CheckpointHookInput,
 	payload: Record<string, unknown> | null,
 ): { status: CheckpointBatchStatus; context: string | null } {
-	const unavailable = { status: CheckpointBatchStatus.Unavailable, context: null };
+	const unavailable = {
+		status: CheckpointBatchStatus.Unavailable,
+		context: null,
+	};
 	const sessionId = validStableId(payload?.session_id);
 	if (!sessionId) return unavailable;
 	try {
 		const now = input.now ?? new Date().toISOString();
 		const session = sessionContext(input, sessionId);
-		const policy = resolveCheckpointPolicy(input.project_root, input.env).policy;
+		const policy = resolveCheckpointPolicy(
+			input.project_root,
+			input.env,
+		).policy;
 		const current =
 			readCheckpointSessionState(session.state.state_root, session.key) ??
 			newCheckpointSessionState(now);
@@ -152,18 +166,8 @@ function evaluateBatchCheckpoint(
 			});
 			return { status: CheckpointBatchStatus.NotDue, context: null };
 		}
-		let ledgerHead: string | null = null;
-		try {
-			ledgerHead = linkedWorkProjection(input, session)?.ledger_head ?? null;
-		} catch {
-			ledgerHead = null;
-		}
 		const next = recordCheckpoint(current, {
 			now,
-			progress: checkpointProgressFingerprint({
-				project_root: input.project_root,
-				ledger_head: ledgerHead,
-			}),
 			prompt_hash: sha256(policy.prompt),
 		});
 		writeState(session, {
@@ -194,9 +198,13 @@ export function handleCheckpointStop(
 	}
 	try {
 		const now = input.now ?? new Date().toISOString();
-		const policy = resolveCheckpointPolicy(input.project_root, input.env).policy;
+		const policy = resolveCheckpointPolicy(
+			input.project_root,
+			input.env,
+		).policy;
 		if (!policy.enabled) return allow(CheckpointStopReason.Disabled);
-		if (!policy.stop_continue) return allow(CheckpointStopReason.StopContinueOff);
+		if (!policy.stop_continue)
+			return allow(CheckpointStopReason.StopContinueOff);
 		const session = sessionContext(input, sessionId);
 		const projection = linkedWorkProjection(input, session);
 		const workReason = projection ? stopWorkReason(projection) : null;
@@ -213,42 +221,71 @@ export function handleCheckpointStop(
 			project_root: input.project_root,
 			ledger_head: projection?.ledger_head ?? null,
 		});
-		const unproductive =
-			current.progress_at_checkpoint === progress
-				? current.unproductive_count
-				: 0;
-		if (unproductive >= policy.max_unproductive) {
+		if (unproductiveCount(current, progress) >= policy.max_unproductive) {
 			return allow(CheckpointStopReason.Unproductive);
 		}
-		if (current.last_block_progress === progress) {
+		const rearm = current.last_block_progress === progress;
+		if (
+			rearm &&
+			!(policy.wake_timer && !sessionWaitLockLive(session, now, policy))
+		) {
 			return allow(CheckpointStopReason.SameProgress);
 		}
-		const next = recordCheckpoint(current, {
-			now,
-			progress,
-			prompt_hash: sha256(policy.prompt),
-		});
 		writeState(session, {
-			...next,
+			...recordStopBlock(current, {
+				now,
+				progress,
+				prompt_hash: sha256(policy.prompt),
+				turn: turnKey,
+			}),
 			checked_at: now,
 			next_probe_at: addMs(now, checkpointIntervalMs(policy)),
-			last_block_turn: turnKey,
-			last_block_progress: progress,
 		});
 		return {
 			schema_version: "anamnesis.checkpoint-stop-result.v1",
 			decision: CheckpointStopDecision.Block,
-			reason: CheckpointStopReason.Blocked,
-			block_reason: renderStopReason(policy, sessionId),
+			reason: rearm
+				? CheckpointStopReason.RearmTimer
+				: CheckpointStopReason.Blocked,
+			block_reason: rearm
+				? renderRearmReason(sessionId)
+				: renderStopReason(policy, sessionId),
 		};
 	} catch {
 		return allow(CheckpointStopReason.Unavailable);
 	}
 }
 
+function sessionWaitLockLive(
+	session: SessionContext,
+	now: string,
+	policy: CheckpointPolicy,
+): boolean {
+	return hasLiveWaitLock(
+		waitLockPath(checkpointStateDir(session.state.state_root), session.key),
+		Date.parse(now),
+		checkpointIntervalMs(policy),
+	);
+}
+
+export const CHECKPOINT_RECHECK_LINE =
+	"Re-check the current state with tools. Do not repeat your previous answer.";
+
+export function checkpointWaitCommand(
+	sessionId: string | null,
+	forDuration: string | null = null,
+): string {
+	return [
+		"anamnesis checkpoint wait",
+		...(sessionId === null ? [] : [`--session ${shellQuote(sessionId)}`]),
+		...(forDuration === null ? [] : [`--for ${forDuration}`]),
+	].join(" ");
+}
+
 export function renderCheckpointContext(policy: CheckpointPolicy): string {
 	return [
 		`anamnesis checkpoint (every ${policy.interval}): run this check now, then continue the current task.`,
+		CHECKPOINT_RECHECK_LINE,
 		policy.prompt.trimEnd(),
 	].join("\n");
 }
@@ -257,20 +294,25 @@ export function renderStopReason(
 	policy: CheckpointPolicy,
 	sessionId: string | null,
 ): string {
-	const waitCommand =
-		sessionId === null
-			? "anamnesis checkpoint wait"
-			: `anamnesis checkpoint wait --session ${shellQuote(sessionId)}`;
 	return [
 		"anamnesis checkpoint (Stop): this stop is held once so you can check the work before you stop.",
+		CHECKPOINT_RECHECK_LINE,
 		policy.prompt.trimEnd(),
 		"If you need the user's answer, leave the question and stop.",
 		...(policy.wake_timer
 			? [
-					`If you are waiting for other work, run \`${waitCommand}\` in the background and stop.`,
+					`If you are waiting for other work, run \`${checkpointWaitCommand(sessionId)}\` in the background and stop.`,
 				]
 			: []),
 	].join("\n");
+}
+
+export function renderRearmReason(sessionId: string | null): string {
+	return [
+		"anamnesis checkpoint (Stop): no wake timer is running.",
+		CHECKPOINT_RECHECK_LINE,
+		`If you are waiting for other work, run \`${checkpointWaitCommand(sessionId)}\` in the background and stop.`,
+	].join(" ");
 }
 
 export function stopWorkReason(
@@ -347,7 +389,10 @@ export function sessionLedgerHead(
 	}
 }
 
-function writeState(session: SessionContext, state: CheckpointSessionState): void {
+function writeState(
+	session: SessionContext,
+	state: CheckpointSessionState,
+): void {
 	writeCheckpointSessionState(session.state.state_root, session.key, state);
 }
 

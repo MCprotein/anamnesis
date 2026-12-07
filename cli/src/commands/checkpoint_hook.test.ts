@@ -5,8 +5,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import YAML from "yaml";
 import {
 	checkpointSessionKey,
+	ensureCheckpointStateDir,
 	readCheckpointSessionState,
 } from "../core/checkpoint_state.js";
+import { waitLockPath } from "../core/checkpoint_wait_lock.js";
 import { newWorkCursor, writeWorkCursorAtomic } from "../core/work_cursor.js";
 import { resolveWorkStateRoot } from "../core/work_storage.js";
 import {
@@ -140,6 +142,22 @@ function batch(
 	});
 }
 
+function holdWaitLock(root: string, sessionId = "session-1"): void {
+	const stateRoot = resolveWorkStateRoot(root).state_root;
+	fs.writeFileSync(
+		waitLockPath(
+			ensureCheckpointStateDir(stateRoot),
+			checkpointSessionKey("claude", sessionId),
+		),
+		JSON.stringify({
+			pid: process.pid,
+			session_id: sessionId,
+			started_at: "2026-12-01T01:00:00.000Z",
+			duration_ms: 20 * 60_000,
+		}),
+	);
+}
+
 function stop(
 	root: string,
 	env: NodeJS.ProcessEnv,
@@ -188,16 +206,19 @@ describe("checkpoint PostToolBatch", () => {
 		const due = batch(root, env, "2026-12-01T00:20:00.000Z");
 		expect(due.checkpoint).toBe(CheckpointBatchStatus.Injected);
 		expect(due.context).toBe(
-			"anamnesis checkpoint (every PT20M): run this check now, then continue the current task.\nCheck the rules.\nReport the status.",
+			"anamnesis checkpoint (every PT20M): run this check now, then continue the current task.\nRe-check the current state with tools. Do not repeat your previous answer.\nCheck the rules.\nReport the status.",
 		);
 		expect(batch(root, env, "2026-12-01T00:21:00.000Z").context).toBeNull();
-		expect(
-			batch(root, env, "2026-12-01T00:40:00.000Z").checkpoint,
-		).toBe(CheckpointBatchStatus.Injected);
+		expect(batch(root, env, "2026-12-01T00:40:00.000Z").checkpoint).toBe(
+			CheckpointBatchStatus.Injected,
+		);
 	});
 
 	it("keeps sessions apart and stores only the prompt hash", () => {
-		const { root, env } = fixture({ interval: "PT1M", prompt: "PRIVATE-PROMPT" });
+		const { root, env } = fixture({
+			interval: "PT1M",
+			prompt: "PRIVATE-PROMPT",
+		});
 		batch(root, env, "2026-12-01T00:00:00.000Z", "session-a");
 		batch(root, env, "2026-12-01T00:01:00.000Z", "session-a");
 		expect(
@@ -209,7 +230,9 @@ describe("checkpoint PostToolBatch", () => {
 				"PRIVATE-PROMPT",
 			);
 		}
-		expect(fs.readFileSync(path.join(dir, ".gitignore"), "utf8")).toContain("*");
+		expect(fs.readFileSync(path.join(dir, ".gitignore"), "utf8")).toContain(
+			"*",
+		);
 	});
 
 	it("fails open on a payload without a session", () => {
@@ -239,6 +262,34 @@ describe("checkpoint Stop", () => {
 		const first = stop(root, env);
 		expect(first.decision).toBe(CheckpointStopDecision.Block);
 		expect(first.block_reason).toContain("Check the rules.");
+		expect(first.block_reason).toContain(
+			"Re-check the current state with tools. Do not repeat your previous answer.",
+		);
+		holdWaitLock(root);
+		expect(stop(root, env, { prompt_id: "prompt-2" }).reason).toBe(
+			CheckpointStopReason.SameProgress,
+		);
+	});
+
+	it("holds a same-progress stop to re-arm the timer until max_unproductive", () => {
+		const { root, env } = fixture(stopOn);
+		expect(stop(root, env).reason).toBe(CheckpointStopReason.Blocked);
+		const rearm = stop(root, env, { prompt_id: "prompt-2" });
+		expect(rearm.reason).toBe(CheckpointStopReason.RearmTimer);
+		expect(rearm.block_reason).toBe(
+			"anamnesis checkpoint (Stop): no wake timer is running. Re-check the current state with tools. Do not repeat your previous answer. If you are waiting for other work, run `anamnesis checkpoint wait --session 'session-1'` in the background and stop.",
+		);
+		expect(stop(root, env, { prompt_id: "prompt-3" }).reason).toBe(
+			CheckpointStopReason.RearmTimer,
+		);
+		expect(stop(root, env, { prompt_id: "prompt-4" }).reason).toBe(
+			CheckpointStopReason.Unproductive,
+		);
+	});
+
+	it("does not re-arm when wake_timer is off", () => {
+		const { root, env } = fixture({ ...stopOn, wake_timer: false });
+		expect(stop(root, env).decision).toBe(CheckpointStopDecision.Block);
 		expect(stop(root, env, { prompt_id: "prompt-2" }).reason).toBe(
 			CheckpointStopReason.SameProgress,
 		);
@@ -274,6 +325,7 @@ describe("checkpoint Stop", () => {
 		expect(stop(root, env).reason).toBe(
 			CheckpointStopReason.AlreadyBlockedThisTurn,
 		);
+		holdWaitLock(root);
 		expect(stop(root, env, { prompt_id: "prompt-2" }).reason).toBe(
 			CheckpointStopReason.SameProgress,
 		);
@@ -365,13 +417,16 @@ describe("checkpoint Stop", () => {
 		);
 	});
 
-	it("stops blocking after max_unproductive checks without progress", () => {
+	it("counts only held stops toward max_unproductive and resets on progress", () => {
 		const { root, env } = fixture({ ...stopOn, max_unproductive: 1 });
 		const head = linkWork(root, "session-1");
 		batch(root, env, "2026-12-01T00:00:00.000Z");
 		batch(root, env, "2026-12-01T00:20:00.000Z");
 		batch(root, env, "2026-12-01T00:40:00.000Z");
-		expect(stop(root, env).reason).toBe(CheckpointStopReason.Unproductive);
+		expect(stop(root, env).decision).toBe(CheckpointStopDecision.Block);
+		expect(stop(root, env, { prompt_id: "prompt-2" }).reason).toBe(
+			CheckpointStopReason.Unproductive,
+		);
 		transitionWork(
 			mutation(root, {
 				expected_head: head,
@@ -387,6 +442,8 @@ describe("checkpoint Stop", () => {
 				source_stdin: undefined,
 			}),
 		);
-		expect(stop(root, env).decision).toBe(CheckpointStopDecision.Block);
+		expect(stop(root, env, { prompt_id: "prompt-3" }).decision).toBe(
+			CheckpointStopDecision.Block,
+		);
 	});
 });

@@ -191,18 +191,33 @@ Three points use the setting:
    - a linked Work is closed or waits for the user (blocked requirement, open
      conflict, review or delegation `ask`);
    - this turn was already held;
-   - the progress fingerprint (Work ledger head, Git `HEAD`, hash of
-     `git status --porcelain`) is the same as at the last hold;
-   - `max_unproductive` checks in a row showed no progress. A progress change
-     resets this count.
+   - the progress fingerprint is the same as at the last hold, and either
+     `wake_timer` is off or a live `checkpoint wait` lock exists for the
+     session. The fingerprint covers the Work ledger head and, for the project
+     and each linked Git worktree (at most 16, so teammate worktrees count),
+     `HEAD` and a hash of `git status --porcelain`;
+   - `max_unproductive` held stops in a row showed no progress. A progress
+     change resets this count. A PostToolBatch injection or a wake from
+     `checkpoint wait` does not count.
+
+   With the same fingerprint, `wake_timer` on, and no live wait lock, the hook
+   holds the stop with a one-line reason: the exact `checkpoint wait` command
+   that re-arms the timer, without the prompt. This keeps the lead waking while
+   only teammates work.
 
    Limit: a request for a user answer without a question mark (for example
    "Tell me which option to use.") is not detected. End such a message with a
    question mark.
 3. `anamnesis checkpoint wait [--for <ISO duration>] [--session <id>]`: a
    background wake timer. It sleeps, re-reads the setting, and prints the
-   prompt text (nothing when the checkpoint is off). Claude Code wakes the
-   session when the background command ends. One timer runs per session.
+   prompt text (nothing when the checkpoint is off). The last line is the exact
+   command for the next timer, with the same `--session` and `--for`. Claude
+   Code wakes the session when the background command ends. One timer runs per
+   session.
+
+Each injection (PostToolBatch, Stop reason, wait output) has the line "Re-check
+the current state with tools. Do not repeat your previous answer." after its
+header, so a woken session checks state instead of repeating its last report.
 
 The wrappers send the CLI only the session ID, prompt ID, and booleans; the
 assistant message and transcript stay in the wrapper. Per-session timing lives
