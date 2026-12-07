@@ -66,6 +66,10 @@ Known implications:
   decision wiring yet; there the user or agent can run
   `anamnesis checkpoint wait` by hand. The table below is generated from
   `CHECKPOINT_ADAPTER_SUPPORT` in `cli/src/adapters/parity.ts`.
+- `anamnesis checkpoint install --global --allow-exec-adapters` registers the
+  same Claude Code checkpoint hooks in the user Claude Code `settings.json`, so
+  they also run outside anamnesis projects. Codex and Cursor have no global
+  install.
 
 <!-- adapter-parity:checkpoint:start -->
 | Adapter | Batch injection | Stop continue | Wake timer |

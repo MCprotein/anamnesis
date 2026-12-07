@@ -291,6 +291,8 @@ checkpoint:
 10. hook 하위 명령은 `NO_COLOR=1`로 실행하고 `FORCE_COLOR`를 지운다.
 11. wrapper는 assistant 글과 transcript를 CLI에 넘기지 않는다. 상태 파일에는 prompt 원문 대신 hash만 둔다.
 
+12. `anamnesis checkpoint install --global --allow-exec-adapters`는 같은 hook을 사용자 Claude Code `settings.json`에 넣는다. 이유: anamnesis를 적용하지 않은 폴더와 git이 아닌 폴더의 세션에서도 점검이 돌게 한다. 프로젝트 hook이 있으면 글로벌 hook은 아무것도 하지 않는다. 프로젝트 밖 상태는 `~/.anamnesis/sessions/`에 두고, 진행을 볼 수 없는 폴더에서는 Stop을 세션당 1회만 막는다.
+
 ### 8a.5 Codex와 Cursor
 
 - 지원하지 않는다. 사용자나 에이전트가 `anamnesis checkpoint wait`를 직접 실행할 수 있다.

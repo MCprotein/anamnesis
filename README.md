@@ -310,6 +310,7 @@ anamnesis context query "<terms>"     # retrieve exact source pointers
 anamnesis context audit-instructions # inspect instruction size, ownership and duplicates
 anamnesis context resume              # render a compact resume bundle
 anamnesis work status --work <id>     # refold authoritative Work state
+anamnesis checkpoint install --global --allow-exec-adapters  # checkpoint hooks in every Claude Code session
 ```
 
 The [user guide](docs/USER-GUIDE.md) covers setup choices, lifecycle commands,

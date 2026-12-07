@@ -183,6 +183,10 @@ function stop(
 		},
 		now,
 		env,
+		progress: (ledgerHead) => ({
+			fingerprint: `ledger:${ledgerHead ?? "none"}`,
+			partial: false,
+		}),
 	});
 }
 

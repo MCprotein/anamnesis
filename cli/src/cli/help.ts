@@ -185,6 +185,9 @@ Commands:
                                   one session until resume
   checkpoint resume             Clear pause, reset idle and unproductive counts,
                                   and print the next wait command
+  checkpoint install --global   Register the checkpoint hooks in the user
+                                  Claude Code settings for every session
+  checkpoint uninstall --global Remove the global checkpoint hooks
   migrate agentfile            Plan or apply Agentfile schema migrations
   migrate policy                Remove Agentfile work_policy blocks equal to an
                                   old init default so the user policy applies
@@ -589,6 +592,13 @@ Flags (checkpoint wait):
 Flags (checkpoint show / pause / resume):
   --session <id>                Target session (default: the session a hook
                                   recorded most recently in this project)
+  --json                        Print structured JSON
+
+Flags (checkpoint install / uninstall):
+  --global                      Required: target the user Claude Code settings
+  --allow-exec-adapters         Required for install: allow the executable hook
+  --config-dir <path>           Claude config folder; repeat for more folders
+                                  (default: CLAUDE_CONFIG_DIR or ~/.claude)
   --json                        Print structured JSON
 
 Flags (migrate policy):

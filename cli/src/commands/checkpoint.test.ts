@@ -61,7 +61,9 @@ function setup(policy: string | null): {
 	if (policy !== null) {
 		fs.writeFileSync(path.join(home, "settings.yaml"), policy, "utf8");
 	}
-	return { root: tempDir(), env: { ANAMNESIS_HOME: home } };
+	const root = tempDir();
+	fs.mkdirSync(path.join(root, ".anamnesis"));
+	return { root, env: { ANAMNESIS_HOME: home } };
 }
 
 const START = Date.parse("2026-12-01T00:00:00.000Z");

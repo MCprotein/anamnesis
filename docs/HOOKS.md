@@ -306,3 +306,76 @@ assistant message and transcript stay in the wrapper. Per-session timing lives
 in `.anamnesis/checkpoints/` under the Work state root, which ignores itself in
 Git, and keeps only a hash of the prompt. Child CLI processes run with
 `NO_COLOR=1` and without `FORCE_COLOR`.
+
+### Global install (every Claude Code session)
+
+`anamnesis apply --allow-exec-adapters` installs the checkpoint hooks only in
+the project `.claude/`. To run the checkpoint in every Claude Code session,
+also in folders without anamnesis and in folders that are not Git
+repositories, install the hooks in the user Claude Code settings:
+
+```bash
+anamnesis checkpoint install --global --allow-exec-adapters
+```
+
+- The command refuses to run without `--allow-exec-adapters`, because it adds
+  an executable hook to every session.
+- The target is `settings.json` in `CLAUDE_CONFIG_DIR`, or in `~/.claude` when
+  `CLAUDE_CONFIG_DIR` is not set. Give `--config-dir <path>` once for each
+  folder to target other folders.
+- The hook script is `~/.anamnesis/hooks/anamnesis-checkpoint.mjs` (or
+  `ANAMNESIS_HOME/hooks/`). The script holds the CLI version and the SHA-256
+  of its source. `anamnesis doctor` reports when the script is older than the
+  CLI or was changed. To update it, run the install command again.
+- The command writes `settings.json` through a symlink to the real file and
+  keeps the link. It writes a backup (`settings.json.anamnesis-backup`) in the
+  same folder, then replaces the file with a temporary file and a rename. It
+  keeps the other keys, the other hooks, and the indent. When the file is not
+  valid JSON, it writes nothing and stops with an error.
+- anamnesis finds its own entries by the command path
+  (`.../hooks/anamnesis-checkpoint.mjs`). It adds no marker key to
+  `settings.json`. A second install gives the same file.
+- `anamnesis checkpoint uninstall --global` removes only these entries. The
+  script file stays, because other config folders can still use it.
+
+The global hooks behave like the project hooks, with these differences:
+
+1. When the project `.claude/settings.json` or `.claude/settings.local.json`
+   registers `work-post-tool-batch.mjs` or `work-checkpoint-stop.mjs`, the
+   global hook for that event does nothing. The project hook runs, so one
+   event runs the checkpoint once.
+2. The hook starts the CLI only when the user `settings.yaml` has a
+   `checkpoint` section without `enabled: false`. A project Agentfile alone
+   does not start the global hook.
+3. Outside a project, the session state goes to
+   `~/.anamnesis/sessions/<sha256 of the real cwd>/checkpoints/`. "Outside a
+   project" means a folder that is not in a Git repository and has no
+   `.anamnesis/` or Agentfile, the home folder, or a Git repository whose top
+   folder is the home folder. No `.anamnesis/` folder is created there.
+4. Without Git and without a linked Work, the CLI cannot see progress. There
+   the Stop hook holds a stop at most once per session (reason
+   `untracked_progress_limit` after that). `checkpoint resume` allows one more
+   hold.
+5. Work checks (closed Work, Work that waits for the user) apply only when the
+   project has a Work store.
+
+Two Stop events of one session can run at the same time, for example from a
+project hook and a global hook. The CLI takes a lock file
+(`checkpoints/stop-<key>.lock`, created with `O_EXCL`) for each session. The
+second Stop allows the stop with reason `stop_in_progress`. A lock older than
+one minute is removed.
+
+### Turn the checkpoint off
+
+Use one of these three ways:
+
+1. Set `enabled: false` in the `checkpoint` section of
+   `~/.anamnesis/settings.yaml`. This turns it off in all projects, also when
+   an Agentfile has a `checkpoint` section.
+2. Set the environment variable `ANAMNESIS_CHECKPOINT=off`. The hooks do not
+   start the CLI, and the CLI treats the checkpoint as off
+   (`checkpoint show` names the layer `environment`).
+3. Run `anamnesis checkpoint uninstall --global` to remove the global hooks.
+   Project hooks stay until you remove the fragment from the project.
+
+To stop it for one session only, use `anamnesis checkpoint pause`.

@@ -2,6 +2,10 @@ import {
 	type CheckpointPolicy,
 	checkpointIntervalMs,
 } from "../core/checkpoint_config.js";
+import {
+	type CheckpointLocation,
+	resolveCheckpointLocation,
+} from "../core/checkpoint_location.js";
 import { resolveCheckpointPolicy } from "../core/checkpoint_policy.js";
 import {
 	type CheckpointProgress,
@@ -12,6 +16,7 @@ import {
 	checkpointDue,
 	checkpointSessionKey,
 	checkpointStateDir,
+	ensureCheckpointStateDir,
 	idleWakesPaused,
 	newCheckpointSessionState,
 	readCheckpointSessionState,
@@ -22,6 +27,7 @@ import {
 	unproductiveCount,
 	writeCheckpointSessionState,
 } from "../core/checkpoint_state.js";
+import { stopLockPath, withStopLock } from "../core/checkpoint_stop_lock.js";
 import { hasLiveWaitLock, waitLockPath } from "../core/checkpoint_wait_lock.js";
 import { readWorkCursor } from "../core/work_cursor.js";
 import { readWorkLedger } from "../core/work_ledger.js";
@@ -29,10 +35,6 @@ import {
 	foldWorkProjection,
 	type WorkProjection,
 } from "../core/work_projection.js";
-import {
-	resolveWorkStateRoot,
-	type WorkStateRoot,
-} from "../core/work_storage.js";
 import { sha256 } from "../util/hash.js";
 import { workLocations } from "./work_command_input.js";
 import {
@@ -73,6 +75,8 @@ export const CheckpointStopReason = {
 	WorkNotOpen: "work_not_open",
 	WaitingForUser: "waiting_for_user",
 	AlreadyBlockedThisTurn: "already_blocked_this_turn",
+	StopInProgress: "stop_in_progress",
+	UntrackedLimit: "untracked_progress_limit",
 	SameProgress: "same_progress",
 	Unproductive: "unproductive_limit",
 	Paused: "paused",
@@ -108,7 +112,7 @@ export interface CheckpointStopResult {
 }
 
 interface SessionContext {
-	state: WorkStateRoot;
+	location: CheckpointLocation;
 	key: string;
 	sessionId: string;
 }
@@ -157,7 +161,7 @@ function evaluateBatchCheckpoint(
 			input.env,
 		).policy;
 		const current =
-			readCheckpointSessionState(session.state.state_root, session.key) ??
+			readCheckpointSessionState(session.location.state_root, session.key) ??
 			newCheckpointSessionState(now);
 		if (!policy.enabled || current.paused) {
 			writeState(session, {
@@ -222,69 +226,97 @@ export function handleCheckpointStop(
 		if (!policy.stop_continue)
 			return allow(CheckpointStopReason.StopContinueOff);
 		const session = sessionContext(input, sessionId);
-		const projection = linkedWorkProjection(input, session);
-		const workReason = projection ? stopWorkReason(projection) : null;
-		if (workReason) return allow(workReason);
-		const ledgerHead = projection?.ledger_head ?? null;
-		const progress = input.progress
-			? input.progress(ledgerHead)
-			: checkpointProgress({
-					project_root: input.project_root,
-					ledger_head: ledgerHead,
-				});
-		const current =
-			readCheckpointSessionState(session.state.state_root, session.key) ??
-			newCheckpointSessionState(now);
-		if (current.paused) return allow(CheckpointStopReason.Paused);
-		const turn = validStableId(payload.prompt_id);
-		const turnKey = turn ? sha256(turn) : null;
-		if (turnKey !== null && current.last_block_turn === turnKey) {
-			return allow(CheckpointStopReason.AlreadyBlockedThisTurn);
-		}
-		if (unproductiveCount(current, progress) >= policy.max_unproductive) {
-			return allow(CheckpointStopReason.Unproductive);
-		}
-		const intervalMs = checkpointIntervalMs(policy);
-		const sameProgress = sameBlockProgress(current, progress);
-		const rearm = sameProgress || !checkpointDue(current, now, intervalMs);
-		if (
-			rearm &&
-			(!policy.wake_timer ||
-				rearmUsed(current) ||
-				sessionWaitLockLive(session, now, policy) ||
-				idleWakesPaused(current, progress, policy.max_idle_wakes))
-		) {
-			return allow(
-				sameProgress
-					? CheckpointStopReason.SameProgress
-					: CheckpointStopReason.WithinInterval,
-			);
-		}
-		const next = recordStopBlock(current, {
-			now,
-			progress,
-			prompt_hash: sha256(policy.prompt),
-			turn: turnKey,
-			full: !rearm,
-		});
-		writeState(session, {
-			...next,
-			checked_at: now,
-			next_probe_at: addMs(next.last_checkpoint_at ?? now, intervalMs),
-		});
-		return {
-			schema_version: "anamnesis.checkpoint-stop-result.v1",
-			decision: CheckpointStopDecision.Block,
-			reason: rearm
-				? CheckpointStopReason.RearmTimer
-				: CheckpointStopReason.Blocked,
-			block_reason: rearm
-				? renderRearmReason(sessionId)
-				: renderStopReason(policy, sessionId),
-		};
+		return withStopLock(
+			stopLockPath(
+				ensureCheckpointStateDir(session.location.state_root),
+				session.key,
+			),
+			() => allow(CheckpointStopReason.StopInProgress),
+			() => evaluateStop(input, payload, session, policy, now),
+		);
 	} catch {
 		return allow(CheckpointStopReason.Unavailable);
 	}
+}
+
+function evaluateStop(
+	input: CheckpointHookInput,
+	payload: Record<string, unknown>,
+	session: SessionContext,
+	policy: CheckpointPolicy,
+	now: string,
+): CheckpointStopResult {
+	const sessionId = session.sessionId;
+	const projection = linkedWorkProjection(input, session);
+	const workReason = projection ? stopWorkReason(projection) : null;
+	if (workReason) return allow(workReason);
+	const ledgerHead = projection?.ledger_head ?? null;
+	const untracked =
+		!input.progress && !session.location.git_progress && projection === null;
+	const progress = input.progress
+		? input.progress(ledgerHead)
+		: checkpointProgress({
+				project_root: input.project_root,
+				ledger_head: ledgerHead,
+				git: session.location.git_progress,
+			});
+	const current =
+		readCheckpointSessionState(session.location.state_root, session.key) ??
+		newCheckpointSessionState(now);
+	if (current.paused) return allow(CheckpointStopReason.Paused);
+	const turn = validStableId(payload.prompt_id);
+	const turnKey = turn ? sha256(turn) : null;
+	if (turnKey !== null && current.last_block_turn === turnKey) {
+		return allow(CheckpointStopReason.AlreadyBlockedThisTurn);
+	}
+	const intervalMs = checkpointIntervalMs(policy);
+	// comment: without Git or a linked Work no progress can be seen, so one held stop per session bounds the loop.
+	if (untracked && current.unproductive_count > 0) {
+		return allow(CheckpointStopReason.UntrackedLimit);
+	}
+	if (untracked && !checkpointDue(current, now, intervalMs)) {
+		return allow(CheckpointStopReason.WithinInterval);
+	}
+	if (unproductiveCount(current, progress) >= policy.max_unproductive) {
+		return allow(CheckpointStopReason.Unproductive);
+	}
+	const sameProgress = sameBlockProgress(current, progress);
+	const rearm = sameProgress || !checkpointDue(current, now, intervalMs);
+	if (
+		rearm &&
+		(!policy.wake_timer ||
+			rearmUsed(current) ||
+			sessionWaitLockLive(session, now, policy) ||
+			idleWakesPaused(current, progress, policy.max_idle_wakes))
+	) {
+		return allow(
+			sameProgress
+				? CheckpointStopReason.SameProgress
+				: CheckpointStopReason.WithinInterval,
+		);
+	}
+	const next = recordStopBlock(current, {
+		now,
+		progress,
+		prompt_hash: sha256(policy.prompt),
+		turn: turnKey,
+		full: !rearm,
+	});
+	writeState(session, {
+		...next,
+		checked_at: now,
+		next_probe_at: addMs(next.last_checkpoint_at ?? now, intervalMs),
+	});
+	return {
+		schema_version: "anamnesis.checkpoint-stop-result.v1",
+		decision: CheckpointStopDecision.Block,
+		reason: rearm
+			? CheckpointStopReason.RearmTimer
+			: CheckpointStopReason.Blocked,
+		block_reason: rearm
+			? renderRearmReason(sessionId)
+			: renderStopReason(policy, sessionId),
+	};
 }
 
 function sessionWaitLockLive(
@@ -293,7 +325,7 @@ function sessionWaitLockLive(
 	policy: CheckpointPolicy,
 ): boolean {
 	return hasLiveWaitLock(
-		waitLockPath(checkpointStateDir(session.state.state_root), session.key),
+		waitLockPath(checkpointStateDir(session.location.state_root), session.key),
 		Date.parse(now),
 		checkpointIntervalMs(policy),
 	);
@@ -361,23 +393,17 @@ export function stopWorkReason(
 	return waitingForUser ? CheckpointStopReason.WaitingForUser : null;
 }
 
-export function sessionStateFor(
-	projectRoot: string,
-	sessionId: string,
-	stateRootOverride?: string,
-): { state: WorkStateRoot; key: string } {
-	return {
-		state: resolveWorkStateRoot(projectRoot, stateRootOverride),
-		key: checkpointSessionKey(CHECKPOINT_CLIENT_KEY, sessionId),
-	};
-}
-
 function sessionContext(
 	input: CheckpointHookInput,
 	sessionId: string,
 ): SessionContext {
 	return {
-		...sessionStateFor(input.project_root, sessionId, input.state_root),
+		location: resolveCheckpointLocation(
+			input.project_root,
+			input.state_root,
+			input.env,
+		),
+		key: checkpointSessionKey(CHECKPOINT_CLIENT_KEY, sessionId),
 		sessionId,
 	};
 }
@@ -386,12 +412,14 @@ function linkedWorkProjection(
 	input: CheckpointHookInput,
 	session: SessionContext,
 ): WorkProjection | null {
+	const work = session.location.work;
+	if (!work) return null;
 	const cursorId = deriveWorkHookCursorId(input.client, session.sessionId);
 	const read = readWorkCursor(
-		session.state.state_root,
+		work.state_root,
 		cursorId,
 		undefined,
-		session.state.worktree_fingerprint,
+		work.worktree_fingerprint,
 	);
 	if (!read.cursor || read.status === "switched") return null;
 	const locations = workLocations({
@@ -411,7 +439,10 @@ export interface SessionWorkState {
 }
 
 export function sessionWorkState(
-	input: Pick<CheckpointHookInput, "project_root" | "state_root" | "client">,
+	input: Pick<
+		CheckpointHookInput,
+		"project_root" | "state_root" | "client" | "env"
+	>,
 	sessionId: string,
 ): SessionWorkState {
 	try {
@@ -433,7 +464,7 @@ function writeState(
 	session: SessionContext,
 	state: CheckpointSessionState,
 ): void {
-	writeCheckpointSessionState(session.state.state_root, session.key, {
+	writeCheckpointSessionState(session.location.state_root, session.key, {
 		...state,
 		session_id: session.sessionId,
 	});

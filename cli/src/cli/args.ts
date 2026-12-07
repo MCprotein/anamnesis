@@ -20,17 +20,27 @@ export interface ParsedArgs {
   command?: string;
   positional: string[];
   flags: Record<string, string | boolean>;
+  lists?: Record<string, string[]>;
 }
 
 const BOOLEAN_ONLY_FLAGS: ReadonlySet<string> = new Set([
 	"json",
 	"project-policy",
+	"global",
+	"allow-exec-adapters",
 ]);
+
+const REPEATABLE_FLAGS: ReadonlySet<string> = new Set(["config-dir"]);
 
 export function parseArgs(argv: string[]): ParsedArgs {
   const flags: Record<string, string | boolean> = {};
+  const lists: Record<string, string[]> = {};
   const positional: string[] = [];
   let command: string | undefined;
+  const setValue = (key: string, value: string): void => {
+    flags[key] = value;
+    if (REPEATABLE_FLAGS.has(key)) lists[key] = [...(lists[key] ?? []), value];
+  };
 
   for (let i = 2; i < argv.length; i++) {
     const arg = argv[i]!;
@@ -38,7 +48,7 @@ export function parseArgs(argv: string[]): ParsedArgs {
     if (arg.startsWith("--")) {
       const eq = arg.indexOf("=");
       if (eq >= 0) {
-        flags[arg.slice(2, eq)] = arg.slice(eq + 1);
+        setValue(arg.slice(2, eq), arg.slice(eq + 1));
       } else {
         const key = arg.slice(2);
         const next = argv[i + 1];
@@ -47,7 +57,7 @@ export function parseArgs(argv: string[]): ParsedArgs {
           !next.startsWith("-") &&
           !BOOLEAN_ONLY_FLAGS.has(key)
         ) {
-          flags[key] = next;
+          setValue(key, next);
           i++;
         } else {
           flags[key] = true;
@@ -62,7 +72,9 @@ export function parseArgs(argv: string[]): ParsedArgs {
     }
   }
 
-  return { command, positional, flags };
+  return Object.keys(lists).length > 0
+    ? { command, positional, flags, lists }
+    : { command, positional, flags };
 }
 
 export function parseToolsFlag(

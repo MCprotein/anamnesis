@@ -75,20 +75,27 @@ export function checkpointWorktreeRoots(projectRoot: string): string[] {
 		.slice(0, CHECKPOINT_MAX_WORKTREES);
 }
 
+const UNTRACKED_WORKTREE = `unavailable:${sha256("unavailable")}`;
+
 export function checkpointProgress(input: {
 	project_root: string;
 	ledger_head: string | null;
+	git?: boolean;
 	budget_ms?: number;
 	clock?: () => number;
 }): CheckpointProgress {
+	const ledger = `ledger:${input.ledger_head ?? "none"}`;
+	if (input.git === false) {
+		return {
+			fingerprint: sha256([ledger, `project:${UNTRACKED_WORKTREE}`].join("\0")),
+			partial: false,
+		};
+	}
 	const clock = input.clock ?? Date.now;
 	const deadline = clock() + (input.budget_ms ?? CHECKPOINT_PROGRESS_BUDGET_MS);
 	const project = worktreeState(input.project_root);
 	let partial = project.timed_out;
-	const parts = [
-		`ledger:${input.ledger_head ?? "none"}`,
-		`project:${project.output}`,
-	];
+	const parts = [ledger, `project:${project.output}`];
 	// comment: teammates edit and commit in linked worktrees, so their activity counts as progress too.
 	for (const root of checkpointWorktreeRoots(input.project_root)) {
 		if (clock() >= deadline) {

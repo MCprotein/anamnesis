@@ -7,11 +7,13 @@ function parse(...args: string[]) {
 
 describe("parseArgs", () => {
 	it("treats --json as a boolean even when a positional follows", () => {
-		expect(parse("benchmark", "user-pain", "--json", "a.txt", "b.txt")).toEqual({
-			command: "benchmark",
-			positional: ["user-pain", "a.txt", "b.txt"],
-			flags: { json: true },
-		});
+		expect(parse("benchmark", "user-pain", "--json", "a.txt", "b.txt")).toEqual(
+			{
+				command: "benchmark",
+				positional: ["user-pain", "a.txt", "b.txt"],
+				flags: { json: true },
+			},
+		);
 	});
 
 	it("keeps value flags consuming the next argument", () => {
@@ -21,6 +23,24 @@ describe("parseArgs", () => {
 			command: "context",
 			positional: ["query", "terms"],
 			flags: { "project-root": "/repo", json: true },
+		});
+	});
+
+	it("collects a repeated --config-dir and keeps --global boolean", () => {
+		expect(
+			parse(
+				"checkpoint",
+				"--global",
+				"install",
+				"--config-dir",
+				"/a",
+				"--config-dir=/b",
+			),
+		).toEqual({
+			command: "checkpoint",
+			positional: ["install"],
+			flags: { global: true, "config-dir": "/b" },
+			lists: { "config-dir": ["/a", "/b"] },
 		});
 	});
 

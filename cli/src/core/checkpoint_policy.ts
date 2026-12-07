@@ -12,6 +12,7 @@ export const CheckpointSource = {
 	Product: "product",
 	User: "user",
 	Project: "project",
+	Environment: "environment",
 } as const;
 export type CheckpointSource =
 	(typeof CheckpointSource)[keyof typeof CheckpointSource];
@@ -69,15 +70,30 @@ export function mergeCheckpointLayers(
 	return { policy, sources };
 }
 
+export const CHECKPOINT_ENV = "ANAMNESIS_CHECKPOINT";
+export const CHECKPOINT_ENV_OFF = "off";
+
+export function checkpointOffByEnv(env: NodeJS.ProcessEnv): boolean {
+	return env[CHECKPOINT_ENV]?.trim().toLowerCase() === CHECKPOINT_ENV_OFF;
+}
+
 export function resolveCheckpointPolicy(
 	projectRoot: string,
 	env: NodeJS.ProcessEnv = process.env,
 ): ResolvedCheckpointPolicy {
-	return mergeCheckpointLayers([
-		{ source: CheckpointSource.User, config: readUserWorkPolicy(env)?.checkpoint },
+	const resolved = mergeCheckpointLayers([
+		{
+			source: CheckpointSource.User,
+			config: readUserWorkPolicy(env)?.checkpoint,
+		},
 		{
 			source: CheckpointSource.Project,
 			config: projectCheckpointConfig(projectRoot),
 		},
 	]);
+	if (!checkpointOffByEnv(env)) return resolved;
+	return {
+		policy: { ...resolved.policy, enabled: false },
+		sources: { ...resolved.sources, enabled: CheckpointSource.Environment },
+	};
 }

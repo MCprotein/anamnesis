@@ -4,6 +4,7 @@ import {
 	CheckpointField,
 	type CheckpointPolicy,
 } from "../core/checkpoint_config.js";
+import { resolveCheckpointLocation } from "../core/checkpoint_location.js";
 import {
 	type CheckpointSources,
 	resolveCheckpointPolicy,
@@ -36,7 +37,6 @@ import {
 } from "../core/checkpoint_wait_lock.js";
 import { supportedIsoDuration } from "../core/work_policy.js";
 import { parseIsoDurationMilliseconds } from "../core/work_reconciliation.js";
-import { resolveWorkStateRoot } from "../core/work_storage.js";
 import { sha256 } from "../util/hash.js";
 import {
 	CHECKPOINT_CLIENT_KEY,
@@ -71,13 +71,21 @@ export interface CheckpointTargetInput {
 function checkpointTarget(
 	projectRoot: string,
 	input: CheckpointTargetInput,
-): { state_root: string; target: CheckpointSessionTarget } {
-	const stateRoot = resolveWorkStateRoot(
+	env: NodeJS.ProcessEnv,
+): {
+	state_root: string;
+	git_progress: boolean;
+	target: CheckpointSessionTarget;
+} {
+	const location = resolveCheckpointLocation(
 		projectRoot,
 		input.state_root,
-	).state_root;
+		env,
+	);
+	const stateRoot = location.state_root;
 	return {
 		state_root: stateRoot,
+		git_progress: location.git_progress,
 		target: resolveCheckpointSession(
 			stateRoot,
 			CHECKPOINT_CLIENT_KEY,
@@ -108,7 +116,7 @@ export function showCheckpoint(
 	input: CheckpointTargetInput = {},
 ): CheckpointShowResult {
 	const resolved = resolveCheckpointPolicy(projectRoot, env);
-	const { state_root, target } = checkpointTarget(projectRoot, input);
+	const { state_root, target } = checkpointTarget(projectRoot, input, env);
 	const state = readCheckpointSessionState(state_root, target.key);
 	return {
 		schema_version: "anamnesis.checkpoint-show.v1",
@@ -173,7 +181,11 @@ export function pauseCheckpoint(
 	input: CheckpointPauseInput,
 ): CheckpointPauseResult {
 	const now = input.now ?? new Date().toISOString();
-	const { state_root, target } = checkpointTarget(input.project_root, input);
+	const { state_root, target } = checkpointTarget(
+		input.project_root,
+		input,
+		input.env ?? process.env,
+	);
 	const current =
 		readCheckpointSessionState(state_root, target.key) ??
 		newCheckpointSessionState(now);
@@ -211,7 +223,11 @@ export function resumeCheckpoint(
 	const now = input.now ?? new Date().toISOString();
 	const env = input.env ?? process.env;
 	const policy = resolveCheckpointPolicy(input.project_root, env).policy;
-	const { state_root, target } = checkpointTarget(input.project_root, input);
+	const { state_root, target } = checkpointTarget(
+		input.project_root,
+		input,
+		env,
+	);
 	const current =
 		readCheckpointSessionState(state_root, target.key) ??
 		newCheckpointSessionState(now);
@@ -302,7 +318,11 @@ export async function waitCheckpoint(
 	const durationMs = input.for_duration
 		? parseWaitDuration(input.for_duration)
 		: parseIsoDurationMilliseconds(before.interval);
-	const { state_root, target } = checkpointTarget(input.project_root, input);
+	const { state_root, git_progress, target } = checkpointTarget(
+		input.project_root,
+		input,
+		env,
+	);
 	const sessionId = target.session_id;
 	const workState = (): ReturnType<typeof sessionWorkState> | null =>
 		sessionId
@@ -311,6 +331,7 @@ export async function waitCheckpoint(
 						project_root: input.project_root,
 						state_root: input.state_root,
 						client: "claude-code",
+						env,
 					},
 					sessionId,
 				)
@@ -321,6 +342,7 @@ export async function waitCheckpoint(
 			checkpointProgress({
 				project_root: input.project_root,
 				ledger_head: workState()?.ledger_head ?? null,
+				git: git_progress,
 			}));
 	const session = readCheckpointSessionState(state_root, target.key);
 	if (session?.paused) {

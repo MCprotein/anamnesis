@@ -64,6 +64,10 @@ import {
   type AgentConfigDamageIssue,
 } from "../core/agent_config_damage.js";
 import {
+  type CheckpointGlobalDoctorCode,
+  checkpointGlobalDoctorIssues,
+} from "./doctor_checkpoint_global.js";
+import {
   type WorkPolicyDoctorCode,
   workPolicyDoctorIssues,
 } from "./doctor_work_policy.js";
@@ -120,6 +124,7 @@ export type DoctorIssueCode =
   | "ontology-bootstrap-stale"
   | "ontology-enrichment-missing"
   | WorkPolicyDoctorCode
+  | CheckpointGlobalDoctorCode
   | ExecutableSecurityIssue["code"]
   | AgentConfigDamageIssue["code"]
   | ContextDiagnosticIssue["code"];
@@ -298,6 +303,7 @@ export function doctor(opts: DoctorOptions): DoctorResult {
     addCodexHookTrustIssues(opts.codexHookTrust, issues);
   }
   issues.push(...workPolicyDoctorIssues(projectRoot));
+  issues.push(...checkpointGlobalDoctorIssues());
 
   const errors = issues.filter((i) => i.severity === "error").length;
   const warnings = issues.filter((i) => i.severity === "warning").length;
