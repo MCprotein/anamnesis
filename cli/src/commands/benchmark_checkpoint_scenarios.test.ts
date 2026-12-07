@@ -24,5 +24,14 @@ describe("checkpoint scenario simulation", () => {
 		expect(paused?.events.at(-1)?.kind).toBe(SimEventKind.WokeSilent);
 		expect(asks?.wakes).toBe(0);
 		expect(asks?.stop_blocks).toBe(0);
+		const nightBusy = byId.get(CheckpointScenarioId.NightWithProgress);
+		const nightQuiet = byId.get(CheckpointScenarioId.NightQuiet);
+		expect(nightBusy?.session_minutes).toBe(12 * 60);
+		expect(nightBusy?.wakes).toBeGreaterThan(steady?.wakes ?? 0);
+		expect(nightQuiet?.wakes_after_event).toBeLessThanOrEqual(
+			result.policy.max_idle_wakes + 1,
+		);
+		expect(nightQuiet?.end_state).toBe("lead stopped; no wait running");
+		expect(nightQuiet?.last_activation_minute).toBeLessThan(4 * 60);
 	});
 });

@@ -5,10 +5,15 @@ export function formatCheckpointBenchmark(
 ): string[] {
 	return [
 		"anamnesis benchmark checkpoint",
-		`  hook runs per case: ${result.hookCost.runs}`,
+		`  hook runs per case: ${result.hookCost.runs} (${result.hookCost.rounds} rounds)`,
 		...result.hookCost.cases.map(
 			(item) =>
-				`  ${item.id}: p50 ${item.p50_ms} ms, p95 ${item.p95_ms} ms, cli ${item.cli_launches}/${item.runs}, ${item.ok ? "pass" : "fail"}`,
+				`  ${item.id}: p50 ${item.p50_ms} ms, p95 ${item.p95_ms} ms, round spread ${item.round_p50_spread_ms} ms, cli ${item.cli_launches}/${item.runs}, ${item.ok ? "pass" : "fail"}`,
+		),
+		`  cumulative delay over ${result.cumulativeLatency.session_hours} h: ${result.cumulativeLatency.total_extra_seconds} s`,
+		...result.fingerprintCost.cases.map(
+			(item) =>
+				`  fingerprint ${item.id}: p50 ${item.p50_ms} ms, p95 ${item.p95_ms} ms, partial ${item.partial_runs}/${item.runs}`,
 		),
 		...result.simulation.scenarios.map(
 			(item) =>

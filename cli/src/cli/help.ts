@@ -171,8 +171,8 @@ Commands:
   benchmark subagent-injection
                                 Measure repeated subagent context injection
                                   and prompt-contract evidence
-  benchmark checkpoint         Measure checkpoint hook cost and simulate
-                                  8-hour wake and held-Stop counts
+  benchmark checkpoint         Measure checkpoint hook and fingerprint cost
+                                  and simulate wake and held-Stop counts
   benchmark user-pain <export.txt...>
                                 Count status questions, repeated corrections,
                                   complaints, and rule violations per speaker
@@ -561,8 +561,12 @@ Flags (benchmark subagent-injection):
 
 Flags (benchmark checkpoint):
   --project-root <path>         Target directory (default: cwd)
-  --runs <n>                    Hook runs per case (default: 20); needs a
-                                  built CLI (npm run build)
+  --runs <n>                    Hook runs per case and round (default: 20);
+                                  needs a built CLI (npm run build)
+  --rounds <n>                  Hook measurement rounds (default: 3)
+  --fingerprint-files <n>       Files in the fingerprint test repository
+                                  (default: 10000)
+  --fingerprint-runs <n>        Fingerprint runs per shape (default: 10)
   --json                        Print structured JSON
   --write                       Write JSON and markdown under
                                   docs/benchmark-evidence/checkpoint

@@ -169,7 +169,7 @@ console.error(
       `       anamnesis benchmark subagent-injection [--json] [--write] [--append] [--attempts=<n>] [--output=<dir>]`,
     );
     console.error(
-      `       anamnesis benchmark checkpoint [--json] [--write] [--runs=<n>] [--output=<dir>]`,
+      `       anamnesis benchmark checkpoint [--json] [--write] [--runs=<n>] [--rounds=<n>] [--fingerprint-files=<n>] [--fingerprint-runs=<n>] [--output=<dir>]`,
     );
     console.error(
       `       anamnesis benchmark user-pain <export.txt...> [--json] [--rules <corrections.yaml>] [--keywords <keywords.yaml>]`,
@@ -203,6 +203,15 @@ console.error(
         projectRoot:
           (flags["project-root"] as string | undefined) ?? process.cwd(),
         runs: parseBenchmarkRunsFlag(flags["runs"]),
+        rounds: parseOptionalPositiveIntegerFlag(flags["rounds"], "--rounds"),
+        fingerprintFiles: parseOptionalPositiveIntegerFlag(
+          flags["fingerprint-files"],
+          "--fingerprint-files",
+        ),
+        fingerprintRuns: parseOptionalPositiveIntegerFlag(
+          flags["fingerprint-runs"],
+          "--fingerprint-runs",
+        ),
         write: flags["write"] === true,
         outputPath: flags["output"] as string | undefined,
       });

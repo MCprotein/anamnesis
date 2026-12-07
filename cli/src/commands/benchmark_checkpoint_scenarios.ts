@@ -6,6 +6,7 @@ import {
 	type CheckpointPolicy,
 	PRODUCT_CHECKPOINT_POLICY,
 } from "../core/checkpoint_config.js";
+import { resolveCheckpointPolicy } from "../core/checkpoint_policy.js";
 import type { CheckpointProgress } from "../core/checkpoint_progress.js";
 import {
 	CheckpointWaitStatus,
@@ -31,6 +32,8 @@ export const CheckpointScenarioId = {
 	SlowGit: "slow_git_partial",
 	PausedAfterOneHour: "paused_after_1h",
 	LeadAsksQuestion: "lead_asks_question",
+	NightWithProgress: "night_with_progress",
+	NightQuiet: "night_quiet",
 } as const;
 export type CheckpointScenarioId =
 	(typeof CheckpointScenarioId)[keyof typeof CheckpointScenarioId];
@@ -65,11 +68,13 @@ export interface CheckpointSimulationModel {
 	batch_every_minutes: number;
 	teammate_change_minutes: number;
 	event_at_minutes: number;
+	night_session_minutes: number;
 }
 
 export const DEFAULT_CHECKPOINT_SIMULATION_MODEL: Readonly<CheckpointSimulationModel> =
 	Object.freeze({
 		session_minutes: 8 * 60,
+		night_session_minutes: 12 * 60,
 		interval_minutes: 20,
 		first_turn_minutes: 30,
 		wake_turn_minutes: 3,
@@ -85,6 +90,7 @@ interface ScenarioSpec {
 	progress: CheckpointProgressModel;
 	pause_at_event: boolean;
 	lead_asks: boolean;
+	night?: boolean;
 }
 
 const SCENARIOS: readonly ScenarioSpec[] = [
@@ -123,7 +129,35 @@ const SCENARIOS: readonly ScenarioSpec[] = [
 		pause_at_event: false,
 		lead_asks: true,
 	},
+	{
+		id: CheckpointScenarioId.NightWithProgress,
+		label: "Unattended night, teammates keep changing",
+		progress: CheckpointProgressModel.Steady,
+		pause_at_event: false,
+		lead_asks: false,
+		night: true,
+	},
+	{
+		id: CheckpointScenarioId.NightQuiet,
+		label: "Unattended night, teammates quiet after the first turn",
+		progress: CheckpointProgressModel.QuietAfter,
+		pause_at_event: false,
+		lead_asks: false,
+		night: true,
+	},
 ];
+
+function scenarioModel(
+	spec: ScenarioSpec,
+	model: CheckpointSimulationModel,
+): CheckpointSimulationModel {
+	if (!spec.night) return model;
+	return {
+		...model,
+		session_minutes: model.night_session_minutes,
+		event_at_minutes: model.first_turn_minutes,
+	};
+}
 
 export interface SimEvent {
 	minute: number;
@@ -134,6 +168,8 @@ export interface SimEvent {
 export interface CheckpointScenarioResult {
 	id: CheckpointScenarioId;
 	label: string;
+	session_minutes: number;
+	event_at_minutes: number;
 	injections: number;
 	stop_blocks: number;
 	stop_blocks_after_event: number;
@@ -166,6 +202,7 @@ interface SimContext {
 	env: NodeJS.ProcessEnv;
 	spec: ScenarioSpec;
 	model: CheckpointSimulationModel;
+	policy: CheckpointPolicy;
 	start_ms: number;
 	now_ms: number;
 	end_ms: number;
@@ -179,24 +216,30 @@ export async function runCheckpointSimulation(
 	model: CheckpointSimulationModel = DEFAULT_CHECKPOINT_SIMULATION_MODEL,
 ): Promise<CheckpointSimulationResult> {
 	const scenarios: CheckpointScenarioResult[] = [];
+	let policy: CheckpointPolicy | null = null;
 	for (const spec of SCENARIOS) {
-		scenarios.push(await runScenario(spec, model));
+		const run = await runScenario(spec, scenarioModel(spec, model));
+		policy ??= run.policy;
+		scenarios.push(run.result);
 	}
+	const resolved = policy ?? PRODUCT_CHECKPOINT_POLICY;
 	return {
 		policy: {
-			interval: `PT${model.interval_minutes}M`,
-			stop_continue: true,
-			wake_timer: true,
-			max_unproductive: PRODUCT_CHECKPOINT_POLICY.max_unproductive,
-			max_idle_wakes: PRODUCT_CHECKPOINT_POLICY.max_idle_wakes,
+			interval: resolved.interval,
+			stop_continue: resolved.stop_continue,
+			wake_timer: resolved.wake_timer,
+			max_unproductive: resolved.max_unproductive,
+			max_idle_wakes: resolved.max_idle_wakes,
 		},
 		model: { ...model },
 		assumptions: [
-			"The lead follows every checkpoint text: after a held Stop it re-checks, starts `checkpoint wait` in the background, and stops.",
+			"The lead follows every checkpoint text: after a held Stop it re-checks, starts `checkpoint wait` in the background if no wait runs yet, and stops. If a wait already runs, it does not start another.",
 			"After a wake that says `To wait again`, the lead re-checks, starts the next wait, and stops.",
 			"Each wake turn has a new prompt_id, so a held Stop in an earlier turn does not suppress a new one.",
 			"Claude Code sets stop_hook_active on the Stop that follows a held Stop, so that Stop is allowed.",
 			"Teammate progress is injected as a progress fingerprint; git is not run in the simulation.",
+			"The simulation calls the hook handlers directly once per tool batch. The wrapper's file-based due check is not simulated; it uses the same next_probe_at and last_checkpoint_at values, so the counts are the same.",
+			`Night scenarios: the user gives one task, then no human input arrives for ${model.night_session_minutes / 60} h. In the quiet night, teammates stop changing when the first lead turn ends.`,
 		],
 		scenarios,
 	};
@@ -205,17 +248,20 @@ export async function runCheckpointSimulation(
 async function runScenario(
 	spec: ScenarioSpec,
 	model: CheckpointSimulationModel,
-): Promise<CheckpointScenarioResult> {
+): Promise<{ result: CheckpointScenarioResult; policy: CheckpointPolicy }> {
 	const root = fs.mkdtempSync(path.join(os.tmpdir(), "anamnesis-cp-sim-"));
 	const home = fs.mkdtempSync(path.join(os.tmpdir(), "anamnesis-cp-home-"));
 	try {
 		writeSimulationFixture(root, home, model);
 		const startMs = Date.parse(SIMULATION_START);
+		const env = { ANAMNESIS_HOME: home };
+		const policy = resolveCheckpointPolicy(root, env).policy;
 		const ctx: SimContext = {
 			root,
-			env: { ANAMNESIS_HOME: home },
+			env,
 			spec,
 			model,
+			policy,
 			start_ms: startMs,
 			now_ms: startMs,
 			end_ms: startMs + model.session_minutes * MINUTE_MS,
@@ -225,7 +271,7 @@ async function runScenario(
 			events: [],
 		};
 		const endState = await driveLead(ctx);
-		return summarize(ctx, endState);
+		return { result: summarize(ctx, endState), policy };
 	} finally {
 		fs.rmSync(root, { recursive: true, force: true });
 		fs.rmSync(home, { recursive: true, force: true });
@@ -453,10 +499,12 @@ function summarize(
 		).length;
 	const wakes = count(SimEventKind.Woke);
 	const wakesAfterEvent = afterEvent(SimEventKind.Woke);
-	const bound = wakeBound(ctx.spec, ctx.model);
+	const bound = wakeBound(ctx.spec, ctx.model, ctx.policy);
 	return {
 		id: ctx.spec.id,
 		label: ctx.spec.label,
+		session_minutes: ctx.model.session_minutes,
+		event_at_minutes: ctx.model.event_at_minutes,
 		injections: count(SimEventKind.Injected),
 		stop_blocks: count(SimEventKind.StopBlocked),
 		stop_blocks_after_event: afterEvent(SimEventKind.StopBlocked),
@@ -489,8 +537,9 @@ export interface WakeBound {
 function wakeBound(
 	spec: ScenarioSpec,
 	model: CheckpointSimulationModel,
+	policy: CheckpointPolicy,
 ): WakeBound {
-	const idle = PRODUCT_CHECKPOINT_POLICY.max_idle_wakes;
+	const idle = policy.max_idle_wakes;
 	if (spec.lead_asks) {
 		return {
 			scope: WakeBoundScope.Session,
@@ -528,8 +577,4 @@ function wakeBound(
 
 function iso(ms: number): string {
 	return new Date(ms).toISOString();
-}
-
-export function checkpointScenarioIds(): CheckpointScenarioId[] {
-	return SCENARIOS.map((spec) => spec.id);
 }

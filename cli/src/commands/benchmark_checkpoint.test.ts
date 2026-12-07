@@ -42,11 +42,15 @@ describe("checkpoint benchmark", () => {
 		const result = await checkpointBenchmark({
 			projectRoot: project,
 			runs: 1,
+			rounds: 2,
+			fingerprintFiles: 20,
+			fingerprintRuns: 1,
 			write: true,
 			cliEntry: fakeCli(scratch),
 			simulationModel: {
 				...DEFAULT_CHECKPOINT_SIMULATION_MODEL,
 				session_minutes: 90,
+				night_session_minutes: 90,
 			},
 			now: () => new Date("2026-12-07T00:00:00.000Z"),
 		});
@@ -56,9 +60,19 @@ describe("checkpoint benchmark", () => {
 			cases.get(CheckpointHookCaseId.BatchNoCheckpoint)?.cli_launches,
 		).toBe(0);
 		expect(cases.get(CheckpointHookCaseId.BatchNotDue)?.cli_launches).toBe(0);
-		expect(cases.get(CheckpointHookCaseId.BatchDue)?.cli_launches).toBe(1);
+		expect(cases.get(CheckpointHookCaseId.BatchDue)?.cli_launches).toBe(2);
+		expect(cases.get(CheckpointHookCaseId.StopContinueOff)?.cli_launches).toBe(
+			0,
+		);
 		expect(cases.get(CheckpointHookCaseId.StopQuestion)?.cli_launches).toBe(0);
-		expect(cases.get(CheckpointHookCaseId.StopBlocks)?.cli_launches).toBe(1);
+		expect(cases.get(CheckpointHookCaseId.StopBlocks)?.cli_launches).toBe(2);
+		expect(
+			cases.get(CheckpointHookCaseId.StopBlocks)?.round_p50_ms,
+		).toHaveLength(2);
+		expect(
+			result.fingerprintCost.cases.map((item) => item.linked_worktrees),
+		).toEqual([0, 0, 16]);
+		expect(result.environment.git_version).toContain("git");
 		expect(result.ok).toBe(true);
 		expect(result.artifacts.json).toBe(
 			path.join("docs", "benchmark-evidence", "checkpoint", "checkpoint.json"),

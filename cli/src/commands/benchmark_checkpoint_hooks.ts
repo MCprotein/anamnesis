@@ -20,6 +20,7 @@ export const CheckpointHookCaseId = {
 	BatchNoCheckpoint: "batch_no_checkpoint",
 	BatchNotDue: "batch_enabled_not_due",
 	BatchDue: "batch_due_injects",
+	StopNoCheckpoint: "stop_no_checkpoint",
 	StopContinueOff: "stop_continue_off",
 	StopQuestion: "stop_last_paragraph_question",
 	StopBlocks: "stop_blocks",
@@ -58,10 +59,13 @@ export interface HookCostCase {
 	mean_ms: number;
 	min_ms: number;
 	max_ms: number;
+	round_p50_ms: number[];
+	round_p50_spread_ms: number;
 }
 
 export interface HookCostResult {
 	runs: number;
+	rounds: number;
 	warmup_runs: number;
 	cases: HookCostCase[];
 }
@@ -70,6 +74,7 @@ export interface HookCostOptions {
 	library_root: string;
 	cli_entry: string;
 	runs: number;
+	rounds: number;
 }
 
 interface Fixture {
@@ -77,6 +82,7 @@ interface Fixture {
 	work_off: string;
 	home_off: string;
 	home_on: string;
+	home_on_no_stop: string;
 	env_base: NodeJS.ProcessEnv;
 	launch_log: string;
 }
@@ -206,12 +212,23 @@ const CASES: readonly CaseSpec[] = [
 		before: (f) => writeDueState(f.work_off),
 	},
 	{
-		id: CheckpointHookCaseId.StopContinueOff,
-		label: "Stop, stop_continue off",
+		id: CheckpointHookCaseId.StopNoCheckpoint,
+		label: "Stop, no checkpoint setting",
 		role: HookRole.Checkpoint,
 		hook: STOP_HOOK,
 		project: (f) => f.work_off,
 		home: (f) => f.home_off,
+		launches: 0,
+		output: HookOutputExpectation.Empty,
+		payload: stopPayload("stop-none", "Done."),
+	},
+	{
+		id: CheckpointHookCaseId.StopContinueOff,
+		label: "Stop, checkpoint on, stop_continue false",
+		role: HookRole.Checkpoint,
+		hook: STOP_HOOK,
+		project: (f) => f.work_off,
+		home: (f) => f.home_on_no_stop,
 		launches: 0,
 		output: HookOutputExpectation.Empty,
 		payload: stopPayload("stop-off", "Done."),
@@ -248,19 +265,73 @@ export function measureCheckpointHookCost(
 			`CLI entry not found: ${options.cli_entry}. Run \`npm run build\` first.`,
 		);
 	}
-	const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "anamnesis-cp-hooks-"));
-	try {
-		const fixture = createFixture(scratch, options.cli_entry);
-		return {
-			runs: options.runs,
-			warmup_runs: 1,
-			cases: CASES.map((spec) =>
-				measureCase(spec, fixture, options.library_root, options.runs),
-			),
-		};
-	} finally {
-		fs.rmSync(scratch, { recursive: true, force: true });
+	const rounds: CaseSamples[][] = [];
+	for (let round = 0; round < options.rounds; round += 1) {
+		const scratch = fs.mkdtempSync(
+			path.join(os.tmpdir(), "anamnesis-cp-hooks-"),
+		);
+		try {
+			const fixture = createFixture(scratch, options.cli_entry);
+			rounds.push(
+				CASES.map((spec) =>
+					measureCase(spec, fixture, options.library_root, options.runs),
+				),
+			);
+		} finally {
+			fs.rmSync(scratch, { recursive: true, force: true });
+		}
 	}
+	return {
+		runs: options.runs,
+		rounds: options.rounds,
+		warmup_runs: 1,
+		cases: CASES.map((spec, index) =>
+			summarizeCase(
+				spec,
+				rounds.map((round) => round[index] as CaseSamples),
+			),
+		),
+	};
+}
+
+interface CaseSamples {
+	samples: number[];
+	launches: number;
+	mismatches: number;
+}
+
+function summarizeCase(spec: CaseSpec, rounds: CaseSamples[]): HookCostCase {
+	const sorted = rounds.flatMap((item) => item.samples).sort((a, b) => a - b);
+	const roundP50 = rounds.map((item) =>
+		round(
+			percentile(
+				[...item.samples].sort((a, b) => a - b),
+				0.5,
+			),
+		),
+	);
+	const mismatches = rounds.reduce((sum, item) => sum + item.mismatches, 0);
+	return {
+		id: spec.id,
+		label: spec.label,
+		role: spec.role,
+		hook: spec.hook ?? 'node -e ""',
+		expected_cli_launches_per_run: spec.launches,
+		expected_output: spec.output,
+		runs: sorted.length,
+		cli_launches: rounds.reduce((sum, item) => sum + item.launches, 0),
+		output_mismatches: mismatches,
+		ok: mismatches === 0,
+		p50_ms: round(percentile(sorted, 0.5)),
+		p95_ms: round(percentile(sorted, 0.95)),
+		mean_ms: round(
+			sorted.reduce((sum, value) => sum + value, 0) / sorted.length,
+		),
+		min_ms: round(sorted[0] ?? 0),
+		max_ms: round(sorted.at(-1) ?? 0),
+		round_p50_ms: roundP50,
+		round_p50_spread_ms: round(Math.max(...roundP50) - Math.min(...roundP50)),
+	};
 }
 
 function measureCase(
@@ -268,7 +339,7 @@ function measureCase(
 	fixture: Fixture,
 	libraryRoot: string,
 	runs: number,
-): HookCostCase {
+): CaseSamples {
 	const project = spec.project(fixture);
 	const env = {
 		...fixture.env_base,
@@ -296,26 +367,7 @@ function measureCase(
 			mismatches += 1;
 		}
 	}
-	const sorted = [...samples].sort((a, b) => a - b);
-	return {
-		id: spec.id,
-		label: spec.label,
-		role: spec.role,
-		hook: spec.hook ?? 'node -e ""',
-		expected_cli_launches_per_run: spec.launches,
-		expected_output: spec.output,
-		runs,
-		cli_launches: launches,
-		output_mismatches: mismatches,
-		ok: mismatches === 0,
-		p50_ms: round(percentile(sorted, 0.5)),
-		p95_ms: round(percentile(sorted, 0.95)),
-		mean_ms: round(
-			sorted.reduce((sum, value) => sum + value, 0) / sorted.length,
-		),
-		min_ms: round(sorted[0] ?? 0),
-		max_ms: round(sorted.at(-1) ?? 0),
-	};
+	return { samples, launches, mismatches };
 }
 
 function runHook(
@@ -380,20 +432,9 @@ function createFixture(scratch: string, cliEntry: string): Fixture {
 	);
 	fs.chmodSync(shim, 0o755);
 	const homeOff = path.join(scratch, "home-off");
-	const homeOn = path.join(scratch, "home-on");
 	fs.mkdirSync(homeOff);
-	fs.mkdirSync(homeOn);
-	fs.writeFileSync(
-		path.join(homeOn, "settings.yaml"),
-		YAML.stringify({
-			checkpoint: {
-				enabled: true,
-				interval: "PT20M",
-				stop_continue: true,
-				wake_timer: true,
-			},
-		}),
-	);
+	const homeOn = checkpointHome(scratch, "home-on", true);
+	const homeOnNoStop = checkpointHome(scratch, "home-on-no-stop", false);
 	const env: NodeJS.ProcessEnv = { ...process.env };
 	for (const key of Object.keys(env)) {
 		if (key.startsWith("ANAMNESIS_") || key.endsWith("_PROJECT_DIR")) {
@@ -411,9 +452,31 @@ function createFixture(scratch: string, cliEntry: string): Fixture {
 		}),
 		home_off: homeOff,
 		home_on: homeOn,
+		home_on_no_stop: homeOnNoStop,
 		env_base: env,
 		launch_log: launchLog,
 	};
+}
+
+function checkpointHome(
+	scratch: string,
+	name: string,
+	stopContinue: boolean,
+): string {
+	const home = path.join(scratch, name);
+	fs.mkdirSync(home);
+	fs.writeFileSync(
+		path.join(home, "settings.yaml"),
+		YAML.stringify({
+			checkpoint: {
+				enabled: true,
+				interval: "PT20M",
+				stop_continue: stopContinue,
+				wake_timer: true,
+			},
+		}),
+	);
+	return home;
 }
 
 function gitProject(
