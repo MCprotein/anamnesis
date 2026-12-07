@@ -29,8 +29,10 @@ import {
 	progressPayloadSchema,
 	type TypedWorkEvent,
 	WORK_EXECUTION_LIMITS,
+	WorkCloseLifecycle,
 	type WorkContractDefinition,
 	type WorkContractPayload,
+	type WorkLifecyclePayload,
 	type WorkDelegationOutcomePayload,
 	workDelegationOutcomePayloadSchema,
 	type WorkDelegationProvider,
@@ -217,9 +219,6 @@ export function validateWorkEventAppend(
 		}
 	}
 	if (parsed.kind === "work_lifecycle_changed") {
-		if (parsed.payload.lifecycle !== "completed") {
-			throw new Error("only completed Work lifecycle closure is supported");
-		}
 		if (
 			!state.requirements.some((requirement) =>
 				requirement.source_event_ids.includes(parsed.payload.source_event_id),
@@ -229,7 +228,7 @@ export function validateWorkEventAppend(
 				"Work close authority source must be referenced by the current contract",
 			);
 		}
-		assertCompletedLifecycleReady(state);
+		assertLifecycleClosureReady(state, parsed.payload);
 		if (state.terminal_history) {
 			throw new Error("terminal Work lifecycle cannot be changed or reopened");
 		}
@@ -429,8 +428,6 @@ function typedState(records: readonly WorkLedgerRecord[]): {
 					parsed.payload.status,
 				);
 			} else {
-				if (parsed.payload.lifecycle !== "completed")
-					throw new Error("only completed Work lifecycle closure is supported");
 				if (
 					parsed.payload.basis_contract_revision !== state.revision ||
 					parsed.payload.policy_hash !== state.policy_snapshot.policy_hash
@@ -446,7 +443,7 @@ function typedState(records: readonly WorkLedgerRecord[]): {
 					throw new Error(
 						"Work close authority source must be referenced by the current contract",
 					);
-				assertCompletedLifecycleReady(state);
+				assertLifecycleClosureReady(state, parsed.payload);
 				if (state.terminal_history)
 					throw new Error(
 						"terminal Work lifecycle cannot be changed or reopened",
@@ -516,22 +513,42 @@ function contractState(
 	};
 }
 
-function assertCompletedLifecycleReady(
+function assertLifecycleClosureReady(
 	state: NonNullable<ReturnType<typeof typedState>>,
+	payload: WorkLifecyclePayload,
 ): void {
-	const applicableStatuses = [...state.requirement_statuses.values()].filter(
-		(status) => status !== "waived",
-	);
-	if (
-		state.boundary_state !== "accepted" ||
-		state.open_conflicts.size > 0 ||
-		applicableStatuses.length === 0 ||
-		applicableStatuses.some((status) => status !== "verified")
-	) {
-		throw new Error(
-			"completed Work lifecycle requires requirements-ready state",
-		);
+	const statuses = [...state.requirement_statuses.values()];
+	const applicableStatuses = statuses.filter((status) => status !== "waived");
+	const settled =
+		state.boundary_state === "accepted" && state.open_conflicts.size === 0;
+	if (payload.lifecycle === WorkCloseLifecycle.Completed) {
+		if (
+			!settled ||
+			applicableStatuses.length === 0 ||
+			applicableStatuses.some((status) => status !== "verified")
+		) {
+			throw new Error(
+				"completed Work lifecycle requires requirements-ready state",
+			);
+		}
+		return;
 	}
+	if (payload.lifecycle === WorkCloseLifecycle.Abandoned) {
+		if (!settled || statuses.length === 0 || applicableStatuses.length > 0) {
+			throw new Error(
+				"abandoned Work lifecycle requires every requirement waived or superseded, an accepted boundary, and no open conflicts",
+			);
+		}
+		if (payload.authority_kind !== "explicit_user_acceptance") {
+			throw new Error(
+				"abandoned Work lifecycle requires explicit_user_acceptance authority",
+			);
+		}
+		return;
+	}
+	throw new Error(
+		"only completed or abandoned Work lifecycle closure is supported",
+	);
 }
 
 function assertExecutionEvidenceEvent(

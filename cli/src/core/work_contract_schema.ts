@@ -397,6 +397,13 @@ export const progressPayloadSchema = z
 	})
 	.strict();
 
+export const WorkCloseLifecycle = {
+	Completed: "completed",
+	Abandoned: "abandoned",
+} as const;
+export type WorkCloseLifecycle =
+	(typeof WorkCloseLifecycle)[keyof typeof WorkCloseLifecycle];
+
 export const lifecyclePayloadSchema = z
 	.object({
 		schema_version: z.literal(WORK_LIFECYCLE_EVENT_SCHEMA_VERSION),

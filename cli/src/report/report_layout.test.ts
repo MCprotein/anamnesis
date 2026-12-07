@@ -156,6 +156,28 @@ function workFixture(): WorkStatusResult {
 }
 
 describe("report layout", () => {
+	it("reports an abandoned all-waived Work without claiming verified requirements", () => {
+		const fixture = workFixture();
+		fixture.projection = {
+			...fixture.projection,
+			lifecycle: "abandoned",
+			progress: {
+				...fixture.projection.progress,
+				percent: 0,
+				verified: 0,
+				applicable: 0,
+				denominator_empty: true,
+			},
+			requirements: fixture.projection.requirements.map((item) => ({
+				...item,
+				status: "waived",
+			})),
+		};
+		const output = stripAnsi(captureWorkStatus(80, false, fixture));
+		expect(output).toContain("no applicable requirements");
+		expect(output).not.toContain("all applicable requirements");
+	});
+
 	it.each([48, 80, 120])(
 		"aligns work status chips and keeps progress single at %i columns",
 		(width) => {

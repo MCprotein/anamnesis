@@ -4,8 +4,9 @@ Status: v1.18 target design with storage, typed contract, policy resolution,
 projection, session cursor, thin CLI commands, bounded prompt staging,
 prompt/safe-tool reconciliation hooks, and runtime-neutral review/delegation
 evidence plus contextual readiness and explicit `work close` implemented.
-The target contracts below also describe deferred behavior; abandoned/superseded
-lifecycle writes and reopen are not yet supported. Codex post-compaction recovery
+The target contracts below also describe deferred behavior; `work close` writes
+`completed` and the all-waived `abandoned` case, while Work-level `superseded`
+lineage and reopen are not yet supported. Codex post-compaction recovery
 is available through native `SessionStart` with source `compact`. Provider
 orchestration, pre-compaction flushing, and closure orchestration remain unshipped.
 
@@ -863,10 +864,29 @@ requires explicit cancel intent; `superseded` requires an evidenced replacement
 relation. Premature completion is revoked and reopened append-only. New scope
 after valid completion becomes a successor Work instead.
 
-The shipped completion boundary is `anamnesis work close`. It currently accepts
-only `lifecycle: completed`; `abandoned`, `superseded`, and reopen remain
-fail-closed until their separate authority and cross-Work lineage contracts are
-implemented. Completion requires exact expected ledger head, contract revision,
+The shipped completion boundary is `anamnesis work close`. It accepts
+`lifecycle: completed` and `lifecycle: abandoned`. Work-level `superseded` and
+reopen remain fail-closed until the cross-Work lineage contract (a verified
+`superseded_by` Work reference) is implemented.
+
+`abandoned` closes a Work that delivered nothing: it requires at least one
+requirement, every requirement `waived` (a requirement superseded inside the
+contract also projects as `waived`), an accepted boundary, no open conflicts,
+non-empty evidence, the same completion-review readiness as `completed`, and
+`explicit_user_acceptance` authority bound to the current contract. Delegated
+objective completion does not authorize abandonment, because ending without a
+deliverable is a scope decision rather than objective completion. `completed`
+still requires at least one verified requirement, so a Work with any verified
+requirement closes as `completed` and never as `abandoned`. The two paths do
+not overlap. `requirements_ready` keeps its completed-only meaning, and an
+abandoned Work is terminal and frozen like a completed one.
+
+Ledger compatibility: the lifecycle event keeps the
+`anamnesis.work-lifecycle-event.v1` schema with no new fields. CLI versions
+before this change validate only completed closures on replay, so they reject a
+ledger that contains an abandoned closure instead of misreading it.
+
+Completion requires exact expected ledger head, contract revision,
 and contract hash values; an accepted requirements-ready projection with no open
 conflicts; current completion-review readiness; non-empty evidence; and either
 explicit user acceptance or an earlier objective-completion delegation source

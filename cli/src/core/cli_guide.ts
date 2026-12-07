@@ -331,7 +331,7 @@ function namespaceRows(namespace: HelpNamespace) {
 				{
 					command: "work close",
 					description:
-						"Close a requirements-ready Work as completed with source-backed authority.",
+						"Close a requirements-ready Work as completed, or a Work whose requirements are all waived or superseded as abandoned, with source-backed authority.",
 				},
 				{
 					command: "work review request|record --expected-head <hash>",

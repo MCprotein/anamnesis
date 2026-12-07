@@ -7,6 +7,7 @@ import {
 	calculateWorkContractHash,
 	type TypedWorkEvent,
 	type WorkContractDefinition,
+	type WorkLifecyclePayload,
 } from "./work_contract.js";
 import { appendWorkLedger, readWorkLedger } from "./work_ledger.js";
 import { createWorkPolicySnapshot, resolveWorkPolicy } from "./work_policy.js";
@@ -812,6 +813,92 @@ describe("typed Work contract", () => {
 				},
 			}),
 		).toThrow(/terminal lifecycle history/);
+	});
+
+	it("accepts abandoned lifecycle only when every requirement is waived and the user accepts it", () => {
+		const { root, ledgerPath } = temporaryLedger();
+		const created = creation();
+		const first = appendContractSource(root, ledgerPath, created, null);
+		const abandonEvent = (
+			overrides: Partial<WorkLifecyclePayload> = {},
+		): TypedWorkEvent => ({
+			event_id: "close_abandoned",
+			occurred_at: "2026-08-13T00:02:00.000Z",
+			kind: "work_lifecycle_changed",
+			payload: {
+				schema_version: "anamnesis.work-lifecycle-event.v1",
+				work_id: "wu_one",
+				basis_contract_revision: 1,
+				basis_contract_hash: created.payload.contract_hash,
+				basis_projection_hash: foldWorkProjection(
+					readWorkLedger(ledgerPath).records,
+				).projection_hash,
+				policy_hash: created.payload.contract.policy_snapshot.policy_hash,
+				lifecycle: "abandoned",
+				authority_kind: "explicit_user_acceptance",
+				authority_ref: "user-request:stop-this-work",
+				evidence_refs: ["waiver:req_one"],
+				completion_review_input_hash: null,
+				source_event_id: "src_one",
+				...overrides,
+			},
+		});
+		expect(() =>
+			appendContractSource(root, ledgerPath, abandonEvent(), first.head),
+		).toThrow(/every requirement waived or superseded/);
+		const waived = appendContractSource(
+			root,
+			ledgerPath,
+			{
+				event_id: "waive_before_abandon",
+				occurred_at: "2026-08-13T00:01:00.000Z",
+				kind: "work_requirement_transitioned",
+				payload: {
+					schema_version: "anamnesis.work-progress-event.v1",
+					work_id: "wu_one",
+					requirement_id: "req_one",
+					basis_contract_hash: created.payload.contract_hash,
+					status: "waived",
+					evidence_refs: ["waiver:req_one"],
+					waiver: {
+						reason: "moved to another Work",
+						authority_ref: "user-request:stop-this-work",
+						source_event_id: "src_one",
+						evidence_refs: ["waiver:req_one"],
+					},
+				},
+			},
+			first.head,
+		);
+		expect(() =>
+			appendContractSource(
+				root,
+				ledgerPath,
+				abandonEvent({ authority_kind: "delegated_objective_completion" }),
+				waived.head,
+			),
+		).toThrow(/explicit_user_acceptance/);
+		expect(() =>
+			appendContractSource(
+				root,
+				ledgerPath,
+				abandonEvent({ lifecycle: "superseded" }),
+				waived.head,
+			),
+		).toThrow(/only completed or abandoned/);
+		expect(() =>
+			appendContractSource(
+				root,
+				ledgerPath,
+				abandonEvent({ lifecycle: "completed" }),
+				waived.head,
+			),
+		).toThrow(/requirements-ready state/);
+		appendContractSource(root, ledgerPath, abandonEvent(), waived.head);
+		const projection = foldWorkProjection(readWorkLedger(ledgerPath).records);
+		expect(projection.lifecycle).toBe("abandoned");
+		expect(projection.requirements_ready).toBe(false);
+		expect(projection.progress).toMatchObject({ applicable: 0, waived: 1 });
 	});
 
 	it("enforces required completion review and allocated authority at the append boundary", () => {

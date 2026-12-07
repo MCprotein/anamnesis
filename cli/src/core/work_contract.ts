@@ -15,6 +15,7 @@ export {
 	WORK_DELEGATION_OUTCOME_EVENT_SCHEMA_VERSION,
 	WORK_DELEGATION_WAIVER_EVENT_SCHEMA_VERSION,
 	WORK_EXECUTION_LIMITS,
+	WorkCloseLifecycle,
 	workInstanceRefSchema,
 	workArtifactRefSchema,
 	repoFileRefSchema,
