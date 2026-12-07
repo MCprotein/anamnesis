@@ -11,7 +11,7 @@ Scenario counts come from the real checkpoint hook and wait code with a simulate
 
 ![Hook p50 and p95 per case; only the cases that launch the CLI are far above the Node floor](checkpoint-hook-cost.svg)
 
-![Simulated scenarios: wakes continue while teammates make progress and stop by themselves when work goes quiet, git is slow, or the session is paused](checkpoint-scenario-timeline.svg)
+![Simulated scenarios: wakes continue while teammates make progress; they stop by themselves when no progress is seen (teammates quiet or git slow), stop after checkpoint pause, and never start when the lead ends with a question](checkpoint-scenario-timeline.svg)
 
 ## Environment
 

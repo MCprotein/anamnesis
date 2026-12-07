@@ -31,13 +31,13 @@
 <line x1="356.7" y1="157" x2="356.7" y2="169" stroke="#1f2937" stroke-width="2"/>
 <text x="364.7" y="163" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="400" fill="#1f2937" text-anchor="start" dominant-baseline="central">19.1 / 21.3 ms</text>
 <text x="24" y="187" font-family="Arial, Helvetica, sans-serif" font-size="11" font-weight="700" fill="#4b5563" text-anchor="start" dominant-baseline="central">work-briefing.sh</text>
-<text x="300" y="211" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="400" fill="#1f2937" text-anchor="end" dominant-baseline="central">Work briefing, Work off (fast path)</text>
-<rect x="312" y="203" width="78.1" height="16" fill="#64748b"><title>Work briefing, Work off (fast path): p50 37.2 ms, p95 42.2 ms</title></rect>
+<text x="300" y="211" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="400" fill="#1f2937" text-anchor="end" dominant-baseline="central">Work briefing, Work off (reference)</text>
+<rect x="312" y="203" width="78.1" height="16" fill="#64748b"><title>Work briefing, Work off (reference): p50 37.2 ms, p95 42.2 ms</title></rect>
 <line x1="390.1" y1="211" x2="400.6" y2="211" stroke="#1f2937" stroke-width="1"/>
 <line x1="400.6" y1="205" x2="400.6" y2="217" stroke="#1f2937" stroke-width="2"/>
 <text x="408.6" y="211" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="400" fill="#1f2937" text-anchor="start" dominant-baseline="central">37.2 / 42.2 ms</text>
-<text x="300" y="237" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="400" fill="#1f2937" text-anchor="end" dominant-baseline="central">Work briefing, Work on (CLI launched)</text>
-<rect x="312" y="229" width="343.6" height="16" fill="#d97706"><title>Work briefing, Work on (CLI launched): p50 163.6 ms, p95 175.8 ms</title></rect>
+<text x="300" y="237" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="400" fill="#1f2937" text-anchor="end" dominant-baseline="central">Work briefing, CLI launched (reference)</text>
+<rect x="312" y="229" width="343.6" height="16" fill="#d97706"><title>Work briefing, CLI launched (reference): p50 163.6 ms, p95 175.8 ms</title></rect>
 <rect x="312" y="229" width="343.6" height="16" fill="url(#cli-hatch)"/>
 <line x1="655.6" y1="237" x2="681.2" y2="237" stroke="#1f2937" stroke-width="1"/>
 <line x1="681.2" y1="231" x2="681.2" y2="243" stroke="#1f2937" stroke-width="2"/>
@@ -65,8 +65,8 @@
 <line x1="357.8" y1="385" x2="365.3" y2="385" stroke="#1f2937" stroke-width="1"/>
 <line x1="365.3" y1="379" x2="365.3" y2="391" stroke="#1f2937" stroke-width="2"/>
 <text x="373.3" y="385" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="400" fill="#1f2937" text-anchor="start" dominant-baseline="central">21.8 / 25.4 ms</text>
-<text x="300" y="411" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="400" fill="#1f2937" text-anchor="end" dominant-baseline="central">Stop, checkpoint on, stop_continue false</text>
-<rect x="312" y="403" width="44.9" height="16" fill="#64748b"><title>Stop, checkpoint on, stop_continue false: p50 21.4 ms, p95 23.7 ms</title></rect>
+<text x="300" y="411" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="400" fill="#1f2937" text-anchor="end" dominant-baseline="central">Stop, on, stop_continue: false</text>
+<rect x="312" y="403" width="44.9" height="16" fill="#64748b"><title>Stop, on, stop_continue: false: p50 21.4 ms, p95 23.7 ms</title></rect>
 <line x1="356.9" y1="411" x2="361.8" y2="411" stroke="#1f2937" stroke-width="1"/>
 <line x1="361.8" y1="405" x2="361.8" y2="417" stroke="#1f2937" stroke-width="2"/>
 <text x="369.8" y="411" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="400" fill="#1f2937" text-anchor="start" dominant-baseline="central">21.4 / 23.7 ms</text>
@@ -75,8 +75,8 @@
 <line x1="358" y1="437" x2="364.5" y2="437" stroke="#1f2937" stroke-width="1"/>
 <line x1="364.5" y1="431" x2="364.5" y2="443" stroke="#1f2937" stroke-width="2"/>
 <text x="372.5" y="437" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="400" fill="#1f2937" text-anchor="start" dominant-baseline="central">21.9 / 25 ms</text>
-<text x="300" y="463" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="400" fill="#1f2937" text-anchor="end" dominant-baseline="central">Stop, on, held once (blocks)</text>
-<rect x="312" y="455" width="359.9" height="16" fill="#d97706"><title>Stop, on, held once (blocks): p50 171.4 ms, p95 196.3 ms</title></rect>
+<text x="300" y="463" font-family="Arial, Helvetica, sans-serif" font-size="12" font-weight="400" fill="#1f2937" text-anchor="end" dominant-baseline="central">Stop, held once</text>
+<rect x="312" y="455" width="359.9" height="16" fill="#d97706"><title>Stop, held once: p50 171.4 ms, p95 196.3 ms</title></rect>
 <rect x="312" y="455" width="359.9" height="16" fill="url(#cli-hatch)"/>
 <line x1="671.9" y1="463" x2="724.2" y2="463" stroke="#1f2937" stroke-width="1"/>
 <line x1="724.2" y1="457" x2="724.2" y2="469" stroke="#1f2937" stroke-width="2"/>

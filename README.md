@@ -186,7 +186,7 @@ simulated clock (interval 20 min, defaults `max_idle_wakes: 6`,
 `max_unproductive: 3`). The simulated lead follows every checkpoint text.
 Night scenarios have one user task and then no human input for 12 h.
 
-![Simulated checkpoint timelines: wakes every interval while teammates keep changing; after work goes quiet, git is slow, or the session is paused, wakes stop by themselves; a lead that ends with a question is never woken](docs/benchmark-evidence/checkpoint/checkpoint-scenario-timeline.svg)
+![Simulated checkpoint timelines: wakes every interval while teammates keep changing; wakes stop by themselves when no progress is seen (teammates quiet or git always slow); checkpoint pause stops them; a lead that ends with a question is never woken](docs/benchmark-evidence/checkpoint/checkpoint-scenario-timeline.svg)
 
 | Scenario | Wakes | Held Stops | Wake limit from code | Last activation |
 | --- | ---: | ---: | --- | ---: |

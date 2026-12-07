@@ -10,10 +10,27 @@ import {
 import {
 	CheckpointChartError,
 	CheckpointChartFile,
+	classifyScenarioEnd,
 	readCheckpointChartInput,
 	renderHookCostSvg,
 	renderScenarioTimelineSvg,
+	ScenarioEnd,
+	scenarioEndText,
 } from "./benchmark_checkpoint_charts.js";
+import {
+	HOOK_CASE_DISPLAY_LABEL,
+	SCENARIO_DISPLAY_LABEL,
+} from "./benchmark_checkpoint_labels.js";
+import {
+	CheckpointScenarioId,
+	LEAD_STOPPED_WITHOUT_WAIT,
+	SESSION_ENDED_WHILE_WAITING,
+	type SimEvent,
+	SimEventKind,
+	waitEndedWithoutOutput,
+} from "./benchmark_checkpoint_scenarios.js";
+import { CheckpointWaitStatus } from "./checkpoint.js";
+import { CheckpointStopReason } from "./checkpoint_hook.js";
 
 const repoRoot = path.resolve(import.meta.dirname, "..", "..", "..");
 const evidenceDir = path.join(repoRoot, CHECKPOINT_BENCHMARK_OUTPUT_DIR);
@@ -66,11 +83,95 @@ describe("checkpoint benchmark charts", () => {
 		expect(count(svg, /<path d="M [^"]+ Z" fill="#334155"\/>/g)).toBe(
 			sum((item) => item.stop_blocks) + 1,
 		);
-		expect(count(svg, /r="5" fill="#ffffff"/g)).toBe(
+		expect(count(svg, /<rect [^>]*fill="#ffffff" stroke="#334155"/g)).toBe(
 			sum((item) => item.injections) + 1,
 		);
+		expect(count(svg, /r="3.5" fill="#ffffff"/g)).toBe(
+			sum(
+				(item) =>
+					item.events.filter((event) => event.kind === SimEventKind.WokeSilent)
+						.length,
+			) + 1,
+		);
+		expect(svg).toContain("wait ended, no wake");
 		expect(svg).toContain("1 wake, 1 held");
 		expect(svg).not.toContain("`");
+	});
+
+	it("names why each scenario ended instead of calling every end a self-stop", () => {
+		const expected: Record<CheckpointScenarioId, ScenarioEnd> = {
+			[CheckpointScenarioId.SteadyProgress]: ScenarioEnd.StillRunning,
+			[CheckpointScenarioId.QuietAfterOneHour]: ScenarioEnd.NoProgress,
+			[CheckpointScenarioId.SlowGit]: ScenarioEnd.NoProgress,
+			[CheckpointScenarioId.PausedAfterOneHour]: ScenarioEnd.UserPaused,
+			[CheckpointScenarioId.LeadAsksQuestion]: ScenarioEnd.EndedWithQuestion,
+			[CheckpointScenarioId.NightWithProgress]: ScenarioEnd.StillRunning,
+			[CheckpointScenarioId.NightQuiet]: ScenarioEnd.NoProgress,
+		};
+		const svg = renderScenarioTimelineSvg(input);
+		for (const scenario of input.simulation.scenarios) {
+			expect(classifyScenarioEnd(scenario)).toBe(expected[scenario.id]);
+			expect(svg).toContain(`>${scenarioEndText(scenario)}</text>`);
+		}
+		expect(svg).not.toContain("stops itself when it goes quiet");
+	});
+
+	it("maps every end_state value to its end text", () => {
+		const stopAllowed = (detail: string): SimEvent => ({
+			minute: 1,
+			kind: SimEventKind.StopAllowed,
+			detail,
+		});
+		const woke = (detail: string): SimEvent => ({
+			minute: 2,
+			kind: SimEventKind.Woke,
+			detail,
+		});
+		const cases: [string, SimEvent[], string][] = [
+			[SESSION_ENDED_WHILE_WAITING, [], "still running at the end"],
+			[
+				waitEndedWithoutOutput(CheckpointWaitStatus.UserPaused),
+				[],
+				"stopped by checkpoint pause",
+			],
+			[
+				LEAD_STOPPED_WITHOUT_WAIT,
+				[stopAllowed(CheckpointStopReason.EndsWithQuestion)],
+				"ends with a question; no wake",
+			],
+			[
+				LEAD_STOPPED_WITHOUT_WAIT,
+				[woke(CheckpointWaitStatus.WokeIdlePaused), stopAllowed("within_interval")],
+				"no progress; stopped by itself",
+			],
+			[
+				waitEndedWithoutOutput(CheckpointWaitStatus.Disabled),
+				[],
+				`ended: ${waitEndedWithoutOutput(CheckpointWaitStatus.Disabled)}`,
+			],
+			[
+				LEAD_STOPPED_WITHOUT_WAIT,
+				[stopAllowed("within_interval")],
+				`ended: ${LEAD_STOPPED_WITHOUT_WAIT}`,
+			],
+		];
+		for (const [endState, events, textValue] of cases) {
+			expect(scenarioEndText({ end_state: endState, events })).toBe(textValue);
+		}
+	});
+
+	it("uses the README table names for every hook case and scenario", () => {
+		const readme = fs.readFileSync(path.join(repoRoot, "README.md"), "utf8");
+		const hookSvg = renderHookCostSvg(input);
+		const timelineSvg = renderScenarioTimelineSvg(input);
+		for (const label of Object.values(HOOK_CASE_DISPLAY_LABEL)) {
+			expect(readme).toContain(`| ${label} |`);
+			expect(hookSvg).toContain(`>${label.replaceAll("`", "")}</text>`);
+		}
+		for (const label of Object.values(SCENARIO_DISPLAY_LABEL)) {
+			expect(readme).toContain(`| ${label} |`);
+			expect(timelineSvg).toContain(`>${label.replaceAll("`", "")}</text>`);
+		}
 	});
 
 	it("centers every text line vertically on its y position", () => {
@@ -117,6 +218,61 @@ describe("checkpoint benchmark charts", () => {
 		for (const chart of charts) {
 			expect(fs.existsSync(path.join(project, chart))).toBe(true);
 		}
+	});
+
+	it("rejects old or broken result files with a field name", () => {
+		const project = tempDir();
+		const valid = JSON.parse(fs.readFileSync(evidenceJson, "utf8"));
+		const broken: [string, (value: Record<string, any>) => void, RegExp][] = [
+			["model", (value) => delete value.simulation.model, /simulation\.model/],
+			[
+				"interval",
+				(value) => delete value.simulation.model.interval_minutes,
+				/simulation\.model\.interval_minutes/,
+			],
+			[
+				"policy",
+				(value) => (value.simulation.policy.max_idle_wakes = "6"),
+				/simulation\.policy\.max_idle_wakes/,
+			],
+			["rounds", (value) => delete value.hookCost.rounds, /hookCost\.rounds/],
+			["runs", (value) => (value.hookCost.runs = null), /hookCost\.runs/],
+			["cases", (value) => (value.hookCost.cases = []), /hookCost\.cases/],
+			[
+				"case",
+				(value) => (value.hookCost.cases[0].p95_ms = "21"),
+				/hookCost\.cases\[0\]\.p95_ms/,
+			],
+			[
+				"latency",
+				(value) => delete value.cumulativeLatency.held_stops,
+				/cumulativeLatency\.held_stops/,
+			],
+			[
+				"events",
+				(value) => delete value.simulation.scenarios[1].events,
+				/simulation\.scenarios\[1\]\.events/,
+			],
+			[
+				"last activation",
+				(value) => (value.simulation.scenarios[0].last_activation_minute = "x"),
+				/last_activation_minute/,
+			],
+		];
+		for (const [name, breakIt, field] of broken) {
+			const value = structuredClone(valid);
+			breakIt(value);
+			const file = path.join(project, `${name}.json`);
+			fs.writeFileSync(file, JSON.stringify(value));
+			expect(() => readCheckpointChartInput(file)).toThrow(
+				/is not a checkpoint benchmark result \(/,
+			);
+			expect(() => readCheckpointChartInput(file)).toThrow(field);
+		}
+		fs.writeFileSync(path.join(project, "bad.json"), "{");
+		expect(() =>
+			readCheckpointChartInput(path.join(project, "bad.json")),
+		).toThrow(CheckpointChartError);
 	});
 
 	it("rejects a file that is not a checkpoint benchmark result", () => {

@@ -307,6 +307,11 @@ function writeSimulationFixture(
 }
 
 export const SESSION_ENDED_WHILE_WAITING = "session ended while a wait ran";
+export const LEAD_STOPPED_WITHOUT_WAIT = "lead stopped; no wait running";
+
+export function waitEndedWithoutOutput(status: string): string {
+	return `wait ended without output (${status})`;
+}
 
 async function driveLead(ctx: SimContext): Promise<string> {
 	let outcome = await runTurn(ctx, ctx.model.first_turn_minutes, false);
@@ -314,7 +319,7 @@ async function driveLead(ctx: SimContext): Promise<string> {
 		if (ctx.now_ms > ctx.end_ms) return SESSION_ENDED_WHILE_WAITING;
 		if (outcome.output === null) {
 			log(ctx, SimEventKind.WokeSilent, outcome.status);
-			return `wait ended without output (${outcome.status})`;
+			return waitEndedWithoutOutput(outcome.status);
 		}
 		log(ctx, SimEventKind.Woke, outcome.status);
 		outcome = await runTurn(
@@ -323,7 +328,7 @@ async function driveLead(ctx: SimContext): Promise<string> {
 			outcome.status === CheckpointWaitStatus.Woke,
 		);
 	}
-	return "lead stopped; no wait running";
+	return LEAD_STOPPED_WITHOUT_WAIT;
 }
 
 async function runTurn(

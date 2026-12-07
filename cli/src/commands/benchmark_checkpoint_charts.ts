@@ -6,11 +6,19 @@ import {
 	type HookCostCase,
 } from "./benchmark_checkpoint_hooks.js";
 import {
+	hookCaseDisplayLabel,
+	scenarioDisplayLabel,
+} from "./benchmark_checkpoint_labels.js";
+import {
 	type CheckpointScenarioResult,
+	LEAD_STOPPED_WITHOUT_WAIT,
 	SESSION_ENDED_WHILE_WAITING,
 	type SimEvent,
 	SimEventKind,
+	waitEndedWithoutOutput,
 } from "./benchmark_checkpoint_scenarios.js";
+import { CheckpointWaitStatus } from "./checkpoint.js";
+import { CheckpointStopReason } from "./checkpoint_hook.js";
 
 export const CheckpointChartFile = {
 	HookCost: "checkpoint-hook-cost.svg",
@@ -78,18 +86,124 @@ export function readCheckpointChartInput(
 			`cannot read ${jsonPath}: ${(error as Error).message}`,
 		);
 	}
-	const value = parsed as Partial<CheckpointChartInput> | null;
-	if (
-		!value ||
-		!Array.isArray(value.hookCost?.cases) ||
-		!Array.isArray(value.simulation?.scenarios) ||
-		typeof value.cumulativeLatency?.total_extra_seconds !== "number"
-	) {
+	const problem = chartInputProblem(parsed);
+	if (problem !== null) {
 		throw new CheckpointChartError(
-			`${jsonPath} is not a checkpoint benchmark result`,
+			`${jsonPath} is not a checkpoint benchmark result (${problem})`,
 		);
 	}
-	return value as CheckpointChartInput;
+	return parsed as CheckpointChartInput;
+}
+
+type JsonObject = Record<string, unknown>;
+
+function isObject(value: unknown): value is JsonObject {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isFiniteNumber(value: unknown): value is number {
+	return typeof value === "number" && Number.isFinite(value);
+}
+
+function missingField(
+	value: JsonObject,
+	where: string,
+	numbers: readonly string[],
+	strings: readonly string[] = [],
+): string | null {
+	for (const key of numbers) {
+		if (!isFiniteNumber(value[key])) return `${where}.${key} is not a number`;
+	}
+	for (const key of strings) {
+		if (typeof value[key] !== "string") return `${where}.${key} is not text`;
+	}
+	return null;
+}
+
+function nonEmptyList(value: unknown, where: string): unknown[] | string {
+	return Array.isArray(value) && value.length > 0
+		? value
+		: `${where} is not a non-empty list`;
+}
+
+function chartInputProblem(value: unknown): string | null {
+	if (!isObject(value)) return "top level is not an object";
+	const { hookCost, cumulativeLatency, simulation } = value;
+	if (!isObject(hookCost)) return "hookCost is missing";
+	const hookProblem = missingField(hookCost, "hookCost", ["rounds", "runs"]);
+	if (hookProblem) return hookProblem;
+	const cases = nonEmptyList(hookCost.cases, "hookCost.cases");
+	if (typeof cases === "string") return cases;
+	for (const [index, item] of cases.entries()) {
+		const where = `hookCost.cases[${index}]`;
+		if (!isObject(item)) return `${where} is not an object`;
+		const problem = missingField(
+			item,
+			where,
+			["runs", "cli_launches", "p50_ms", "p95_ms"],
+			["id", "label", "hook"],
+		);
+		if (problem) return problem;
+	}
+	if (!isObject(cumulativeLatency)) return "cumulativeLatency is missing";
+	const latencyProblem = missingField(cumulativeLatency, "cumulativeLatency", [
+		"session_hours",
+		"tool_batches",
+		"max_injections",
+		"held_stops",
+		"total_extra_seconds",
+	]);
+	if (latencyProblem) return latencyProblem;
+	if (!isObject(simulation)) return "simulation is missing";
+	if (!isObject(simulation.model)) return "simulation.model is missing";
+	const modelProblem = missingField(simulation.model, "simulation.model", [
+		"interval_minutes",
+	]);
+	if (modelProblem) return modelProblem;
+	if (!isObject(simulation.policy)) return "simulation.policy is missing";
+	const policyProblem = missingField(simulation.policy, "simulation.policy", [
+		"max_idle_wakes",
+		"max_unproductive",
+	]);
+	if (policyProblem) return policyProblem;
+	const scenarios = nonEmptyList(simulation.scenarios, "simulation.scenarios");
+	if (typeof scenarios === "string") return scenarios;
+	for (const [index, item] of scenarios.entries()) {
+		const problem = scenarioProblem(item, `simulation.scenarios[${index}]`);
+		if (problem) return problem;
+	}
+	return null;
+}
+
+function scenarioProblem(item: unknown, where: string): string | null {
+	if (!isObject(item)) return `${where} is not an object`;
+	const problem = missingField(
+		item,
+		where,
+		["session_minutes", "wakes", "stop_blocks", "injections"],
+		["id", "label", "end_state"],
+	);
+	if (problem) return problem;
+	if ((item.session_minutes as number) <= 0) return `${where}.session_minutes is not positive`;
+	if (
+		item.last_activation_minute !== null &&
+		!isFiniteNumber(item.last_activation_minute)
+	) {
+		return `${where}.last_activation_minute is not a number or null`;
+	}
+	if (!Array.isArray(item.events)) return `${where}.events is not a list`;
+	for (const [index, event] of item.events.entries()) {
+		const eventWhere = `${where}.events[${index}]`;
+		if (!isObject(event)) return `${eventWhere} is not an object`;
+		const eventProblem = missingField(
+			event,
+			eventWhere,
+			["minute"],
+			["kind", "detail"],
+		);
+		if (eventProblem) return eventProblem;
+	}
+	return null;
 }
 
 export function renderHookCostSvg(input: CheckpointChartInput): string {
@@ -147,7 +261,7 @@ export function renderHookCostSvg(input: CheckpointChartInput): string {
 			text(
 				x(floor.p50_ms),
 				top - 12,
-				`${stripTicks(floor.label)}: ${round(floor.p50_ms)} ms`,
+				`${stripTicks(hookCaseDisplayLabel(floor))}: ${round(floor.p50_ms)} ms`,
 				{
 					size: 11,
 					fill: Color.Text,
@@ -213,13 +327,14 @@ function hookRow(
 	const cli = item.cli_launches > 0;
 	const barRight = x(item.p50_ms);
 	const tickX = x(item.p95_ms);
+	const label = stripTicks(hookCaseDisplayLabel(item));
 	const parts = [
-		text(300, center, stripTicks(item.label), {
+		text(300, center, label, {
 			size: 12,
 			fill: Color.Text,
 			anchor: TextAnchor.End,
 		}),
-		`<rect x="${x(0)}" y="${center - barH / 2}" width="${round(barRight - x(0))}" height="${barH}" fill="${cli ? Color.Cli : Color.NoCli}"><title>${escapeXml(stripTicks(item.label))}: p50 ${item.p50_ms} ms, p95 ${item.p95_ms} ms</title></rect>`,
+		`<rect x="${x(0)}" y="${center - barH / 2}" width="${round(barRight - x(0))}" height="${barH}" fill="${cli ? Color.Cli : Color.NoCli}"><title>${escapeXml(label)}: p50 ${item.p50_ms} ms, p95 ${item.p95_ms} ms</title></rect>`,
 	];
 	if (cli) {
 		parts.push(
@@ -288,7 +403,7 @@ export function renderScenarioTimelineSvg(input: CheckpointChartInput): string {
 		text(
 			24,
 			30,
-			"Checkpoint keeps waking while work continues and stops itself when it goes quiet",
+			"Checkpoint wakes continue with progress and end on no progress, pause, or a question",
 			{
 				size: 17,
 				fill: Color.Title,
@@ -308,6 +423,7 @@ export function renderScenarioTimelineSvg(input: CheckpointChartInput): string {
 			{ swatch: markerInjected(6, 0), label: "context injected" },
 			{ swatch: markerHeldStop(6, 0), label: "Stop held" },
 			{ swatch: markerWake(6, 0), label: "wake" },
+			{ swatch: markerWokeSilent(6, 0), label: "wait ended, no wake" },
 			{ swatch: markerEvent(6, 0), label: "teammates quiet / pause" },
 			{ swatch: markerLastActivation(6, 0), label: "last activation" },
 		]),
@@ -323,9 +439,8 @@ function scenarioRow(
 	endLabelX: number,
 ): string[] {
 	const lineY = y + 28;
-	const hours = scenario.session_minutes / 60;
 	const parts = [
-		text(x(0), y + 11, `${stripTicks(scenario.label)} (${hours} h)`, {
+		text(x(0), y + 11, stripTicks(scenarioDisplayLabel(scenario)), {
 			size: 12,
 			fill: Color.Text,
 			weight: "700",
@@ -347,7 +462,6 @@ function scenarioRow(
 		const marker = eventMarker(event, x(event.minute), lineY);
 		if (marker) parts.push(marker);
 	}
-	const running = scenario.end_state === SESSION_ENDED_WHILE_WAITING;
 	parts.push(
 		text(
 			endLabelX,
@@ -359,17 +473,68 @@ function scenarioRow(
 				weight: "700",
 			},
 		),
-		text(
-			endLabelX,
-			lineY + 8,
-			running ? "still waking at the end" : "stopped by itself",
-			{
-				size: 11,
-				fill: Color.Muted,
-			},
-		),
+		text(endLabelX, lineY + 8, scenarioEndText(scenario), {
+			size: 11,
+			fill: Color.Muted,
+		}),
 	);
 	return parts;
+}
+
+export const ScenarioEnd = {
+	StillRunning: "still_running",
+	UserPaused: "user_paused",
+	EndedWithQuestion: "ended_with_question",
+	NoProgress: "no_progress",
+	Other: "other",
+} as const;
+export type ScenarioEnd = (typeof ScenarioEnd)[keyof typeof ScenarioEnd];
+
+const SCENARIO_END_TEXT: Readonly<
+	Record<Exclude<ScenarioEnd, typeof ScenarioEnd.Other>, string>
+> = {
+	[ScenarioEnd.StillRunning]: "still running at the end",
+	[ScenarioEnd.UserPaused]: "stopped by checkpoint pause",
+	[ScenarioEnd.EndedWithQuestion]: "ends with a question; no wake",
+	[ScenarioEnd.NoProgress]: "no progress; stopped by itself",
+};
+
+export function classifyScenarioEnd(
+	scenario: Pick<CheckpointScenarioResult, "end_state" | "events">,
+): ScenarioEnd {
+	if (scenario.end_state === SESSION_ENDED_WHILE_WAITING) {
+		return ScenarioEnd.StillRunning;
+	}
+	if (
+		scenario.end_state ===
+		waitEndedWithoutOutput(CheckpointWaitStatus.UserPaused)
+	) {
+		return ScenarioEnd.UserPaused;
+	}
+	if (scenario.end_state !== LEAD_STOPPED_WITHOUT_WAIT) {
+		return ScenarioEnd.Other;
+	}
+	const lastOf = (kind: SimEventKind): SimEvent | undefined =>
+		scenario.events.filter((event) => event.kind === kind).at(-1);
+	if (
+		lastOf(SimEventKind.StopAllowed)?.detail ===
+		CheckpointStopReason.EndsWithQuestion
+	) {
+		return ScenarioEnd.EndedWithQuestion;
+	}
+	if (lastOf(SimEventKind.Woke)?.detail === CheckpointWaitStatus.WokeIdlePaused) {
+		return ScenarioEnd.NoProgress;
+	}
+	return ScenarioEnd.Other;
+}
+
+export function scenarioEndText(
+	scenario: Pick<CheckpointScenarioResult, "end_state" | "events">,
+): string {
+	const end = classifyScenarioEnd(scenario);
+	return end === ScenarioEnd.Other
+		? `ended: ${scenario.end_state}`
+		: SCENARIO_END_TEXT[end];
 }
 
 function eventMarker(event: SimEvent, cx: number, cy: number): string | null {
@@ -395,14 +560,19 @@ function eventMarker(event: SimEvent, cx: number, cy: number): string | null {
 				),
 			].join("\n");
 		case SimEventKind.WokeSilent:
-			return `<circle cx="${round(cx)}" cy="${cy}" r="3.5" fill="${Color.Background}" stroke="${Color.Event}" stroke-width="1.5"/>`;
+			return markerWokeSilent(cx, cy);
 		default:
 			return null;
 	}
 }
 
 function markerInjected(cx: number, cy: number): string {
-	return `<circle cx="${round(cx)}" cy="${cy}" r="5" fill="${Color.Background}" stroke="${Color.Inject}" stroke-width="2"/>`;
+	const half = 4.5;
+	return `<rect x="${round(cx - half)}" y="${round(cy - half)}" width="${half * 2}" height="${half * 2}" fill="${Color.Background}" stroke="${Color.Inject}" stroke-width="2"/>`;
+}
+
+function markerWokeSilent(cx: number, cy: number): string {
+	return `<circle cx="${round(cx)}" cy="${cy}" r="3.5" fill="${Color.Background}" stroke="${Color.Event}" stroke-width="1.5"/>`;
 }
 
 function markerHeldStop(cx: number, cy: number): string {

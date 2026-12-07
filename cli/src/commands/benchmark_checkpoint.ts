@@ -31,6 +31,11 @@ import {
 } from "./benchmark_checkpoint_hooks.js";
 import { renderCheckpointBenchmarkMarkdown } from "./benchmark_checkpoint_markdown.js";
 import {
+	CHECKPOINT_BENCHMARK_JSON_FILE,
+	CHECKPOINT_BENCHMARK_MARKDOWN_FILE,
+	CHECKPOINT_BENCHMARK_OUTPUT_DIR,
+} from "./benchmark_checkpoint_paths.js";
+import {
 	type CheckpointSimulationModel,
 	type CheckpointSimulationResult,
 	runCheckpointSimulation,
@@ -38,8 +43,7 @@ import {
 
 export const CHECKPOINT_BENCHMARK_SCHEMA_VERSION =
 	"anamnesis.checkpoint_benchmark.v1";
-export const CHECKPOINT_BENCHMARK_OUTPUT_DIR =
-	"docs/benchmark-evidence/checkpoint";
+export { CHECKPOINT_BENCHMARK_OUTPUT_DIR } from "./benchmark_checkpoint_paths.js";
 export const CHECKPOINT_BENCHMARK_DEFAULT_RUNS = 20;
 export const CHECKPOINT_BENCHMARK_DEFAULT_ROUNDS = 3;
 export const CHECKPOINT_BENCHMARK_DEFAULT_FINGERPRINT_FILES = 10_000;
@@ -173,8 +177,8 @@ function writeArtifacts(
 		outputPath ?? CHECKPOINT_BENCHMARK_OUTPUT_DIR,
 	);
 	fs.mkdirSync(outputDir, { recursive: true });
-	const jsonPath = path.join(outputDir, "checkpoint.json");
-	const markdownPath = path.join(outputDir, "checkpoint.md");
+	const jsonPath = path.join(outputDir, CHECKPOINT_BENCHMARK_JSON_FILE);
+	const markdownPath = path.join(outputDir, CHECKPOINT_BENCHMARK_MARKDOWN_FILE);
 	const { artifacts: _artifacts, ...stored } = result;
 	fs.writeFileSync(jsonPath, `${JSON.stringify(stored, null, 2)}\n`, "utf8");
 	fs.writeFileSync(
