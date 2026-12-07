@@ -286,24 +286,27 @@ describe.skipIf(process.platform === "win32")("Claude exec process", () => {
 	});
 
 	it("does not leave a config dir behind when arguments are invalid", () => {
-		const before = fs
-			.readdirSync(os.tmpdir())
-			.filter((name) => name.startsWith("anamnesis-claude-config-")).length;
-		expect(() =>
-			runClaudeExecSync({
-				cwd: tempDir,
-				model: "claude-x",
-				prompt: "p",
-				effort: "extreme",
-				toolProfile: ClaudeToolProfile.ReadOnly,
-				claudeBin: fakeBin,
-				parentEnv: { PATH: process.env.PATH, CLAUDE_CODE_OAUTH_TOKEN: "token-value-1" },
-			}),
-		).toThrow(/unsupported Claude effort/u);
-		const after = fs
-			.readdirSync(os.tmpdir())
-			.filter((name) => name.startsWith("anamnesis-claude-config-")).length;
-		expect(after).toBe(before);
+		const isolatedTmp = fs.mkdtempSync(path.join(tempDir, "tmp-"));
+		const previousTmp = process.env.TMPDIR;
+		process.env.TMPDIR = isolatedTmp;
+		try {
+			expect(() =>
+				runClaudeExecSync({
+					cwd: tempDir,
+					model: "claude-x",
+					prompt: "p",
+					effort: "extreme",
+					toolProfile: ClaudeToolProfile.ReadOnly,
+					claudeBin: fakeBin,
+					parentEnv: { PATH: process.env.PATH, CLAUDE_CODE_OAUTH_TOKEN: "token-value-1" },
+				}),
+			).toThrow(/unsupported Claude effort/u);
+			expect(os.tmpdir()).toBe(isolatedTmp);
+		} finally {
+			if (previousTmp === undefined) delete process.env.TMPDIR;
+			else process.env.TMPDIR = previousTmp;
+		}
+		expect(fs.readdirSync(isolatedTmp)).toEqual([]);
 	});
 
 	it("rejects codex and unknown tool profiles in agent-exec", async () => {

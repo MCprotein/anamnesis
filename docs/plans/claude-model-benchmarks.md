@@ -60,6 +60,7 @@ Claude의 `input_tokens`는 캐시를 뺀 값이다. Codex의 `input_tokens`는 
 - 사용자는 전체 측정 전에 `claude setup-token`으로 토큰을 만든다. 토큰 값은 저장소와 결과에 남기지 않는다.
   - 주의: Bash 도구의 하위 프로세스도 토큰을 물려받는다. 모델이 `env`를 실행하면 토큰이 출력에 나올 수 있다.
   - 그래서 실행기는 raw stream, 변환 출력, stderr를 쓰기 전에 `CLAUDE_CODE_OAUTH_TOKEN`·`ANTHROPIC_API_KEY` 값을 `[redacted]`로 바꾼다.
+  - 한계: 값 전체가 같을 때만 가린다. 토큰의 일부, 다른 인코딩(base64 등), 8자보다 짧은 값은 가리지 못한다. 결과를 공개하기 전에 `sk-ant-` 문자열을 검색한다.
 - 아래 방법으로 사용자 설정을 막는다.
 
 - `--setting-sources project`: 사용자 settings, 사용자 CLAUDE.md, 사용자 hook, 사용자 플러그인을 읽지 않는다. 확인: 사용자 CLAUDE.md의 규칙이 모델에 보이지 않았다. 내장 플러그인만 남았다.
@@ -153,7 +154,7 @@ Codex `high`와 Claude `high`는 같은 뜻이 아니다. 결과에 적용 값�
 - 시나리오 하나에 3~6쌍이면 bootstrap 재표본의 종류가 적다. 그래서 층별 판정은 정확 sign-flip permutation으로 하고, 층을 합친 판정은 층화 bootstrap으로 한다.
 - 실패 run은 버리지 않고 남긴다. 다시 돌리지 않는다.
 - 고정 항목: Claude Code 버전, 모델 ID, 프롬프트, 도구 목록, effort, 순서, 측정 날짜. Retrieval harness는 측정 중 Claude Code 버전이 바뀌면 멈춘다. 그때까지의 결과는 `results.json`에 남긴다. Work A/B와 Parallel A/B는 run마다 init의 버전을 기록한다. 분석 단계에서 버전이 하나인지 확인한다.
-- Work A/B Claude 실행기는 동기 호출(`spawnSync`)이다. 시간이 넘으면 `claude` 프로세스만 끝낸다. Bash 도구가 띄운 손자 프로세스는 남을 수 있다. Parallel A/B와 `agent-exec`는 process group 전체를 끝낸다.
+- Work A/B Claude 실행기는 동기 호출(`spawnSync`)이다. 시간이 넘으면 `claude` 프로세스만 끝낸다. Bash 도구가 띄운 손자 프로세스는 남을 수 있다. 확인하지 않은 위험이 있다. 손자 프로세스가 stdout pipe를 잡고 있으면 `spawnSync`가 timeout 뒤에도 돌아오지 않을 수 있다. 측정 중 Work A/B 호출이 timeout을 넘겨 멈추면 이 원인을 먼저 본다. Parallel A/B와 `agent-exec`는 process group 전체를 끝낸다.
 
 ## 기록 항목
 
