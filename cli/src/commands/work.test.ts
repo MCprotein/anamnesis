@@ -117,6 +117,7 @@ function closeDraft(authoritySourceEventId = "src_create"): Buffer {
 }
 
 function abandonDraft(
+	sourceEventId: string,
 	kind = "explicit_user_acceptance",
 	lifecycle = "abandoned",
 ): Buffer {
@@ -125,7 +126,7 @@ function abandonDraft(
 			lifecycle,
 			authority: {
 				kind,
-				source_event_id: "src_create",
+				source_event_id: sourceEventId,
 				authority_ref: "user-request:stop-this-work",
 			},
 			evidence_refs: ["waiver:all-requirements"],
@@ -866,7 +867,7 @@ describe("Work command service", () => {
 				closeInput(
 					projectRoot,
 					waived.projection,
-					abandonDraft("delegated_objective_completion"),
+					abandonDraft("src_waive_a", "delegated_objective_completion"),
 				),
 			),
 		).toThrow(/explicit_user_acceptance/);
@@ -875,11 +876,20 @@ describe("Work command service", () => {
 				closeInput(
 					projectRoot,
 					waived.projection,
-					abandonDraft("explicit_user_acceptance", "superseded"),
+					abandonDraft("src_waive_a", "explicit_user_acceptance", "superseded"),
 				),
 			),
 		).toThrow();
-		const input = closeInput(projectRoot, waived.projection, abandonDraft());
+		expect(() =>
+			closeWork(
+				closeInput(projectRoot, waived.projection, abandonDraft("src_unrelated")),
+			),
+		).toThrow(/current requirement waiver/);
+		const input = closeInput(
+			projectRoot,
+			waived.projection,
+			abandonDraft("src_waive_a"),
+		);
 		const closed = closeWork(input);
 		expect(closed.projection.lifecycle).toBe("abandoned");
 		expect(closed.projection.requirements_ready).toBe(false);
@@ -957,14 +967,14 @@ describe("Work command service", () => {
 		const pendingInput = closeInput(
 			projectRoot,
 			amended.projection,
-			abandonDraft(),
+			abandonDraft("src_create"),
 		);
 		expect(() => closeWork(pendingInput)).toThrow(
 			/every requirement waived or superseded/,
 		);
 		const waived = waiveRequirement(projectRoot, "req_b", "b");
 		const closed = closeWork(
-			closeInput(projectRoot, waived.projection, abandonDraft()),
+			closeInput(projectRoot, waived.projection, abandonDraft("src_create")),
 		);
 		expect(closed.projection.lifecycle).toBe("abandoned");
 		expect(closed.projection.requirements.map((item) => item.status)).toEqual([
@@ -993,12 +1003,26 @@ describe("Work command service", () => {
 			}),
 		);
 		expect(() =>
-			closeWork(closeInput(projectRoot, verified.projection, abandonDraft())),
+			closeWork(
+				closeInput(projectRoot, verified.projection, abandonDraft("src_create")),
+			),
 		).toThrow(/every requirement waived or superseded/);
 		const waived = waiveRequirement(projectRoot, "req_b", "b");
 		expect(() =>
-			closeWork(closeInput(projectRoot, waived.projection, abandonDraft())),
+			closeWork(
+				closeInput(projectRoot, waived.projection, abandonDraft("src_waive_b")),
+			),
 		).toThrow(/use lifecycle completed/);
+		expect(() =>
+			closeWork(
+				closeInput(
+					projectRoot,
+					waived.projection,
+					closeDraft("src_waive_b"),
+					"evt_close_completed_waiver_source",
+				),
+			),
+		).toThrow(/referenced by the current contract$/);
 		expect(
 			closeWork(
 				closeInput(
@@ -1010,6 +1034,65 @@ describe("Work command service", () => {
 			).projection.lifecycle,
 		).toBe("completed");
 	});
+
+	it("rejects abandoned close with an open conflict", () => {
+		const projectRoot = root();
+		const contract = YAML.parse(contractDraft("src_create").toString("utf8"));
+		contract.open_conflicts = [
+			{
+				id: "conflict_a",
+				summary: "Scope is disputed",
+				requirement_ids: ["req_a"],
+				source_event_ids: ["src_create"],
+			},
+		];
+		createWork(
+			mutation(projectRoot, { draft: Buffer.from(YAML.stringify(contract)) }),
+		);
+		const waived = waiveRequirement(projectRoot, "req_a", "a");
+		expect(() =>
+			closeWork(
+				closeInput(projectRoot, waived.projection, abandonDraft("src_waive_a")),
+			),
+		).toThrow(/accepted boundary and no open conflicts/);
+	});
+
+	it.each(["in_progress", "blocked"])(
+		"rejects abandoned close while a requirement is %s",
+		(status) => {
+			const projectRoot = root();
+			createWork(
+				mutation(projectRoot, {
+					draft: contractDraft("src_create", ["req_b"]),
+				}),
+			);
+			waiveRequirement(projectRoot, "req_a", "a");
+			const moved = transitionWork(
+				mutation(projectRoot, {
+					event_id: `evt_${status}_b`,
+					occurred_at: "2026-08-13T00:01:30.000Z",
+					draft: Buffer.from(
+						YAML.stringify({
+							requirement_id: "req_b",
+							status,
+							evidence_refs: [],
+						}),
+					),
+					source_stdin: undefined,
+				}),
+			);
+			expect(moved.projection.requirements[1]?.status).toBe(status);
+			expect(() =>
+				closeWork(
+					closeInput(
+						projectRoot,
+						moved.projection,
+						abandonDraft("src_waive_a"),
+					),
+				),
+			).toThrow(/every requirement waived or superseded/);
+		},
+	);
 
 	it("retries an already committed event idempotently", () => {
 		const projectRoot = root();

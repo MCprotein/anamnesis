@@ -219,11 +219,7 @@ export function validateWorkEventAppend(
 		}
 	}
 	if (parsed.kind === "work_lifecycle_changed") {
-		if (
-			!state.requirements.some((requirement) =>
-				requirement.source_event_ids.includes(parsed.payload.source_event_id),
-			)
-		) {
+		if (!closeAuthoritySourceIsBound(state, parsed.payload)) {
 			throw new Error(
 				"Work close authority source must be referenced by the current contract",
 			);
@@ -334,6 +330,7 @@ function typedState(records: readonly WorkLedgerRecord[]): {
 		| "blocked"
 		| "waived"
 	>;
+	requirement_waiver_sources: Map<string, string>;
 	boundary_state: WorkContractDefinition["boundary"]["state"];
 	open_conflicts: Set<string>;
 	policy_snapshot: WorkPolicySnapshot;
@@ -427,19 +424,22 @@ function typedState(records: readonly WorkLedgerRecord[]): {
 					parsed.payload.requirement_id,
 					parsed.payload.status,
 				);
+				if (parsed.payload.waiver)
+					state.requirement_waiver_sources.set(
+						parsed.payload.requirement_id,
+						parsed.payload.waiver.source_event_id,
+					);
+				else
+					state.requirement_waiver_sources.delete(
+						parsed.payload.requirement_id,
+					);
 			} else {
 				if (
 					parsed.payload.basis_contract_revision !== state.revision ||
 					parsed.payload.policy_hash !== state.policy_snapshot.policy_hash
 				)
 					throw new Error("invalid typed Work lifecycle execution basis");
-				if (
-					!state.requirements.some((requirement) =>
-						requirement.source_event_ids.includes(
-							parsed.payload.source_event_id,
-						),
-					)
-				)
+				if (!closeAuthoritySourceIsBound(state, parsed.payload))
 					throw new Error(
 						"Work close authority source must be referenced by the current contract",
 					);
@@ -504,6 +504,14 @@ function contractState(
 						("pending" as const)),
 			]),
 		),
+		requirement_waiver_sources: new Map(
+			payload.contract.requirements.flatMap((requirement) => {
+				const source = previous?.requirement_waiver_sources.get(
+					requirement.id,
+				);
+				return source ? [[requirement.id, source] as const] : [];
+			}),
+		),
 		boundary_state: payload.contract.boundary.state,
 		open_conflicts: new Set(
 			payload.contract.open_conflicts.map((conflict) => conflict.id),
@@ -511,6 +519,35 @@ function contractState(
 		policy_snapshot: payload.contract.policy_snapshot,
 		terminal_history: previous?.terminal_history ?? false,
 	};
+}
+
+function closeAuthoritySourceIsBound(
+	state: NonNullable<ReturnType<typeof typedState>>,
+	payload: Pick<WorkLifecyclePayload, "lifecycle" | "source_event_id">,
+): boolean {
+	return (
+		state.requirements.some((requirement) =>
+			requirement.source_event_ids.includes(payload.source_event_id),
+		) ||
+		(payload.lifecycle === WorkCloseLifecycle.Abandoned &&
+			[...state.requirement_waiver_sources.values()].includes(
+				payload.source_event_id,
+			))
+	);
+}
+
+export function isWorkCloseAuthoritySourceBound(
+	records: readonly WorkLedgerRecord[],
+	lifecycle: WorkCloseLifecycle,
+	sourceEventId: string,
+): boolean {
+	const state = typedState(records);
+	return state
+		? closeAuthoritySourceIsBound(state, {
+				lifecycle,
+				source_event_id: sourceEventId,
+			})
+		: false;
 }
 
 function assertLifecycleClosureReady(

@@ -80,7 +80,9 @@ Close: a close draft contains lifecycle, authority (kind, source_event_id,
 authority_ref) and evidence_refs. Use lifecycle completed when every applicable
 requirement is verified or waived and at least one is verified. Use lifecycle
 abandoned only when every requirement is waived or superseded; it requires
-authority kind explicit_user_acceptance. Never mark a requirement verified to close.
+authority kind explicit_user_acceptance, and its source_event_id can be the
+user's stop prompt recorded as a requirement waiver source.
+Never mark a requirement verified to close.
   anamnesis work close --work <id> --event-id <unique-id> --occurred-at <ISO>
     --expected-head <ledger_head> --expected-contract-revision <contract_revision>
     --expected-contract-hash <contract_hash> --draft <file>

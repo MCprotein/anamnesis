@@ -6,6 +6,7 @@ import {
 } from "../core/work_command_draft.js";
 import {
 	calculateWorkContractHash,
+	isWorkCloseAuthoritySourceBound,
 	parseTypedWorkEvent,
 	type TypedWorkEvent,
 	WorkCloseLifecycle,
@@ -368,12 +369,17 @@ export function closeWork(input: WorkCloseInput): WorkMutationResult {
 	if (projection.lifecycle !== "open") {
 		throw new Error("Work is already terminal and cannot be closed again");
 	}
-	const authorityIsBound = projection.requirements.some((requirement) =>
-		requirement.source_event_ids.includes(draft.authority.source_event_id),
-	);
-	if (!authorityIsBound) {
+	if (
+		!isWorkCloseAuthoritySourceBound(
+			context.ledger.records,
+			draft.lifecycle,
+			draft.authority.source_event_id,
+		)
+	) {
 		throw new Error(
-			"Work close authority source must be referenced by the current contract",
+			draft.lifecycle === WorkCloseLifecycle.Abandoned
+				? "Work close authority source must be referenced by the current contract or a current requirement waiver"
+				: "Work close authority source must be referenced by the current contract",
 		);
 	}
 	if (draft.lifecycle === WorkCloseLifecycle.Abandoned) {

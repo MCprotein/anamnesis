@@ -67,5 +67,6 @@ export {
 	parseTypedWorkEvent,
 	validateWorkEventAppend,
 	validateWorkLedgerSemantics,
+	isWorkCloseAuthoritySourceBound,
 	appendTypedWorkEvent,
 } from "./work_contract_validation.js";

@@ -873,7 +873,12 @@ reopen remain fail-closed until the cross-Work lineage contract (a verified
 requirement, every requirement `waived` (a requirement superseded inside the
 contract also projects as `waived`), an accepted boundary, no open conflicts,
 non-empty evidence, the same completion-review readiness as `completed`, and
-`explicit_user_acceptance` authority bound to the current contract. Delegated
+`explicit_user_acceptance` authority. The authority `source_event_id` of an
+abandoned close can be a source that the current contract references, or the
+waiver `source_event_id` of a current requirement. The second case lets the
+user's real stop prompt, which is recorded only as a waiver source, authorize
+the close. A `completed` close still accepts only a contract-referenced source.
+Append validation and ledger replay apply the same rule. Delegated
 objective completion does not authorize abandonment, because ending without a
 deliverable is a scope decision rather than objective completion. `completed`
 still requires at least one verified requirement, so a Work with any verified
@@ -884,7 +889,8 @@ abandoned Work is terminal and frozen like a completed one.
 Ledger compatibility: the lifecycle event keeps the
 `anamnesis.work-lifecycle-event.v1` schema with no new fields. CLI versions
 before this change validate only completed closures on replay, so they reject a
-ledger that contains an abandoned closure instead of misreading it.
+ledger that contains an abandoned closure instead of misreading it. Upgrade the
+CLI in every place that reads the ledger before you write an abandoned close.
 
 Completion requires exact expected ledger head, contract revision,
 and contract hash values; an accepted requirements-ready projection with no open
