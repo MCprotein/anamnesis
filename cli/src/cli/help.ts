@@ -174,6 +174,10 @@ Commands:
                                 Count status questions, repeated corrections,
                                   complaints, and rule violations per speaker
                                   in Claude Code /export text (no raw text)
+  checkpoint show               Show the periodic checkpoint values and the
+                                  layer (user/project/product) of each value
+  checkpoint wait               Sleep for the checkpoint interval, then print
+                                  the checkpoint prompt (run in the background)
   migrate agentfile            Plan or apply Agentfile schema migrations
   migrate policy                Remove Agentfile work_policy blocks equal to an
                                   old init default so the user policy applies
@@ -552,6 +556,11 @@ Flags (context policy configure):
   --preset recommended          Policy bundle (default: recommended)
   --dry-run                     Show the file without writing
   --force                       Replace a policy.yaml that has other values
+  --json                        Print structured JSON
+
+Flags (checkpoint wait):
+  --for <ISO duration>          Wait this long instead of the interval
+  --session <id>                Session that owns the timer (one timer each)
   --json                        Print structured JSON
 
 Flags (migrate policy):

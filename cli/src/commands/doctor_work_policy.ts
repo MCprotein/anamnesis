@@ -1,5 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { resolveCheckpointPolicy } from "../core/checkpoint_policy.js";
 import { resolveWorkStateRoot } from "../core/work_storage.js";
 import type { DoctorIssue } from "./doctor.js";
 import { readWorkLedger } from "../core/work_ledger.js";
@@ -26,6 +27,7 @@ export const WorkPolicyDoctorCode = {
 	UserPolicyShadowedByDefault: "work-policy-user-shadowed",
 	UserPolicyOverriddenByProject: "work-policy-project-overrides-user",
 	Sources: "work-policy-sources",
+	Checkpoint: "checkpoint-policy",
 	WorkDrift: "work-policy-drift",
 	WorkDriftUnchecked: "work-policy-drift-unchecked",
 } as const;
@@ -85,7 +87,26 @@ export function workPolicyDoctorIssues(
 			(section) => `${section}=${sources[section]}`,
 		).join(" "),
 	});
+	issues.push(checkpointDoctorIssue(projectRoot, env));
 	return issues;
+}
+
+function checkpointDoctorIssue(
+	projectRoot: string,
+	env: NodeJS.ProcessEnv,
+): DoctorIssue {
+	const { policy, sources } = resolveCheckpointPolicy(projectRoot, env);
+	return {
+		severity: "info",
+		code: WorkPolicyDoctorCode.Checkpoint,
+		message: [
+			`enabled=${policy.enabled}(${sources.enabled})`,
+			`interval=${policy.interval}(${sources.interval})`,
+			`stop_continue=${policy.stop_continue}(${sources.stop_continue})`,
+			`prompt=${sources.prompt}`,
+		].join(" "),
+		repair: "anamnesis checkpoint show",
+	};
 }
 
 function openWorkDriftIssues(
