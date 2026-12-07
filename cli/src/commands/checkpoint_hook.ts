@@ -9,6 +9,7 @@ import {
 } from "../core/checkpoint_progress.js";
 import {
 	type CheckpointSessionState,
+	checkpointDue,
 	checkpointSessionKey,
 	checkpointStateDir,
 	idleWakesPaused,
@@ -75,6 +76,7 @@ export const CheckpointStopReason = {
 	Unproductive: "unproductive_limit",
 	Paused: "paused",
 	RearmTimer: "rearm_timer",
+	WithinInterval: "within_interval",
 	Unavailable: "unavailable",
 } as const;
 export type CheckpointStopReason =
@@ -241,24 +243,32 @@ export function handleCheckpointStop(
 		if (unproductiveCount(current, progress) >= policy.max_unproductive) {
 			return allow(CheckpointStopReason.Unproductive);
 		}
-		const rearm = sameBlockProgress(current, progress);
+		const intervalMs = checkpointIntervalMs(policy);
+		const sameProgress = sameBlockProgress(current, progress);
+		const rearm = sameProgress || !checkpointDue(current, now, intervalMs);
 		if (
 			rearm &&
 			(!policy.wake_timer ||
 				sessionWaitLockLive(session, now, policy) ||
 				idleWakesPaused(current, progress, policy.max_idle_wakes))
 		) {
-			return allow(CheckpointStopReason.SameProgress);
+			return allow(
+				sameProgress
+					? CheckpointStopReason.SameProgress
+					: CheckpointStopReason.WithinInterval,
+			);
 		}
+		const next = recordStopBlock(current, {
+			now,
+			progress,
+			prompt_hash: sha256(policy.prompt),
+			turn: turnKey,
+			full: !rearm,
+		});
 		writeState(session, {
-			...recordStopBlock(current, {
-				now,
-				progress,
-				prompt_hash: sha256(policy.prompt),
-				turn: turnKey,
-			}),
+			...next,
 			checked_at: now,
-			next_probe_at: addMs(now, checkpointIntervalMs(policy)),
+			next_probe_at: addMs(next.last_checkpoint_at ?? now, intervalMs),
 		});
 		return {
 			schema_version: "anamnesis.checkpoint-stop-result.v1",

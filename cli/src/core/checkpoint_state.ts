@@ -207,10 +207,11 @@ export function recordStopBlock(
 		progress: CheckpointProgress;
 		prompt_hash: string;
 		turn: string | null;
+		full: boolean;
 	},
 ): CheckpointSessionState {
 	const checked = {
-		...recordCheckpoint(state, input),
+		...(input.full ? recordCheckpoint(state, input) : state),
 		last_block_turn: input.turn,
 	};
 	if (input.progress.partial) {
@@ -220,8 +221,19 @@ export function recordStopBlock(
 		...checked,
 		progress_at_checkpoint: input.progress.fingerprint,
 		unproductive_count: unproductiveCount(state, input.progress) + 1,
-		last_block_progress: input.progress.fingerprint,
+		last_block_progress: input.full
+			? input.progress.fingerprint
+			: state.last_block_progress,
 	};
+}
+
+export function checkpointDue(
+	state: CheckpointSessionState,
+	now: string,
+	intervalMs: number,
+): boolean {
+	if (state.last_checkpoint_at === null) return true;
+	return Date.parse(now) - Date.parse(state.last_checkpoint_at) >= intervalMs;
 }
 
 export function pausedCheckpointState(

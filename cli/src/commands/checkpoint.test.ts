@@ -267,6 +267,7 @@ describe("checkpoint wait", () => {
 			...input,
 			progress: partial,
 			turn: "t",
+			full: false,
 		});
 		expect(blocked.unproductive_count).toBe(3);
 		expect(blocked.progress_at_checkpoint).toBe("a");

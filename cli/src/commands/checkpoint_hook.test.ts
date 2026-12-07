@@ -436,9 +436,94 @@ describe("checkpoint Stop", () => {
 			}),
 		);
 		expect(status.projection.lifecycle).toBe("open");
-		expect(stop(root, env, { prompt_id: "prompt-2" }).decision).toBe(
-			CheckpointStopDecision.Block,
+		expect(
+			stop(root, env, { prompt_id: "prompt-2" }, "2026-12-01T01:20:00.000Z")
+				.reason,
+		).toBe(CheckpointStopReason.Blocked);
+	});
+
+	function progressStop(
+		root: string,
+		env: NodeJS.ProcessEnv,
+		promptId: string,
+		now: string,
+		fingerprint: string,
+	) {
+		return handleCheckpointStop({
+			project_root: root,
+			client: "claude-code",
+			payload: {
+				session_id: "session-1",
+				prompt_id: promptId,
+				stop_hook_active: false,
+				ends_with_question: false,
+			},
+			now,
+			env,
+			progress: () => ({ fingerprint, partial: false }),
+		});
+	}
+
+	it("runs the full Stop check once per interval while progress continues", () => {
+		const { root, env } = fixture({ ...stopOn, interval: "PT20M" });
+		const results = [
+			progressStop(root, env, "p1", "2026-12-01T01:00:00.000Z", "f1"),
+			progressStop(root, env, "p2", "2026-12-01T01:05:00.000Z", "f2"),
+			progressStop(root, env, "p3", "2026-12-01T01:10:00.000Z", "f3"),
+			progressStop(root, env, "p4", "2026-12-01T01:19:59.000Z", "f4"),
+		];
+		expect(results.map((result) => result.reason)).toEqual([
+			CheckpointStopReason.Blocked,
+			CheckpointStopReason.RearmTimer,
+			CheckpointStopReason.RearmTimer,
+			CheckpointStopReason.RearmTimer,
+		]);
+		expect(results[1]?.block_reason).not.toContain("Check the rules.");
+		const due = progressStop(root, env, "p5", "2026-12-01T01:20:00.000Z", "f5");
+		expect(due.reason).toBe(CheckpointStopReason.Blocked);
+		expect(due.block_reason).toContain("Check the rules.");
+	});
+
+	it("allows a progressed stop within the interval while a wait timer runs", () => {
+		const { root, env } = fixture({ ...stopOn, interval: "PT20M" });
+		progressStop(root, env, "p1", "2026-12-01T01:00:00.000Z", "f1");
+		holdWaitLock(root);
+		const result = progressStop(
+			root,
+			env,
+			"p2",
+			"2026-12-01T01:05:00.000Z",
+			"f2",
 		);
+		expect(result.decision).toBe(CheckpointStopDecision.Allow);
+		expect(result.reason).toBe(CheckpointStopReason.WithinInterval);
+	});
+
+	it("does not run a second full check on the stop right after a wait wake", async () => {
+		const { root, env } = fixture({ ...stopOn, interval: "PT20M" });
+		progressStop(root, env, "p1", "2026-12-01T01:00:00.000Z", "f1");
+		const woke = await waitCheckpoint({
+			project_root: root,
+			session_id: "session-1",
+			for_duration: null,
+			env,
+			sleep: async () => {},
+			clock: () => Date.parse("2026-12-01T01:20:00.000Z"),
+			progress: () => ({ fingerprint: "f2", partial: false }),
+		});
+		expect(woke.status).toBe(CheckpointWaitStatus.Woke);
+		const after = progressStop(
+			root,
+			env,
+			"p2",
+			"2026-12-01T01:21:00.000Z",
+			"f2",
+		);
+		expect(after.reason).not.toBe(CheckpointStopReason.Blocked);
+		expect(after.block_reason ?? "").not.toContain("Check the rules.");
+		expect(
+			progressStop(root, env, "p3", "2026-12-01T01:40:00.000Z", "f3").reason,
+		).toBe(CheckpointStopReason.Blocked);
 	});
 
 	it("omits the wake timer line when wake_timer is false", () => {
