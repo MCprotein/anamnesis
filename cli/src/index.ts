@@ -50,7 +50,13 @@ async function main(argv: string[]): Promise<number> {
   }
 
   try {
-    validateCommandFlags(command, flags);
+    for (const warning of validateCommandFlags(
+      command,
+      flags,
+      args.positional[0],
+    )) {
+      console.error(`warning: ${warning}`);
+    }
   } catch (error) {
     if (!(error instanceof FlagUsageError)) throw error;
     console.error(`error: ${error.message}`);

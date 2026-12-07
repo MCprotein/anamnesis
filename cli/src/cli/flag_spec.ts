@@ -268,17 +268,28 @@ export function commandFlagSpec(command: string): CommandFlagSpec | undefined {
 	return spec === undefined ? undefined : { ...GLOBAL_FLAGS, ...spec };
 }
 
+export function isHookSubcommand(subcommand: string | undefined): boolean {
+	return subcommand?.startsWith("hook-") === true;
+}
+
 export function validateCommandFlags(
 	command: string,
 	flags: ParsedArgs["flags"],
-): void {
+	subcommand?: string,
+): string[] {
 	const spec = commandFlagSpec(command);
-	if (spec === undefined) return;
+	if (spec === undefined) return [];
 	const label = `\`anamnesis ${command}\``;
+	const warnings: string[] = [];
 	for (const [name, value] of Object.entries(flags)) {
 		// comment: a bare `--` is parsed as the empty flag name; keep its old pass-through behavior.
 		if (name === "") continue;
 		const kind = spec[name];
+		if (kind === undefined && isHookSubcommand(subcommand)) {
+			// comment: an installed hook can be newer than the CLI on PATH; a hook failure is silent, so ignore unknown options there.
+			warnings.push(`ignored unknown option ${spell(name)} for ${label}`);
+			continue;
+		}
 		if (kind === undefined) {
 			const suggestion = suggestFlag(name, Object.keys(spec));
 			throw new FlagUsageError(
@@ -299,4 +310,5 @@ export function validateCommandFlags(
 			);
 		}
 	}
+	return warnings;
 }

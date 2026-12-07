@@ -21,7 +21,11 @@ const dispatchDir = path.join(repoRoot, "cli/src/dispatch");
 
 function validate(argv: readonly string[]): void {
 	const parsed = parseArgs(["node", "anamnesis", ...argv]);
-	validateCommandFlags(parsed.command ?? "", parsed.flags);
+	validateCommandFlags(
+		parsed.command ?? "",
+		parsed.flags,
+		parsed.positional[0],
+	);
 }
 
 function failure(argv: readonly string[]): string {
@@ -84,6 +88,27 @@ describe("validateCommandFlags", () => {
 		).not.toThrow();
 		expect(() => validate(["no-such-command", "--anything"])).not.toThrow();
 	});
+
+	it("only warns about unknown options on hook subcommands", () => {
+		const parsed = parseArgs([
+			"node",
+			"anamnesis",
+			"work",
+			"hook-user-prompt",
+			"--client",
+			"codex",
+			"--future-option",
+		]);
+		expect(
+			validateCommandFlags("work", parsed.flags, parsed.positional[0]),
+		).toEqual(["ignored unknown option --future-option for `anamnesis work`"]);
+		expect(failure(["checkpoint", "hook-stop", "--client"])).toBe(
+			"option --client for `anamnesis checkpoint` requires a value",
+		);
+		expect(failure(["work", "status", "--future-option"])).toBe(
+			"unknown option --future-option for `anamnesis work`",
+		);
+	});
 });
 
 describe("suggestFlag", () => {
@@ -99,6 +124,7 @@ describe("suggestFlag", () => {
 const FLAG_READ =
 	/flags(?:\.([a-zA-Z_]+)|\[\s*"([^"]+)"\s*\])|Flag\(\s*(?:args\.)?flags\s*,\s*"([^"]+)"/g;
 const DYNAMIC_READ = /flags\[\s*[a-zA-Z_]/;
+const UNTRACKED_READ = /\}\s*=\s*(?:args\.)?flags\b|flags\[\s*['\x60]/;
 
 function readNames(source: string): Set<string> {
 	const names = new Set<string>();
@@ -182,6 +208,18 @@ describe("COMMAND_FLAGS completeness", () => {
 		expect(dynamic).toEqual(["benchmark.ts"]);
 	});
 
+	it("reads options only in forms that the completeness checks see", () => {
+		const sources = [
+			...fs
+				.readdirSync(dispatchDir)
+				.filter((file) => file.endsWith(".ts") && !file.endsWith(".test.ts"))
+				.map(dispatchSource),
+			fs.readFileSync(path.join(repoRoot, "cli/src/cli/work_input.ts"), "utf8"),
+		];
+		for (const source of sources)
+			expect(UNTRACKED_READ.test(source)).toBe(false);
+	});
+
 	it("lists every option each command reads", () => {
 		for (const command of Object.keys(COMMAND_FLAGS)) {
 			const spec = commandFlagSpec(command)!;
@@ -226,7 +264,7 @@ describe("COMMAND_FLAGS completeness", () => {
 
 const COMMANDS = Object.keys(COMMAND_FLAGS).join("|");
 const SHELL_CALL = new RegExp(
-	`anamnesis\\s+(${COMMANDS})\\b([^\\n\`|;&)]*)`,
+	`anamnesis\\s+(${COMMANDS})\\b((?:[^\\n\`|;&),]|,(?!\\s))*)`,
 	"g",
 );
 const ARRAY_CALL = new RegExp(`\\[\\s*"(${COMMANDS})"\\s*,([^\\]]*)\\]`, "g");
@@ -252,6 +290,9 @@ const DOC_ROOTS = [
 	".anamnesis/codex-instructions",
 	"cli/src/cli/help.ts",
 	"cli/src/dispatch",
+	"cli/src/commands",
+	"cli/src/core",
+	"cli/src/report",
 ];
 const DOC_ONLY_OPTIONS: ReadonlySet<string> = new Set([
 	"context --resolved",
