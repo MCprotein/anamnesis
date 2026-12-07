@@ -11,6 +11,7 @@ import { spawnSync } from "node:child_process";
 import {
   accessSync,
   constants,
+  lstatSync,
   readdirSync,
   readFileSync,
   statSync,
@@ -143,6 +144,28 @@ function isUnderOntologyDir(filePath) {
   return /\/\.anamnesis\/ontology\/[^/]+\.yaml$/.test(normalized);
 }
 
+function isLinkedGitWorktreeRoot(dir) {
+  const marker = join(dir, ".git");
+  let content;
+  try {
+    const stat = lstatSync(marker);
+    if (!stat.isFile() || stat.size > 4096) return false;
+    content = readFileSync(marker, "utf8");
+  } catch {
+    return false;
+  }
+  const target = /^gitdir:[ \t]*(.*?)[ \t\r]*$/mu.exec(content)?.[1];
+  if (!target) return false;
+  const gitdir = resolve(dir, target);
+  if (!/(?:^|[\\/])worktrees[\\/][^\\/]+[\\/]?$/u.test(gitdir)) return false;
+  // comment: a submodule gitdir under modules/ can also end in worktrees/<name>, but only a linked worktree gitdir has commondir.
+  try {
+    return statSync(join(gitdir, "commondir")).isFile();
+  } catch {
+    return false;
+  }
+}
+
 function walkOntologyFiles(projectRoot) {
   const out = [];
   const stack = [projectRoot];
@@ -159,6 +182,7 @@ function walkOntologyFiles(projectRoot) {
       if (entry.isSymbolicLink()) continue;
       if (entry.isDirectory()) {
         if (SKIP_DIRS.has(entry.name)) continue;
+        if (isLinkedGitWorktreeRoot(abs)) continue;
         stack.push(abs);
         continue;
       }

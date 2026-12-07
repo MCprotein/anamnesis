@@ -97,32 +97,14 @@ Cursor 는 native SessionStart hook 이 없으므로 위 절차를 **agent 가 �
 Claude Code/Codex 는 Stop 훅 (`handoff-reminder.sh`) 으로 커밋되지 않은 변경이 최신 handoff 보다 새로울 때 `/handoff-prepare` 실행을 알림. reminder 자체는 handoff 작성 요청이 아니므로 archive 나 `active.md` 를 자동 생성·수정하지 않음. 같은 git dirty fingerprint 에서는 중복 출력하지 않음.
 <!-- /anamnesis:region -->
 
-<!-- anamnesis:region id=codex-cmd-load-context fragment=base@25 -->
+<!-- anamnesis:region id=codex-cmd-load-context fragment=base@34 -->
 ### Command: `/load-context`
 
-When the user invokes `/load-context` or asks for "load-context", follow the steps below. (CC users get this as a native slash command; Codex agents follow it from this region.)
-
+When the user invokes `/load-context` or asks for "load-context", follow the referenced procedure. (CC users get this as a native slash command; Codex agents follow it from this region.)
 **Declared side effects:** `read-only`.
 
-Show the current project context — entities, relationships, invariants — by reading the ontology files anamnesis maintains.
-
-Invocation contract:
-
-- If the user explicitly requests `/load-context` as the standalone task, provide the orientation summary and stop.
-- If this procedure is invoked as auxiliary startup or orientation work during an active task, finish the read-only orientation and then continue the original task. It does not broaden the user's request or authorize additional work.
-
-Steps:
-
-1. Read every `*.yaml` under any `.anamnesis/ontology/` directory in the project — including nested ones for monorepo sub-scopes (e.g. `apps/api/.anamnesis/ontology/`). Use `find . -path '*/.anamnesis/ontology/*.yaml' -type f` (or equivalent) to locate them.
-2. If `system_graph.yaml` exists at the project root, read it (user-managed; takes precedence over slices).
-3. If the user's orientation question depends on project docs, roadmap entries, prior decisions, or evidence not present in the ontology files, run `anamnesis context query "<terms>"` and read the returned `source_path` / `stable_ref` before summarizing. Treat query snippets as source pointers, not authority.
-4. Summarize concisely, grouping by scope when nested ontology dirs are present:
-   - Main entities (services, hosts, identifiers, paths)
-   - Relationships (who calls whom, who depends on what)
-   - Stated invariants ("never do X", "always Y")
-5. Don't make any edits — this is orientation only. Then follow the invocation contract: stop for a standalone request, or resume the original active task after auxiliary orientation.
-
-If neither `.anamnesis/ontology/` nor `system_graph.yaml` exists, say so plainly and suggest running `anamnesis init`.
+Full procedure and manual fallback (relative to project root): `.anamnesis/codex-instructions/file-AGENTS.md/codex-cmd-load-context.md`.
+When the user invokes this command, read the full procedure and preserve its standalone or auxiliary continuation rules. Do not preload it for unrelated tasks.
 <!-- /anamnesis:region -->
 
 <!-- anamnesis:region id=codex-cmd-handoff-prepare fragment=base@27 -->

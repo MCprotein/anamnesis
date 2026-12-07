@@ -101,7 +101,14 @@ stat_mtimes() {
   fi
 }
 
-dirty_status=$(git status --porcelain=v1 --untracked-files=all 2>/dev/null || true)
+# comment: Work ledgers and cursors change on every Work command; GIT_LITERAL_PATHSPECS would turn the excludes into literal paths and hide every change.
+unset GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS
+work_state_excludes=(
+  ':(top,glob,exclude)**/.anamnesis/work-units/**'
+  ':(top,glob,exclude)**/.anamnesis/work-cursors/**'
+)
+
+dirty_status=$(git status --porcelain=v1 --untracked-files=all -- "${work_state_excludes[@]}" 2>/dev/null || true)
 dirty_count=$(printf '%s\n' "$dirty_status" | sed '/^$/d' | wc -l | tr -d ' ')
 if (( dirty_count == 0 )); then
   write_state "clean:$(git rev-parse HEAD 2>/dev/null || true)"
@@ -130,9 +137,9 @@ fi
 
 latest_dirty_mtime=$(
   {
-    git diff --name-only -z --diff-filter=ACMRTUXB 2>/dev/null || true
-    git diff --cached --name-only -z --diff-filter=ACMRTUXB 2>/dev/null || true
-    git ls-files --others --exclude-standard -z 2>/dev/null || true
+    git diff --name-only -z --diff-filter=ACMRTUXB -- "${work_state_excludes[@]}" 2>/dev/null || true
+    git diff --cached --name-only -z --diff-filter=ACMRTUXB -- "${work_state_excludes[@]}" 2>/dev/null || true
+    git ls-files --others --exclude-standard -z -- "${work_state_excludes[@]}" 2>/dev/null || true
   } | sort -zu | stat_mtimes | awk '$1 ~ /^[0-9]+$/ && $1 + 0 > max + 0 { max = $1 } END { print max + 0 }'
 ) || true
 
@@ -149,11 +156,11 @@ dirty_fingerprint=$(
     printf 'head:%s\n' "$(git rev-parse HEAD 2>/dev/null || true)"
     printf 'status:\n%s\n' "$dirty_status"
     printf 'worktree-diff:\n'
-    git diff --binary --no-ext-diff 2>/dev/null || true
+    git diff --binary --no-ext-diff -- "${work_state_excludes[@]}" 2>/dev/null || true
     printf 'cached-diff:\n'
-    git diff --cached --binary --no-ext-diff 2>/dev/null || true
+    git diff --cached --binary --no-ext-diff -- "${work_state_excludes[@]}" 2>/dev/null || true
     printf 'untracked:\n'
-    git ls-files --others --exclude-standard -z 2>/dev/null | stat_paths
+    git ls-files --others --exclude-standard -z -- "${work_state_excludes[@]}" 2>/dev/null | stat_paths
   } | git hash-object --stdin 2>/dev/null || true
 )
 

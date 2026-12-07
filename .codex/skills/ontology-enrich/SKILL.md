@@ -22,6 +22,7 @@ Layer B is re-runnable. Existing semantic entries are user-reviewed project memo
    find . -path '*/.anamnesis/ontology/*.yaml' -type f \
      -not -path '*/node_modules/*' -not -path '*/.git/*'
    ```
+   Skip results inside linked Git worktrees (a directory whose `.git` file points into `.../worktrees/<name>`, such as `.claude/worktrees/<name>`): their ontology is a copy of another checkout.
    Read every `<id>.yaml` (static), every `<id>.bootstrap.yaml` (Layer A), and every `<id>.enriched.yaml` if it already exists.
 
 2. **Read project entry points** to understand intent:

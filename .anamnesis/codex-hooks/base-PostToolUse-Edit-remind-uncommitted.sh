@@ -16,7 +16,12 @@ cd "$PROJECT_ROOT"
 # Only act inside a git repo.
 git_dir=$(git rev-parse --git-dir 2>/dev/null) || exit 0
 
-dirty=$(git status --porcelain 2>/dev/null | wc -l | tr -d ' ') || dirty=0
+# comment: Work ledgers and cursors change on every Work command; GIT_LITERAL_PATHSPECS would turn the excludes into literal paths and hide every change.
+unset GIT_LITERAL_PATHSPECS GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS
+dirty=$(git status --porcelain -- \
+  ':(top,glob,exclude)**/.anamnesis/work-units/**' \
+  ':(top,glob,exclude)**/.anamnesis/work-cursors/**' \
+  2>/dev/null | wc -l | tr -d ' ') || dirty=0
 
 # Threshold tuned to avoid noise on small WIPs but flag accumulation.
 THRESHOLD=8
