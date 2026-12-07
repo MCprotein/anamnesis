@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { spawnSync } from "node:child_process";
+import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -1444,7 +1444,7 @@ describe("executableHookRenderer (claude-code)", () => {
     const hook = path.resolve(
       "base/adapters/claude-code/hooks/handoff-reminder.sh",
     );
-    const run = (env: Record<string, string> = {}) =>
+    const run = (env: Record<string, string> = {}): SpawnSyncReturns<string> =>
       spawnSync("bash", [hook], {
         cwd: projectRoot,
         env: { ...process.env, CLAUDE_PROJECT_DIR: projectRoot, ...env },
@@ -1482,7 +1482,7 @@ describe("executableHookRenderer (claude-code)", () => {
     const hook = path.resolve(
       "base/adapters/claude-code/hooks/remind-uncommitted.sh",
     );
-    const run = () =>
+    const run = (): SpawnSyncReturns<string> =>
       spawnSync("bash", [hook], {
         cwd: projectRoot,
         env: {
@@ -1505,7 +1505,7 @@ describe("executableHookRenderer (claude-code)", () => {
 
 function workStateRepo(): string {
   const projectRoot = tmpDir();
-  const git = (...args: string[]) =>
+  const git = (...args: string[]): void => {
     expect(
       spawnSync(
         "git",
@@ -1513,6 +1513,7 @@ function workStateRepo(): string {
         { cwd: projectRoot, encoding: "utf8" },
       ).status,
     ).toBe(0);
+  };
   git("init", "-q");
   writeWorkState(projectRoot, "tracked");
   fs.writeFileSync(path.join(projectRoot, "README.md"), "readme\n", "utf8");

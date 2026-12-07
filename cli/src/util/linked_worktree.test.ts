@@ -157,7 +157,7 @@ describe("ontology walkers skip linked worktrees", () => {
   it("still reads the ontology when the session runs inside a real linked worktree", () => {
     if (process.platform === "win32") return;
     const projectRoot = fixture();
-    const git = (...args: string[]) => {
+    const git = (...args: string[]): void => {
       const result = spawnSync(
         "git",
         [
