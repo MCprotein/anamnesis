@@ -3,6 +3,12 @@ import * as path from "node:path";
 import { CHECKPOINT_MAX_WORKTREES } from "../core/checkpoint_progress.js";
 import { resolveLibraryRoot } from "../library_root.js";
 import {
+	CheckpointChartError,
+	type CheckpointChartInput,
+	readCheckpointChartInput,
+	writeCheckpointBenchmarkCharts,
+} from "./benchmark_checkpoint_charts.js";
+import {
 	type CheckpointBenchmarkEnvironment,
 	checkpointBenchmarkEnvironment,
 } from "./benchmark_checkpoint_environment.js";
@@ -50,7 +56,12 @@ export interface CheckpointBenchmarkResult {
 	tokenEstimate: CheckpointTokenEstimate;
 	externalBaseline: typeof EXTERNAL_MANUAL_CHECKPOINT_BASELINE;
 	ok: boolean;
-	artifacts: { outputDir?: string; json?: string; markdown?: string };
+	artifacts: {
+		outputDir?: string;
+		json?: string;
+		markdown?: string;
+		charts?: string[];
+	};
 }
 
 export interface CheckpointBenchmarkOptions {
@@ -171,11 +182,40 @@ function writeArtifacts(
 		renderCheckpointBenchmarkMarkdown(result),
 		"utf8",
 	);
+	const charts = writeCheckpointBenchmarkCharts(outputDir, result);
 	result.artifacts = {
 		outputDir: displayPath(projectRoot, outputDir),
 		json: displayPath(projectRoot, jsonPath),
 		markdown: displayPath(projectRoot, markdownPath),
+		charts: charts.map((chart) => displayPath(projectRoot, chart)),
 	};
+}
+
+export interface CheckpointChartsFromJsonOptions {
+	projectRoot: string;
+	jsonPath: string;
+	outputPath?: string;
+}
+
+export function checkpointChartsFromJson(
+	opts: CheckpointChartsFromJsonOptions,
+): string[] {
+	const jsonPath = path.resolve(opts.projectRoot, opts.jsonPath);
+	const outputDir = opts.outputPath
+		? path.resolve(opts.projectRoot, opts.outputPath)
+		: path.dirname(jsonPath);
+	let input: CheckpointChartInput;
+	try {
+		input = readCheckpointChartInput(jsonPath);
+	} catch (error) {
+		if (error instanceof CheckpointChartError) {
+			throw new CheckpointBenchmarkError(error.message);
+		}
+		throw error;
+	}
+	return writeCheckpointBenchmarkCharts(outputDir, input).map((chart) =>
+		displayPath(opts.projectRoot, chart),
+	);
 }
 
 function displayPath(projectRoot: string, target: string): string {

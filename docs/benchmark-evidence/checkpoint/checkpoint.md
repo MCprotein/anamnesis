@@ -7,6 +7,12 @@ Status: all hook checks and wake bounds pass
 This benchmark makes no model calls. Hook timings come from real hook processes.
 Scenario counts come from the real checkpoint hook and wait code with a simulated clock.
 
+## Charts
+
+![Hook p50 and p95 per case; only the cases that launch the CLI are far above the Node floor](checkpoint-hook-cost.svg)
+
+![Simulated scenarios: wakes continue while teammates make progress and stop by themselves when work goes quiet, git is slow, or the session is paused](checkpoint-scenario-timeline.svg)
+
 ## Environment
 
 - Commit: `c7bb20d0e467517268ce345ce741c81ed9a0e1c0`
@@ -151,3 +157,9 @@ npx tsx cli/src/index.ts benchmark checkpoint --runs 20 --rounds 3 --write
 ```
 
 `npm run benchmark:checkpoint` runs both steps with the default values.
+
+Render only the SVG charts from this JSON (no measurement):
+
+```bash
+npx tsx cli/src/index.ts benchmark checkpoint --charts-from docs/benchmark-evidence/checkpoint/checkpoint.json
+```

@@ -140,6 +140,13 @@ describe("checkpoint benchmark", () => {
 			expect(text).not.toContain(scratch);
 		}
 		expect(markdown).toContain("External baseline (not simulated)");
+		expect(result.artifacts.charts).toHaveLength(2);
+		for (const chart of result.artifacts.charts ?? []) {
+			expect(markdown).toContain(`](${path.basename(chart)})`);
+			expect(fs.readFileSync(path.join(project, chart), "utf8")).toContain(
+				"<svg",
+			);
+		}
 		expect(result.tokenEstimate.scenarios).toHaveLength(
 			result.simulation.scenarios.length,
 		);

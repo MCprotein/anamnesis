@@ -15,6 +15,7 @@ import {
 import {
 	checkpointBenchmark,
 	CheckpointBenchmarkError,
+	checkpointChartsFromJson,
 } from "../commands/benchmark_checkpoint.js";
 import {
 	benchmarkGallery,
@@ -199,6 +200,22 @@ console.error(
     }
 
     if (sub === "checkpoint") {
+      const chartsFrom = flags["charts-from"];
+      if (chartsFrom === true) {
+        throw new CheckpointBenchmarkError(
+          "--charts-from requires a checkpoint.json path",
+        );
+      }
+      if (typeof chartsFrom === "string") {
+        const charts = checkpointChartsFromJson({
+          projectRoot:
+            (flags["project-root"] as string | undefined) ?? process.cwd(),
+          jsonPath: chartsFrom,
+          outputPath: flags["output"] as string | undefined,
+        });
+        for (const chart of charts) console.log(`artifact: ${chart}`);
+        return 0;
+      }
       const result = await checkpointBenchmark({
         projectRoot:
           (flags["project-root"] as string | undefined) ?? process.cwd(),

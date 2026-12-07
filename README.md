@@ -159,6 +159,8 @@ projects: 3 rounds × 20 runs per case on one machine (Apple M5 Pro, Node 26,
 git 2.50). A `PATH` shim counts CLI launches. Compare these times only with
 each other; other machines give other absolute values.
 
+![Checkpoint hook p50 and p95: hooks that do not launch the CLI run in 21–47 ms near the 19 ms Node floor; only the three CLI-launching cases take 164–196 ms](docs/benchmark-evidence/checkpoint/checkpoint-hook-cost.svg)
+
 | Hook case | CLI launches | p50 / p95 ms |
 | --- | ---: | ---: |
 | Empty Node process (floor) | 0/60 | 19 / 21 |
@@ -183,6 +185,8 @@ Seven scenarios ran through the real hook and `checkpoint wait` code with a
 simulated clock (interval 20 min, defaults `max_idle_wakes: 6`,
 `max_unproductive: 3`). The simulated lead follows every checkpoint text.
 Night scenarios have one user task and then no human input for 12 h.
+
+![Simulated checkpoint timelines: wakes every interval while teammates keep changing; after work goes quiet, git is slow, or the session is paused, wakes stop by themselves; a lead that ends with a question is never woken](docs/benchmark-evidence/checkpoint/checkpoint-scenario-timeline.svg)
 
 | Scenario | Wakes | Held Stops | Wake limit from code | Last activation |
 | --- | ---: | ---: | --- | ---: |
@@ -223,7 +227,9 @@ progress continues, nothing limits the number of wakes except
 measured.
 
 Reproduce with `npm run benchmark:checkpoint` (builds the CLI, then runs
-`benchmark checkpoint` with 3 rounds of 20 runs).
+`benchmark checkpoint` with 3 rounds of 20 runs). Rebuild only the charts from
+the checked-in JSON with
+`npx tsx cli/src/index.ts benchmark checkpoint --charts-from docs/benchmark-evidence/checkpoint/checkpoint.json`.
 [Checkpoint evidence](docs/benchmark-evidence/checkpoint/checkpoint.md) ·
 [Raw JSON](docs/benchmark-evidence/checkpoint/checkpoint.json)
 
