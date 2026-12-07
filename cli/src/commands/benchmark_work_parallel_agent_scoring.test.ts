@@ -1,9 +1,10 @@
 import type * as childProcess from "node:child_process";
 import * as fs from "node:fs";
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import {
 	auditParallelReviewConsistency,
 	countFinalRequirementDefects,
+	type ParallelPairRun,
 	type ParallelRunner,
 	workParallelAgentBenchmark,
 } from "./benchmark_work_parallel_agent.js";
@@ -13,6 +14,8 @@ import {
 	tempRoot,
 } from "./benchmark_work_parallel_agent.test-support.js";
 import type * as scenario from "./benchmark_work_parallel_agent_scenario.js";
+import { materializeWorkContext } from "./benchmark_work_parallel_agent_scenario.js";
+import { stratifiedBootstrapUpper90 } from "./benchmark_work_parallel_agent_scoring.js";
 
 // comment: temp roots are not Git repos and CI has no codex, so these probes always fail; skipping the process launch removes the cost that grows most under load.
 vi.mock("node:child_process", async (importOriginal) => {
@@ -65,6 +68,41 @@ vi.mock(
 		return { ...actual, materializeWorkContext };
 	},
 );
+
+// comment: the cold Work ledger run cost most of the first benchmark test under CI load, so it runs once here outside the per-test limit.
+beforeAll(() => {
+	const root = tempRoot();
+	try {
+		materializeWorkContext(root, REQUIREMENTS);
+	} finally {
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
+type BenchmarkResult = Awaited<ReturnType<typeof workParallelAgentBenchmark>>;
+
+async function runBenchmark(
+	benchmarkRunner: ParallelRunner,
+): Promise<BenchmarkResult> {
+	const root = tempRoot();
+	try {
+		return await workParallelAgentBenchmark({
+			projectRoot: root,
+			runs: 3,
+			runner: benchmarkRunner,
+			requirements: REQUIREMENTS,
+		});
+	} finally {
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+}
+
+let malformedRowsRun: Promise<BenchmarkResult> | undefined;
+
+function malformedRowsResult(): Promise<BenchmarkResult> {
+	malformedRowsRun ??= runBenchmark(runner({ malformedOutputRows: true }));
+	return malformedRowsRun;
+}
 
 describe("parallel review audit", () => {
 	const cleanChildA = REQUIREMENTS.slice(0, 2);
@@ -174,6 +212,35 @@ describe("parallel review audit", () => {
 	}
 });
 
+describe("stratified bootstrap", () => {
+	it("keeps the seeded upper 90th percentile for interleaved families", () => {
+		const families = [
+			"clean-partition",
+			"stale-cross-session-conflict",
+			"review-gate-recovery",
+		];
+		const pairs = [3.5, -1.25, 0, 12, 7.75, -4, 0.1, 0.2, 9.99].map(
+			(value, index) =>
+				({
+					scenario_id: families[index % families.length],
+					value,
+				}) as unknown as ParallelPairRun,
+		);
+		const metric = (pair: ParallelPairRun): number =>
+			(pair as unknown as { value: number }).value;
+		expect(stratifiedBootstrapUpper90(pairs, metric)).toBe(5.41);
+		expect(stratifiedBootstrapUpper90(pairs.slice(0, 3), metric)).toBe(0.75);
+		expect(stratifiedBootstrapUpper90(pairs.slice(0, 1), metric)).toBe(3.5);
+		expect(
+			stratifiedBootstrapUpper90(
+				pairs.filter((_, index) => index % families.length === 0),
+				metric,
+			),
+		).toBe(9.17);
+		expect(stratifiedBootstrapUpper90([], metric)).toBe(0);
+	});
+});
+
 describe("real parallel-agent benchmark", () => {
 	it("counts every missing expected requirement as a final defect", () => {
 		expect(
@@ -199,13 +266,7 @@ describe("real parallel-agent benchmark", () => {
 		"reviewer",
 		"leader-integrate",
 	] as const)("rejects null, scalar, and nested-array rows at scored stage %s", async (stageName) => {
-		const root = tempRoot();
-		const result = await workParallelAgentBenchmark({
-			projectRoot: root,
-			runs: 3,
-			runner: runner({ malformedOutputRows: true }),
-			requirements: REQUIREMENTS,
-		});
+		const result = await malformedRowsResult();
 		const first = result.runs[0]!.disabled;
 		const stage = first.stages.find((record) => record.stage === stageName);
 		expect(stage?.output_correct).toBe(false);
@@ -216,19 +277,12 @@ describe("real parallel-agent benchmark", () => {
 		}
 		expect(result.quality.disabled_passes).toBe(0);
 		expect(result.quality.enabled_passes).toBe(0);
-		fs.rmSync(root, { recursive: true, force: true });
 	}, 10_000);
 
 	it.each(["null", "scalar", "missing"] as const)(
 		"preserves non-array child containers as malformed process defects: %s",
 		async (childAContainer) => {
-			const root = tempRoot();
-			const result = await workParallelAgentBenchmark({
-				projectRoot: root,
-				runs: 3,
-				runner: runner({ childAContainer }),
-				requirements: REQUIREMENTS,
-			});
+			const result = await runBenchmark(runner({ childAContainer }));
 			const first = result.runs[0]!.disabled;
 			const child = first.stages.find((stage) => stage.stage === "child-a");
 			const audit = first.stages.find(
@@ -244,35 +298,25 @@ describe("real parallel-agent benchmark", () => {
 			expect(first.review_audit_oracle_exact).toBe(true);
 			expect(first.product_pass).toBe(true);
 			expect(result.summary.disabled.process_perfect_pct).toBe(0);
-			fs.rmSync(root, { recursive: true, force: true });
 		},
 		15_000,
 	);
 
 	it("scores disabled reviewer omissions without invalidating the harness", async () => {
-		const root = tempRoot();
-		const result = await workParallelAgentBenchmark({
-			projectRoot: root,
-			runs: 3,
-			runner: runner({ reviewerWrongDisabledIterations: [1, 2] }),
-			requirements: REQUIREMENTS,
-		});
+		const result = await runBenchmark(
+			runner({ reviewerWrongDisabledIterations: [1, 2] }),
+		);
 		expect(result.harness_validity.ok).toBe(true);
 		expect(result.comparison.verdict).toBe("PASS_DIRECTIONAL");
 		expect(result.quality.enabled_ready).toBe(true);
 		expect(result.quality.disabled_review_audit_oracle_exact_passes).toBe(1);
 		expect(result.quality.enabled_review_audit_oracle_exact_passes).toBe(3);
-		fs.rmSync(root, { recursive: true, force: true });
 	});
 
 	it("scores a disabled invalid reviewer envelope as product failure", async () => {
-		const root = tempRoot();
-		const result = await workParallelAgentBenchmark({
-			projectRoot: root,
-			runs: 3,
-			runner: runner({ invalidReviewerEnvelopeCondition: "disabled" }),
-			requirements: REQUIREMENTS,
-		});
+		const result = await runBenchmark(
+			runner({ invalidReviewerEnvelopeCondition: "disabled" }),
+		);
 		const reviewer = result.runs[0]!.disabled.stages.find(
 			(stage) => stage.stage === "reviewer",
 		)!;
@@ -283,11 +327,9 @@ describe("real parallel-agent benchmark", () => {
 		expect(result.harness_validity.ok).toBe(true);
 		expect(result.quality.disabled_passes).toBe(0);
 		expect(result.quality.enabled_ready).toBe(true);
-		fs.rmSync(root, { recursive: true, force: true });
 	});
 
 	it("invalidates the harness for malformed runner JSONL", async () => {
-		const root = tempRoot();
 		const baseRunner = runner();
 		const malformedJsonlRunner: ParallelRunner = async (request) => {
 			const response = await baseRunner(request);
@@ -296,12 +338,7 @@ describe("real parallel-agent benchmark", () => {
 				? { ...response, stdout: `not-json\n${response.stdout}` }
 				: response;
 		};
-		const result = await workParallelAgentBenchmark({
-			projectRoot: root,
-			runs: 3,
-			runner: malformedJsonlRunner,
-			requirements: REQUIREMENTS,
-		});
+		const result = await runBenchmark(malformedJsonlRunner);
 		const reviewer = result.runs[0]!.disabled.stages.find(
 			(stage) => stage.stage === "reviewer",
 		)!;
@@ -315,23 +352,17 @@ describe("real parallel-agent benchmark", () => {
 		expect(result.harness_validity.ok).toBe(false);
 		expect(result.quality.disabled_passes).toBe(0);
 		expect(result.quality.enabled_ready).toBe(true);
-		fs.rmSync(root, { recursive: true, force: true });
 	});
 
 	it("fails enabled quality without misclassifying it as a harness failure", async () => {
-		const root = tempRoot();
-		const result = await workParallelAgentBenchmark({
-			projectRoot: root,
-			runs: 3,
-			runner: runner({ reviewerWrongEnabledIterations: [1, 2] }),
-			requirements: REQUIREMENTS,
-		});
+		const result = await runBenchmark(
+			runner({ reviewerWrongEnabledIterations: [1, 2] }),
+		);
 		expect(result.harness_validity.ok).toBe(true);
 		expect(result.comparison.verdict).toBe("FAIL_REGRESSION");
 		expect(result.quality.enabled_ready).toBe(false);
 		expect(result.quality.enabled_review_audit_oracle_exact_passes).toBe(1);
 		expect(result.evaluation.enabled_quality_pass).toBe(false);
-		fs.rmSync(root, { recursive: true, force: true });
 	});
 
 	it.each([
@@ -341,13 +372,7 @@ describe("real parallel-agent benchmark", () => {
 	])(
 		"does not repair omitted, duplicate, or reordered reviewer requirements: $case",
 		async ({ options }) => {
-			const root = tempRoot();
-			const result = await workParallelAgentBenchmark({
-				projectRoot: root,
-				runs: 3,
-				runner: runner(options),
-				requirements: REQUIREMENTS,
-			});
+			const result = await runBenchmark(runner(options));
 			const first = result.runs[0]!.disabled;
 			const reviewer = first.stages.find((stage) => stage.stage === "reviewer");
 			const final = first.stages.find(
@@ -366,7 +391,6 @@ describe("real parallel-agent benchmark", () => {
 			}
 			expect(result.quality.disabled_passes).toBe(0);
 			expect(result.quality.enabled_passes).toBe(0);
-			fs.rmSync(root, { recursive: true, force: true });
 		},
 		15_000,
 	);

@@ -485,7 +485,7 @@ export function stratifiedBootstrapUpper90(
 ): number {
 	if (pairs.length === 0) return 0;
 	const strata = [...new Set(pairs.map((pair) => pair.scenario_id))].map(
-		(family) => pairs.filter((pair) => pair.scenario_id === family),
+		(family) => pairs.filter((pair) => pair.scenario_id === family).map(metric),
 	);
 	let state = 0x6d2b79f5;
 	const randomIndex = (length: number): number => {
@@ -495,13 +495,11 @@ export function stratifiedBootstrapUpper90(
 	};
 	const samples: number[] = [];
 	for (let iteration = 0; iteration < 5_000; iteration += 1) {
-		const selected = strata.flatMap((stratum) =>
-			Array.from(
-				{ length: stratum.length },
-				() => stratum[randomIndex(stratum.length)]!,
-			),
-		);
-		samples.push(average(selected.map(metric)));
+		let sum = 0;
+		for (const stratum of strata)
+			for (let draw = 0; draw < stratum.length; draw += 1)
+				sum += stratum[randomIndex(stratum.length)]!;
+		samples.push(sum / pairs.length);
 	}
 	samples.sort((left, right) => left - right);
 	return round(samples[Math.ceil(samples.length * 0.9) - 1] ?? 0);
