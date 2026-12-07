@@ -1,5 +1,6 @@
+import type * as childProcess from "node:child_process";
 import * as fs from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	auditParallelReviewConsistency,
 	countFinalRequirementDefects,
@@ -11,6 +12,59 @@ import {
 	runner,
 	tempRoot,
 } from "./benchmark_work_parallel_agent.test-support.js";
+import type * as scenario from "./benchmark_work_parallel_agent_scenario.js";
+
+// comment: temp roots are not Git repos and CI has no codex, so these probes always fail; skipping the process launch removes the cost that grows most under load.
+vi.mock("node:child_process", async (importOriginal) => {
+	const actual = await importOriginal<typeof childProcess>();
+	const probes = new Set(["git", "codex"]);
+	const spawnSync = ((command: string, ...rest: unknown[]): unknown =>
+		probes.has(command)
+			? {
+					pid: 0,
+					output: [],
+					stdout: "",
+					stderr: "",
+					status: 1,
+					signal: null,
+				}
+			: (actual.spawnSync as (...args: unknown[]) => unknown)(
+					command,
+					...rest,
+				)) as typeof actual.spawnSync;
+	const execFileSync = ((command: string, ...rest: unknown[]): unknown => {
+		if (probes.has(command)) throw new Error(`${command} probe failed`);
+		return (actual.execFileSync as (...args: unknown[]) => unknown)(
+			command,
+			...rest,
+		);
+	}) as typeof actual.execFileSync;
+	return { ...actual, spawnSync, execFileSync };
+});
+
+// comment: the synthetic runner reads only the rendered context, so one real Work materialization per requirement set replaces the per-fixture Work ledger writes.
+vi.mock(
+	"./benchmark_work_parallel_agent_scenario.js",
+	async (importOriginal) => {
+		const actual = await importOriginal<typeof scenario>();
+		const rendered = new Map<
+			string,
+			ReturnType<typeof actual.materializeWorkContext>
+		>();
+		const materializeWorkContext: typeof actual.materializeWorkContext = (
+			projectRoot,
+			requirements,
+		) => {
+			const key = JSON.stringify(requirements);
+			const cached =
+				rendered.get(key) ??
+				actual.materializeWorkContext(projectRoot, requirements);
+			rendered.set(key, cached);
+			return structuredClone(cached);
+		};
+		return { ...actual, materializeWorkContext };
+	},
+);
 
 describe("parallel review audit", () => {
 	const cleanChildA = REQUIREMENTS.slice(0, 2);
@@ -140,7 +194,11 @@ describe("real parallel-agent benchmark", () => {
 		).toBe(4);
 	});
 
-	it("rejects null, scalar, and nested-array rows at every scored stage", async () => {
+	it.each([
+		"child-a",
+		"reviewer",
+		"leader-integrate",
+	] as const)("rejects null, scalar, and nested-array rows at scored stage %s", async (stageName) => {
 		const root = tempRoot();
 		const result = await workParallelAgentBenchmark({
 			projectRoot: root,
@@ -149,16 +207,13 @@ describe("real parallel-agent benchmark", () => {
 			requirements: REQUIREMENTS,
 		});
 		const first = result.runs[0]!.disabled;
-		for (const stageName of ["child-a", "reviewer", "leader-integrate"]) {
-			const stage = first.stages.find((record) => record.stage === stageName);
-			expect(stage?.output_correct).toBe(false);
-			expect(stage?.malformed_requirement_rows).toBe(3);
-			expect(stage?.unexpected_requirement_rows).toBe(3);
+		const stage = first.stages.find((record) => record.stage === stageName);
+		expect(stage?.output_correct).toBe(false);
+		expect(stage?.malformed_requirement_rows).toBe(3);
+		expect(stage?.unexpected_requirement_rows).toBe(3);
+		if (stageName === "leader-integrate") {
+			expect(stage?.execution_mode).toBe("deterministic");
 		}
-		expect(
-			first.stages.find((stage) => stage.stage === "leader-integrate")
-				?.execution_mode,
-		).toBe("deterministic");
 		expect(result.quality.disabled_passes).toBe(0);
 		expect(result.quality.enabled_passes).toBe(0);
 		fs.rmSync(root, { recursive: true, force: true });
