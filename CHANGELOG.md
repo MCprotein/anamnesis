@@ -12,7 +12,7 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
-- `anamnesis benchmark checkpoint [--runs <n>] [--write] [--output <dir>] [--json]` measures the checkpoint hooks without model calls. It times the real `PostToolBatch` and `Stop` wrappers (and the Work briefing hook as a reference) in a temporary git project and counts CLI launches with a `PATH` shim. It then runs five 8-hour scenarios through the real checkpoint hook and `checkpoint wait` code with a simulated clock and checks each wake count against the limit that the code sets. `--write` stores JSON and markdown under `docs/benchmark-evidence/checkpoint/`. The command needs a built CLI (`npm run build`).
+- `anamnesis benchmark checkpoint [--runs <n>] [--rounds <n>] [--fingerprint-files <n>] [--fingerprint-runs <n>] [--write] [--output <dir>] [--json]` measures the checkpoint hooks without model calls. It times the real `PostToolBatch` and `Stop` wrappers (and the Work briefing hook as a reference) in temporary git projects over several rounds, counts CLI launches with a `PATH` shim, adds up the extra hook delay of an 8-hour session, and times the git progress fingerprint in a large repository with 16 linked worktrees. It then runs seven scenarios (8-hour day and 12-hour unattended night) through the real checkpoint hook and `checkpoint wait` code with a simulated clock and checks each wake count against the limit that the code sets. The evidence records the commit, git version, and machine. `--write` stores JSON and markdown under `docs/benchmark-evidence/checkpoint/`. The command needs a built CLI (`npm run build`); `npm run benchmark:checkpoint` runs both steps.
 
 ## [1.27.1] — 2026-12-07
 

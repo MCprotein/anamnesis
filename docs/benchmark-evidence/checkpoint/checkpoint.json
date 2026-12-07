@@ -1,13 +1,21 @@
 {
   "schemaVersion": "anamnesis.checkpoint_benchmark.v1",
-  "generatedAt": "2026-12-07T04:07:12.383Z",
+  "generatedAt": "2026-12-07T04:18:53.276Z",
   "environment": {
     "node": "v26.12.1",
     "platform": "darwin",
-    "arch": "arm64"
+    "arch": "arm64",
+    "os_release": "25.5.0",
+    "cpu_model": "Apple M5 Pro",
+    "cpu_count": 18,
+    "memory_gib": 64,
+    "git_version": "git version 2.50.1 (Apple Git-155)",
+    "commit": "31b7302d560bfac199cebafd9aa1382817b3f990",
+    "worktree_dirty": false
   },
   "hookCost": {
     "runs": 20,
+    "rounds": 3,
     "warmup_runs": 1,
     "cases": [
       {
@@ -17,15 +25,21 @@
         "hook": "node -e \"\"",
         "expected_cli_launches_per_run": 0,
         "expected_output": "empty",
-        "runs": 20,
+        "runs": 60,
         "cli_launches": 0,
         "output_mismatches": 0,
         "ok": true,
-        "p50_ms": 18.4,
-        "p95_ms": 20.2,
-        "mean_ms": 18.6,
-        "min_ms": 17.2,
-        "max_ms": 21.4
+        "p50_ms": 18.7,
+        "p95_ms": 21.5,
+        "mean_ms": 19,
+        "min_ms": 17.4,
+        "max_ms": 22.7,
+        "round_p50_ms": [
+          18.2,
+          19.5,
+          18.9
+        ],
+        "round_p50_spread_ms": 1.3
       },
       {
         "id": "work_briefing_fast_path",
@@ -34,15 +48,21 @@
         "hook": "work-briefing.sh",
         "expected_cli_launches_per_run": 0,
         "expected_output": "empty",
-        "runs": 20,
+        "runs": 60,
         "cli_launches": 0,
         "output_mismatches": 0,
         "ok": true,
-        "p50_ms": 35,
-        "p95_ms": 37.6,
-        "mean_ms": 35.2,
-        "min_ms": 33.4,
-        "max_ms": 39.5
+        "p50_ms": 35.6,
+        "p95_ms": 39.6,
+        "mean_ms": 36.3,
+        "min_ms": 33.7,
+        "max_ms": 42,
+        "round_p50_ms": [
+          35.4,
+          37.3,
+          35.2
+        ],
+        "round_p50_spread_ms": 2.1
       },
       {
         "id": "work_briefing_cli",
@@ -51,15 +71,21 @@
         "hook": "work-briefing.sh",
         "expected_cli_launches_per_run": 1,
         "expected_output": "any",
-        "runs": 20,
-        "cli_launches": 20,
+        "runs": 60,
+        "cli_launches": 60,
         "output_mismatches": 0,
         "ok": true,
-        "p50_ms": 161.5,
-        "p95_ms": 182.6,
-        "mean_ms": 164.9,
-        "min_ms": 158.9,
-        "max_ms": 184.7
+        "p50_ms": 165.5,
+        "p95_ms": 180.7,
+        "mean_ms": 167.6,
+        "min_ms": 158.7,
+        "max_ms": 189.7,
+        "round_p50_ms": [
+          164.1,
+          170.9,
+          165.7
+        ],
+        "round_p50_spread_ms": 6.8
       },
       {
         "id": "batch_no_checkpoint",
@@ -68,15 +94,21 @@
         "hook": "work-post-tool-batch.mjs",
         "expected_cli_launches_per_run": 0,
         "expected_output": "empty",
-        "runs": 20,
+        "runs": 60,
         "cli_launches": 0,
         "output_mismatches": 0,
         "ok": true,
-        "p50_ms": 32.6,
-        "p95_ms": 35.4,
-        "mean_ms": 33.2,
-        "min_ms": 31.6,
-        "max_ms": 37.4
+        "p50_ms": 33.4,
+        "p95_ms": 36.6,
+        "mean_ms": 33.7,
+        "min_ms": 31,
+        "max_ms": 37.7,
+        "round_p50_ms": [
+          32.5,
+          33,
+          35.5
+        ],
+        "round_p50_spread_ms": 3
       },
       {
         "id": "batch_enabled_not_due",
@@ -85,15 +117,21 @@
         "hook": "work-post-tool-batch.mjs",
         "expected_cli_launches_per_run": 0,
         "expected_output": "empty",
-        "runs": 20,
+        "runs": 60,
         "cli_launches": 0,
         "output_mismatches": 0,
         "ok": true,
-        "p50_ms": 41.1,
-        "p95_ms": 45.7,
-        "mean_ms": 41.6,
-        "min_ms": 39.2,
-        "max_ms": 46.4
+        "p50_ms": 42.8,
+        "p95_ms": 47.8,
+        "mean_ms": 42.8,
+        "min_ms": 38.7,
+        "max_ms": 52.4,
+        "round_p50_ms": [
+          40.4,
+          42.2,
+          43.5
+        ],
+        "round_p50_spread_ms": 3.1
       },
       {
         "id": "batch_due_injects",
@@ -102,32 +140,67 @@
         "hook": "work-post-tool-batch.mjs",
         "expected_cli_launches_per_run": 1,
         "expected_output": "injected",
-        "runs": 20,
-        "cli_launches": 20,
+        "runs": 60,
+        "cli_launches": 60,
         "output_mismatches": 0,
         "ok": true,
-        "p50_ms": 170.7,
-        "p95_ms": 179.8,
-        "mean_ms": 171.8,
-        "min_ms": 164.6,
-        "max_ms": 180.9
+        "p50_ms": 168,
+        "p95_ms": 182.2,
+        "mean_ms": 170.8,
+        "min_ms": 162.2,
+        "max_ms": 187.8,
+        "round_p50_ms": [
+          167.2,
+          168.2,
+          172.6
+        ],
+        "round_p50_spread_ms": 5.4
       },
       {
-        "id": "stop_continue_off",
-        "label": "Stop, stop_continue off",
+        "id": "stop_no_checkpoint",
+        "label": "Stop, no checkpoint setting",
         "role": "checkpoint",
         "hook": "work-checkpoint-stop.mjs",
         "expected_cli_launches_per_run": 0,
         "expected_output": "empty",
-        "runs": 20,
+        "runs": 60,
         "cli_launches": 0,
         "output_mismatches": 0,
         "ok": true,
         "p50_ms": 21.4,
-        "p95_ms": 23.7,
-        "mean_ms": 21.7,
-        "min_ms": 20.4,
-        "max_ms": 24.7
+        "p95_ms": 22.9,
+        "mean_ms": 21.6,
+        "min_ms": 20.3,
+        "max_ms": 24.7,
+        "round_p50_ms": [
+          21.4,
+          21.3,
+          22
+        ],
+        "round_p50_spread_ms": 0.7
+      },
+      {
+        "id": "stop_continue_off",
+        "label": "Stop, checkpoint on, stop_continue false",
+        "role": "checkpoint",
+        "hook": "work-checkpoint-stop.mjs",
+        "expected_cli_launches_per_run": 0,
+        "expected_output": "empty",
+        "runs": 60,
+        "cli_launches": 0,
+        "output_mismatches": 0,
+        "ok": true,
+        "p50_ms": 21.5,
+        "p95_ms": 23.6,
+        "mean_ms": 21.8,
+        "min_ms": 20.3,
+        "max_ms": 24.5,
+        "round_p50_ms": [
+          21.3,
+          21.3,
+          22.4
+        ],
+        "round_p50_spread_ms": 1.1
       },
       {
         "id": "stop_last_paragraph_question",
@@ -136,15 +209,21 @@
         "hook": "work-checkpoint-stop.mjs",
         "expected_cli_launches_per_run": 0,
         "expected_output": "empty",
-        "runs": 20,
+        "runs": 60,
         "cli_launches": 0,
         "output_mismatches": 0,
         "ok": true,
-        "p50_ms": 22.5,
-        "p95_ms": 23.7,
-        "mean_ms": 22.5,
-        "min_ms": 20.2,
-        "max_ms": 24
+        "p50_ms": 21.8,
+        "p95_ms": 24,
+        "mean_ms": 22,
+        "min_ms": 20.1,
+        "max_ms": 26.6,
+        "round_p50_ms": [
+          22.2,
+          21.9,
+          21.1
+        ],
+        "round_p50_spread_ms": 1.1
       },
       {
         "id": "stop_blocks",
@@ -153,15 +232,77 @@
         "hook": "work-checkpoint-stop.mjs",
         "expected_cli_launches_per_run": 1,
         "expected_output": "block",
-        "runs": 20,
-        "cli_launches": 20,
+        "runs": 60,
+        "cli_launches": 60,
         "output_mismatches": 0,
         "ok": true,
-        "p50_ms": 175.1,
-        "p95_ms": 189.6,
-        "mean_ms": 177,
-        "min_ms": 169.3,
-        "max_ms": 192.3
+        "p50_ms": 174.2,
+        "p95_ms": 189,
+        "mean_ms": 176.2,
+        "min_ms": 168.4,
+        "max_ms": 204.9,
+        "round_p50_ms": [
+          174.8,
+          173.3,
+          174.2
+        ],
+        "round_p50_spread_ms": 1.5
+      }
+    ]
+  },
+  "cumulativeLatency": {
+    "assumption": "60 tool batches per hour for 8 h (one per minute, a busy lead), at most one injection per interval, and the largest held-Stop count of the 8-hour scenarios. Extra time is the p50 difference from the same hook with checkpoint off.",
+    "session_hours": 8,
+    "tool_batches": 480,
+    "not_due_extra_ms_per_batch": 9.4,
+    "not_due_extra_seconds": 4.5,
+    "due_extra_ms_per_injection": 134.6,
+    "max_injections": 24,
+    "due_extra_seconds": 3.2,
+    "held_stop_extra_ms": 152.8,
+    "held_stops": 20,
+    "held_stop_extra_seconds": 3.1,
+    "total_extra_seconds": 10.8
+  },
+  "fingerprintCost": {
+    "budget_ms": 5000,
+    "max_worktrees": 16,
+    "cases": [
+      {
+        "id": "small_no_worktrees",
+        "label": "1 file, no linked worktree",
+        "tracked_files": 1,
+        "dirty_files": 0,
+        "linked_worktrees": 0,
+        "runs": 10,
+        "p50_ms": 22.7,
+        "p95_ms": 23.9,
+        "max_ms": 24,
+        "partial_runs": 0
+      },
+      {
+        "id": "large_no_worktrees",
+        "label": "10000 files, no linked worktree",
+        "tracked_files": 10000,
+        "dirty_files": 100,
+        "linked_worktrees": 0,
+        "runs": 10,
+        "p50_ms": 41.2,
+        "p95_ms": 43.8,
+        "max_ms": 44.4,
+        "partial_runs": 0
+      },
+      {
+        "id": "large_max_worktrees",
+        "label": "10000 files, 16 linked worktrees",
+        "tracked_files": 10000,
+        "dirty_files": 100,
+        "linked_worktrees": 16,
+        "runs": 10,
+        "p50_ms": 501.6,
+        "p95_ms": 510.7,
+        "max_ms": 511.1,
+        "partial_runs": 0
       }
     ]
   },
@@ -175,6 +316,7 @@
     },
     "model": {
       "session_minutes": 480,
+      "night_session_minutes": 720,
       "interval_minutes": 20,
       "first_turn_minutes": 30,
       "wake_turn_minutes": 3,
@@ -184,16 +326,20 @@
       "event_at_minutes": 60
     },
     "assumptions": [
-      "The lead follows every checkpoint text: after a held Stop it re-checks, starts `checkpoint wait` in the background, and stops.",
+      "The lead follows every checkpoint text: after a held Stop it re-checks, starts `checkpoint wait` in the background if no wait runs yet, and stops. If a wait already runs, it does not start another.",
       "After a wake that says `To wait again`, the lead re-checks, starts the next wait, and stops.",
       "Each wake turn has a new prompt_id, so a held Stop in an earlier turn does not suppress a new one.",
       "Claude Code sets stop_hook_active on the Stop that follows a held Stop, so that Stop is allowed.",
-      "Teammate progress is injected as a progress fingerprint; git is not run in the simulation."
+      "Teammate progress is injected as a progress fingerprint; git is not run in the simulation.",
+      "The simulation calls the hook handlers directly once per tool batch. The wrapper's file-based due check is not simulated; it uses the same next_probe_at and last_checkpoint_at values, so the counts are the same.",
+      "Night scenarios: the user gives one task, then no human input arrives for 12 h. In the quiet night, teammates stop changing when the first lead turn ends."
     ],
     "scenarios": [
       {
         "id": "steady_progress",
         "label": "Teammate worktrees change all session",
+        "session_minutes": 480,
+        "event_at_minutes": 60,
         "injections": 1,
         "stop_blocks": 20,
         "stop_blocks_after_event": 18,
@@ -614,6 +760,8 @@
       {
         "id": "quiet_after_1h",
         "label": "All teammates go quiet after 1 h",
+        "session_minutes": 480,
+        "event_at_minutes": 60,
         "injections": 1,
         "stop_blocks": 3,
         "stop_blocks_after_event": 1,
@@ -784,6 +932,8 @@
       {
         "id": "slow_git_partial",
         "label": "git is slow; every fingerprint is partial",
+        "session_minutes": 480,
+        "event_at_minutes": 60,
         "injections": 1,
         "stop_blocks": 1,
         "stop_blocks_after_event": 0,
@@ -909,6 +1059,8 @@
       {
         "id": "paused_after_1h",
         "label": "`checkpoint pause` at 1 h, teammates still active",
+        "session_minutes": 480,
+        "event_at_minutes": 60,
         "injections": 1,
         "stop_blocks": 2,
         "stop_blocks_after_event": 0,
@@ -979,6 +1131,8 @@
       {
         "id": "lead_asks_question",
         "label": "Lead ends every turn with a question",
+        "session_minutes": 480,
+        "event_at_minutes": 60,
         "injections": 1,
         "stop_blocks": 0,
         "stop_blocks_after_event": 0,
@@ -1005,57 +1159,902 @@
             "detail": "ends_with_question"
           }
         ]
+      },
+      {
+        "id": "night_with_progress",
+        "label": "Unattended night, teammates keep changing",
+        "session_minutes": 720,
+        "event_at_minutes": 30,
+        "injections": 1,
+        "stop_blocks": 30,
+        "stop_blocks_after_event": 29,
+        "wakes": 30,
+        "wakes_after_event": 30,
+        "lead_activations": 61,
+        "wake_bound": {
+          "scope": "session",
+          "limit": 36,
+          "rule": "no idle limit while progress continues; one wake per interval at most"
+        },
+        "within_bound": true,
+        "last_activation_minute": 719,
+        "end_state": "session ended while a wait ran",
+        "events": [
+          {
+            "minute": 21,
+            "kind": "injected",
+            "detail": "PostToolBatch context"
+          },
+          {
+            "minute": 30,
+            "kind": "stop_blocked",
+            "detail": "blocked"
+          },
+          {
+            "minute": 32,
+            "kind": "wait_started",
+            "detail": "20 min"
+          },
+          {
+            "minute": 32,
+            "kind": "stop_allowed",
+            "detail": "stop_hook_active"
+          },
+          {
+            "minute": 52,
+            "kind": "woke",
+            "detail": "woke"
+          },
+          {
+            "minute": 55,
+            "kind": "wait_started",
+            "detail": "20 min"
+          },
+          {
+            "minute": 55,
+            "kind": "stop_blocked",
+            "detail": "blocked"
+          },
+          {
+            "minute": 57,
+            "kind": "stop_allowed",
+            "detail": "stop_hook_active"
+          },
+          {
+            "minute": 75,
+            "kind": "woke",
+            "detail": "woke"
+          },
+          {
+            "minute": 78,
+            "kind": "wait_started",
+            "detail": "20 min"
+          },
+          {
+            "minute": 78,
+            "kind": "stop_blocked",
+            "detail": "blocked"
+          },
+          {
+            "minute": 80,
+            "kind": "stop_allowed",
+            "detail": "stop_hook_active"
+          },
+          {
+            "minute": 98,
+            "kind": "woke",
+            "detail": "woke"
+          },
+          {
+            "minute": 101,
+            "kind": "wait_started",
+            "detail": "20 min"
+          },
+          {
+            "minute": 101,
+            "kind": "stop_blocked",
+            "detail": "blocked"
+          },
+          {
+            "minute": 103,
+            "kind": "stop_allowed",
+            "detail": "stop_hook_active"
+          },
+          {
+            "minute": 121,
+            "kind": "woke",
+            "detail": "woke"
+          },
+          {
+            "minute": 124,
+            "kind": "wait_started",
+            "detail": "20 min"
+          },
+          {
+            "minute": 124,
+            "kind": "stop_blocked",
+            "detail": "blocked"
+          },
+          {
+            "minute": 126,
+            "kind": "stop_allowed",
+            "detail": "stop_hook_active"
+          },
+          {
+            "minute": 144,
+            "kind": "woke",
+            "detail": "woke"
+          },
+          {
+            "minute": 147,
+            "kind": "wait_started",
+            "detail": "20 min"
+          },
+          {
+            "minute": 147,
+            "kind": "stop_blocked",
+            "detail": "blocked"
+          },
+          {
+            "minute": 149,
+            "kind": "stop_allowed",
+            "detail": "stop_hook_active"
+          },
+          {
+            "minute": 167,
+            "kind": "woke",
+            "detail": "woke"
+          },
+          {
+            "minute": 170,
+            "kind": "wait_started",
+            "detail": "20 min"
+          },
+          {
+            "minute": 170,
+            "kind": "stop_blocked",
+            "detail": "blocked"
+          },
+          {
+            "minute": 172,
+            "kind": "stop_allowed",
+            "detail": "stop_hook_active"
+          },
+          {
+            "minute": 190,
+            "kind": "woke",
+            "detail": "woke"
+          },
+          {
+            "minute": 193,
+            "kind": "wait_started",
+            "detail": "20 min"
+          },
+          {
+            "minute": 193,
+            "kind": "stop_blocked",
+            "detail": "blocked"
+          },
+          {
+            "minute": 195,
+            "kind": "stop_allowed",
+            "detail": "stop_hook_active"
+          },
+          {
+            "minute": 213,
+            "kind": "woke",
+            "detail": "woke"
+          },
+          {
+            "minute": 216,
+            "kind": "wait_started",
+            "detail": "20 min"
+          },
+          {
+            "minute": 216,
+            "kind": "stop_blocked",
+            "detail": "blocked"
+          },
+          {
+            "minute": 218,
+            "kind": "stop_allowed",
+            "detail": "stop_hook_active"
+          },
+          {
+            "minute": 236,
+            "kind": "woke",
+            "detail": "woke"
+          },
+          {
+            "minute": 239,
+            "kind": "wait_started",
+            "detail": "20 min"
+          },
+          {
+            "minute": 239,
+            "kind": "stop_blocked",
+            "detail": "blocked"
+          },
+          {
+            "minute": 241,
+            "kind": "stop_allowed",
+            "detail": "stop_hook_active"
+          },
+          {
+            "minute": 259,
+            "kind": "woke",
+            "detail": "woke"
+          },
+          {
+            "minute": 262,
+            "kind": "wait_started",
+            "detail": "20 min"
+          },
+          {
+            "minute": 262,
+            "kind": "stop_blocked",
+            "detail": "blocked"
+          },
+          {
+            "minute": 264,
+            "kind": "stop_allowed",
+            "detail": "stop_hook_active"
+          },
+          {
+            "minute": 282,
+            "kind": "woke",
+            "detail": "woke"
+          },
+          {
+            "minute": 285,
+            "kind": "wait_started",
+            "detail": "20 min"
+          },
+          {
+            "minute": 285,
+            "kind": "stop_blocked",
+            "detail": "blocked"
+          },
+          {
+            "minute": 287,
+            "kind": "stop_allowed",
+            "detail": "stop_hook_active"
+          },
+          {
+            "minute": 305,
+            "kind": "woke",
+            "detail": "woke"
+          },
+          {
+            "minute": 308,
+            "kind": "wait_started",
+            "detail": "20 min"
+          },
+          {
+            "minute": 308,
+            "kind": "stop_blocked",
+            "detail": "blocked"
+          },
+          {
+            "minute": 310,
+            "kind": "stop_allowed",
+            "detail": "stop_hook_active"
+          },
+          {
+            "minute": 328,
+            "kind": "woke",
+            "detail": "woke"
+          },
+          {
+            "minute": 331,
+            "kind": "wait_started",
+            "detail": "20 min"
+          },
+          {
+            "minute": 331,
+            "kind": "stop_blocked",
+            "detail": "blocked"
+          },
+          {
+            "minute": 333,
+            "kind": "stop_allowed",
+            "detail": "stop_hook_active"
+          },
+          {
+            "minute": 351,
+            "kind": "woke",
+            "detail": "woke"
+          },
+          {
+            "minute": 354,
+            "kind": "wait_started",
+            "detail": "20 min"
+          },
+          {
+            "minute": 354,
+            "kind": "stop_blocked",
+            "detail": "blocked"
+          },
+          {
+            "minute": 356,
+            "kind": "stop_allowed",
+            "detail": "stop_hook_active"
+          },
+          {
+            "minute": 374,
+            "kind": "woke",
+            "detail": "woke"
+          },
+          {
+            "minute": 377,
+            "kind": "wait_started",
+            "detail": "20 min"
+          },
+          {
+            "minute": 377,
+            "kind": "stop_blocked",
+            "detail": "blocked"
+          },
+          {
+            "minute": 379,
+            "kind": "stop_allowed",
+            "detail": "stop_hook_active"
+          },
+          {
+            "minute": 397,
+            "kind": "woke",
+            "detail": "woke"
+          },
+          {
+            "minute": 400,
+            "kind": "wait_started",
+            "detail": "20 min"
+          },
+          {
+            "minute": 400,
+            "kind": "stop_blocked",
+            "detail": "blocked"
+          },
+          {
+            "minute": 402,
+            "kind": "stop_allowed",
+            "detail": "stop_hook_active"
+          },
+          {
+            "minute": 420,
+            "kind": "woke",
+            "detail": "woke"
+          },
+          {
+            "minute": 423,
+            "kind": "wait_started",
+            "detail": "20 min"
+          },
+          {
+            "minute": 423,
+            "kind": "stop_blocked",
+            "detail": "blocked"
+          },
+          {
+            "minute": 425,
+            "kind": "stop_allowed",
+            "detail": "stop_hook_active"
+          },
+          {
+            "minute": 443,
+            "kind": "woke",
+            "detail": "woke"
+          },
+          {
+            "minute": 446,
+            "kind": "wait_started",
+            "detail": "20 min"
+          },
+          {
+            "minute": 446,
+            "kind": "stop_blocked",
+            "detail": "blocked"
+          },
+          {
+            "minute": 448,
+            "kind": "stop_allowed",
+            "detail": "stop_hook_active"
+          },
+          {
+            "minute": 466,
+            "kind": "woke",
+            "detail": "woke"
+          },
+          {
+            "minute": 469,
+            "kind": "wait_started",
+            "detail": "20 min"
+          },
+          {
+            "minute": 469,
+            "kind": "stop_blocked",
+            "detail": "blocked"
+          },
+          {
+            "minute": 471,
+            "kind": "stop_allowed",
+            "detail": "stop_hook_active"
+          },
+          {
+            "minute": 489,
+            "kind": "woke",
+            "detail": "woke"
+          },
+          {
+            "minute": 492,
+            "kind": "wait_started",
+            "detail": "20 min"
+          },
+          {
+            "minute": 492,
+            "kind": "stop_blocked",
+            "detail": "blocked"
+          },
+          {
+            "minute": 494,
+            "kind": "stop_allowed",
+            "detail": "stop_hook_active"
+          },
+          {
+            "minute": 512,
+            "kind": "woke",
+            "detail": "woke"
+          },
+          {
+            "minute": 515,
+            "kind": "wait_started",
+            "detail": "20 min"
+          },
+          {
+            "minute": 515,
+            "kind": "stop_blocked",
+            "detail": "blocked"
+          },
+          {
+            "minute": 517,
+            "kind": "stop_allowed",
+            "detail": "stop_hook_active"
+          },
+          {
+            "minute": 535,
+            "kind": "woke",
+            "detail": "woke"
+          },
+          {
+            "minute": 538,
+            "kind": "wait_started",
+            "detail": "20 min"
+          },
+          {
+            "minute": 538,
+            "kind": "stop_blocked",
+            "detail": "blocked"
+          },
+          {
+            "minute": 540,
+            "kind": "stop_allowed",
+            "detail": "stop_hook_active"
+          },
+          {
+            "minute": 558,
+            "kind": "woke",
+            "detail": "woke"
+          },
+          {
+            "minute": 561,
+            "kind": "wait_started",
+            "detail": "20 min"
+          },
+          {
+            "minute": 561,
+            "kind": "stop_blocked",
+            "detail": "blocked"
+          },
+          {
+            "minute": 563,
+            "kind": "stop_allowed",
+            "detail": "stop_hook_active"
+          },
+          {
+            "minute": 581,
+            "kind": "woke",
+            "detail": "woke"
+          },
+          {
+            "minute": 584,
+            "kind": "wait_started",
+            "detail": "20 min"
+          },
+          {
+            "minute": 584,
+            "kind": "stop_blocked",
+            "detail": "blocked"
+          },
+          {
+            "minute": 586,
+            "kind": "stop_allowed",
+            "detail": "stop_hook_active"
+          },
+          {
+            "minute": 604,
+            "kind": "woke",
+            "detail": "woke"
+          },
+          {
+            "minute": 607,
+            "kind": "wait_started",
+            "detail": "20 min"
+          },
+          {
+            "minute": 607,
+            "kind": "stop_blocked",
+            "detail": "blocked"
+          },
+          {
+            "minute": 609,
+            "kind": "stop_allowed",
+            "detail": "stop_hook_active"
+          },
+          {
+            "minute": 627,
+            "kind": "woke",
+            "detail": "woke"
+          },
+          {
+            "minute": 630,
+            "kind": "wait_started",
+            "detail": "20 min"
+          },
+          {
+            "minute": 630,
+            "kind": "stop_blocked",
+            "detail": "blocked"
+          },
+          {
+            "minute": 632,
+            "kind": "stop_allowed",
+            "detail": "stop_hook_active"
+          },
+          {
+            "minute": 650,
+            "kind": "woke",
+            "detail": "woke"
+          },
+          {
+            "minute": 653,
+            "kind": "wait_started",
+            "detail": "20 min"
+          },
+          {
+            "minute": 653,
+            "kind": "stop_blocked",
+            "detail": "blocked"
+          },
+          {
+            "minute": 655,
+            "kind": "stop_allowed",
+            "detail": "stop_hook_active"
+          },
+          {
+            "minute": 673,
+            "kind": "woke",
+            "detail": "woke"
+          },
+          {
+            "minute": 676,
+            "kind": "wait_started",
+            "detail": "20 min"
+          },
+          {
+            "minute": 676,
+            "kind": "stop_blocked",
+            "detail": "blocked"
+          },
+          {
+            "minute": 678,
+            "kind": "stop_allowed",
+            "detail": "stop_hook_active"
+          },
+          {
+            "minute": 696,
+            "kind": "woke",
+            "detail": "woke"
+          },
+          {
+            "minute": 699,
+            "kind": "wait_started",
+            "detail": "20 min"
+          },
+          {
+            "minute": 699,
+            "kind": "stop_blocked",
+            "detail": "blocked"
+          },
+          {
+            "minute": 701,
+            "kind": "stop_allowed",
+            "detail": "stop_hook_active"
+          },
+          {
+            "minute": 719,
+            "kind": "woke",
+            "detail": "woke"
+          },
+          {
+            "minute": 722,
+            "kind": "wait_started",
+            "detail": "20 min"
+          },
+          {
+            "minute": 722,
+            "kind": "stop_blocked",
+            "detail": "blocked"
+          },
+          {
+            "minute": 724,
+            "kind": "stop_allowed",
+            "detail": "stop_hook_active"
+          }
+        ]
+      },
+      {
+        "id": "night_quiet",
+        "label": "Unattended night, teammates quiet after the first turn",
+        "session_minutes": 720,
+        "event_at_minutes": 30,
+        "injections": 1,
+        "stop_blocks": 1,
+        "stop_blocks_after_event": 0,
+        "wakes": 6,
+        "wakes_after_event": 6,
+        "lead_activations": 8,
+        "wake_bound": {
+          "scope": "after_event",
+          "limit": 7,
+          "rule": "one wake that sees the last change, then max_idle_wakes (6) idle wakes"
+        },
+        "within_bound": true,
+        "last_activation_minute": 167,
+        "end_state": "lead stopped; no wait running",
+        "events": [
+          {
+            "minute": 21,
+            "kind": "injected",
+            "detail": "PostToolBatch context"
+          },
+          {
+            "minute": 30,
+            "kind": "teammates_quiet",
+            "detail": "no more teammate changes"
+          },
+          {
+            "minute": 30,
+            "kind": "stop_blocked",
+            "detail": "blocked"
+          },
+          {
+            "minute": 32,
+            "kind": "wait_started",
+            "detail": "20 min"
+          },
+          {
+            "minute": 32,
+            "kind": "stop_allowed",
+            "detail": "stop_hook_active"
+          },
+          {
+            "minute": 52,
+            "kind": "woke",
+            "detail": "woke"
+          },
+          {
+            "minute": 55,
+            "kind": "wait_started",
+            "detail": "20 min"
+          },
+          {
+            "minute": 55,
+            "kind": "stop_allowed",
+            "detail": "same_progress"
+          },
+          {
+            "minute": 75,
+            "kind": "woke",
+            "detail": "woke"
+          },
+          {
+            "minute": 78,
+            "kind": "wait_started",
+            "detail": "20 min"
+          },
+          {
+            "minute": 78,
+            "kind": "stop_allowed",
+            "detail": "same_progress"
+          },
+          {
+            "minute": 98,
+            "kind": "woke",
+            "detail": "woke"
+          },
+          {
+            "minute": 101,
+            "kind": "wait_started",
+            "detail": "20 min"
+          },
+          {
+            "minute": 101,
+            "kind": "stop_allowed",
+            "detail": "same_progress"
+          },
+          {
+            "minute": 121,
+            "kind": "woke",
+            "detail": "woke"
+          },
+          {
+            "minute": 124,
+            "kind": "wait_started",
+            "detail": "20 min"
+          },
+          {
+            "minute": 124,
+            "kind": "stop_allowed",
+            "detail": "same_progress"
+          },
+          {
+            "minute": 144,
+            "kind": "woke",
+            "detail": "woke"
+          },
+          {
+            "minute": 147,
+            "kind": "wait_started",
+            "detail": "20 min"
+          },
+          {
+            "minute": 147,
+            "kind": "stop_allowed",
+            "detail": "same_progress"
+          },
+          {
+            "minute": 167,
+            "kind": "woke",
+            "detail": "woke_idle_paused"
+          },
+          {
+            "minute": 170,
+            "kind": "stop_allowed",
+            "detail": "same_progress"
+          }
+        ]
       }
     ]
   },
   "tokenEstimate": {
-    "basis": "Upper estimate: every lead activation (wake, held Stop, or injected context) costs one median manual check.",
-    "per_activation_input_tokens": 850000,
-    "per_activation_output_tokens": 2800,
+    "framing": "These figures are the price of letting the lead continue without a human. They are not savings: with no human, hand-typed checks do not happen at all.",
+    "new_turn_basis": "Rough estimate: a wake or a held Stop starts a new model turn, and each is priced at the median cost of one hand-typed check. A median is not an upper bound, and a held Stop that follows a check in the same turn may cost less; neither was measured.",
+    "injection_basis": "An injection rides on a turn that is already running, so it adds the extra tool calls of the check, not a new turn. The injection column still uses the full median check price, so it is likely too high.",
+    "max_gap_basis": "Projection to the longest observed gap without hand input (44 h). A scenario that stopped by itself keeps its count; a scenario that was still waking at the end is scaled linearly.",
+    "per_check_input_tokens": 850000,
+    "per_check_output_tokens": 2800,
+    "max_gap_hours": 44,
     "manual_references": [
       {
-        "label": "Observed manual rate (180 prompts / 178 h) over 8 h",
+        "label": "Hand-typed checks at the observed rate (180 / 178 h) over 8 h",
         "checks": 8.1,
         "input_tokens": 6876404,
         "output_tokens": 22652
       },
       {
-        "label": "One manual check per median gap (20 min) over 8 h",
+        "label": "One hand-typed check per median gap (20 min) over 8 h",
         "checks": 24,
         "input_tokens": 20400000,
         "output_tokens": 67200
+      },
+      {
+        "label": "Hand-typed checks during the longest gap (44 h, nobody present)",
+        "checks": 0,
+        "input_tokens": 0,
+        "output_tokens": 0
       }
     ],
     "scenarios": [
       {
         "id": "steady_progress",
-        "lead_activations": 40,
-        "input_tokens": 34000000,
-        "output_tokens": 112000
+        "session_hours": 8,
+        "wakes": 19,
+        "held_stops": 20,
+        "injections": 1,
+        "new_turn_input_tokens": 33150000,
+        "new_turn_output_tokens": 109200,
+        "injection_input_tokens_full_price": 850000,
+        "stopped_by_itself": false,
+        "new_turns_over_max_gap": 215,
+        "new_turn_input_tokens_over_max_gap": 182750000
       },
       {
         "id": "quiet_after_1h",
-        "lead_activations": 12,
-        "input_tokens": 10200000,
-        "output_tokens": 33600
+        "session_hours": 8,
+        "wakes": 8,
+        "held_stops": 3,
+        "injections": 1,
+        "new_turn_input_tokens": 9350000,
+        "new_turn_output_tokens": 30800,
+        "injection_input_tokens_full_price": 850000,
+        "stopped_by_itself": true,
+        "new_turns_over_max_gap": 11,
+        "new_turn_input_tokens_over_max_gap": 9350000
       },
       {
         "id": "slow_git_partial",
-        "lead_activations": 8,
-        "input_tokens": 6800000,
-        "output_tokens": 22400
+        "session_hours": 8,
+        "wakes": 6,
+        "held_stops": 1,
+        "injections": 1,
+        "new_turn_input_tokens": 5950000,
+        "new_turn_output_tokens": 19600,
+        "injection_input_tokens_full_price": 850000,
+        "stopped_by_itself": true,
+        "new_turns_over_max_gap": 7,
+        "new_turn_input_tokens_over_max_gap": 5950000
       },
       {
         "id": "paused_after_1h",
-        "lead_activations": 4,
-        "input_tokens": 3400000,
-        "output_tokens": 11200
+        "session_hours": 8,
+        "wakes": 1,
+        "held_stops": 2,
+        "injections": 1,
+        "new_turn_input_tokens": 2550000,
+        "new_turn_output_tokens": 8400,
+        "injection_input_tokens_full_price": 850000,
+        "stopped_by_itself": true,
+        "new_turns_over_max_gap": 3,
+        "new_turn_input_tokens_over_max_gap": 2550000
       },
       {
         "id": "lead_asks_question",
-        "lead_activations": 1,
-        "input_tokens": 850000,
-        "output_tokens": 2800
+        "session_hours": 8,
+        "wakes": 0,
+        "held_stops": 0,
+        "injections": 1,
+        "new_turn_input_tokens": 0,
+        "new_turn_output_tokens": 0,
+        "injection_input_tokens_full_price": 850000,
+        "stopped_by_itself": true,
+        "new_turns_over_max_gap": 0,
+        "new_turn_input_tokens_over_max_gap": 0
+      },
+      {
+        "id": "night_with_progress",
+        "session_hours": 12,
+        "wakes": 30,
+        "held_stops": 30,
+        "injections": 1,
+        "new_turn_input_tokens": 51000000,
+        "new_turn_output_tokens": 168000,
+        "injection_input_tokens_full_price": 850000,
+        "stopped_by_itself": false,
+        "new_turns_over_max_gap": 220,
+        "new_turn_input_tokens_over_max_gap": 187000000
+      },
+      {
+        "id": "night_quiet",
+        "session_hours": 12,
+        "wakes": 6,
+        "held_stops": 1,
+        "injections": 1,
+        "new_turn_input_tokens": 5950000,
+        "new_turn_output_tokens": 19600,
+        "injection_input_tokens_full_price": 850000,
+        "stopped_by_itself": true,
+        "new_turns_over_max_gap": 7,
+        "new_turn_input_tokens_over_max_gap": 5950000
       }
     ]
   },
@@ -1071,6 +2070,7 @@
     "gaps_over_60_minutes": 3,
     "max_gap_hours": 44,
     "per_check": {
+      "sample_note": "Per-check cost and share were measured on a subset of 64 checks, not on all 180.",
       "model_calls_p50": 3,
       "input_tokens_p50": 850000,
       "cache_read_tokens_p50": 800000,

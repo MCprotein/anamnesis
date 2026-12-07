@@ -53,7 +53,7 @@
     "build": "tsc -p cli/tsconfig.json",
     "postbuild": "chmod +x cli/dist/index.js",
     "dev": "tsc -p cli/tsconfig.json --watch",
-    "benchmark:checkpoint": "npm run build && tsx cli/src/index.ts benchmark checkpoint --runs 20 --write",
+    "benchmark:checkpoint": "npm run build && tsx cli/src/index.ts benchmark checkpoint --runs 20 --rounds 3 --write",
     "benchmark:gallery": "tsx cli/src/index.ts benchmark gallery --write",
     "benchmark:gallery:check": "tsx cli/src/index.ts benchmark gallery --validate",
     "benchmark:prompt-gate": "tsx cli/src/index.ts benchmark prompt-gate",

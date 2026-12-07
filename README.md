@@ -154,50 +154,65 @@ subagent performance claim.
 ### Checkpoint benchmark
 
 The opt-in periodic checkpoint (1.27.0) was measured without model calls. Hook
-times come from the real Claude Code wrappers in a temporary one-commit git
-project (20 runs per case, Node 26, macOS arm64). A `PATH` shim counts CLI
-launches.
+times come from the real Claude Code wrappers in temporary one-commit git
+projects: 3 rounds × 20 runs per case on one machine (Apple M5 Pro, Node 26,
+git 2.50). A `PATH` shim counts CLI launches. Compare these times only with
+each other; other machines give other absolute values.
 
 | Hook case | CLI launches | p50 / p95 ms |
 | --- | ---: | ---: |
-| Empty Node process (floor) | 0/20 | 18 / 20 |
-| Work briefing, Work off (reference) | 0/20 | 35 / 38 |
-| Work briefing, CLI launched (reference) | 20/20 | 162 / 183 |
-| PostToolBatch, no checkpoint setting | 0/20 | 33 / 35 |
-| PostToolBatch, on, before the interval | 0/20 | 41 / 46 |
-| PostToolBatch, interval passed (injects) | 20/20 | 171 / 180 |
-| Stop, `stop_continue` off | 0/20 | 21 / 24 |
-| Stop, on, last paragraph asks a question | 0/20 | 23 / 24 |
-| Stop, held once | 20/20 | 175 / 190 |
+| Work briefing, Work off / CLI launched (reference) | 0/60 / 60/60 | 36 / 40, 166 / 181 |
+| PostToolBatch, checkpoint off | 0/60 | 33 / 37 |
+| PostToolBatch, on, before the interval | 0/60 | 43 / 48 |
+| PostToolBatch, interval passed (injects) | 60/60 | 168 / 182 |
+| Stop, checkpoint off / last paragraph asks | 0/60 | 21 / 23, 22 / 24 |
+| Stop, held once | 60/60 | 174 / 189 |
+| Added delay in 8 h (assumed 480 tool batches, 24 injections, 20 held Stops) | | 10.8 s in total |
 
-Five 8-hour scenarios ran through the real hook and `checkpoint wait` code
-with a simulated clock (interval 20 min, defaults `max_idle_wakes: 6`,
+Round-to-round p50 spread was at most 6.8 ms. A held Stop and a wake also
+compute a git progress fingerprint. With 10,000 files and 16 linked worktrees
+it took 502 ms (p50), and none of 10 runs reached the 5-second budget.
+
+Seven scenarios ran through the real hook and `checkpoint wait` code with a
+simulated clock (interval 20 min, defaults `max_idle_wakes: 6`,
 `max_unproductive: 3`). The simulated lead follows every checkpoint text.
+Night scenarios have one user task and then no human input for 12 h.
 
 | Scenario | Wakes | Held Stops | Wake limit from code | Last activation |
 | --- | ---: | ---: | --- | ---: |
-| Teammates keep changing | 19 | 20 | none while progress continues (≤ 24) | 7 h 49 min |
-| Teammates quiet after 1 h | 8 | 3 | ≤ 7 after the quiet point | 3 h 33 min |
-| git always slow (partial fingerprint) | 6 | 1 | ≤ 6 | 2 h 47 min |
-| `checkpoint pause` at 1 h | 1 | 2 | 0 after the pause | 55 min |
-| Lead ends with a question | 0 | 0 | 0 | 21 min (one injection) |
+| 8 h, teammates keep changing | 19 | 20 | none while progress continues | 7 h 49 min (still running) |
+| 8 h, teammates quiet after 1 h | 8 | 3 | ≤ 7 after the quiet point | 3 h 33 min |
+| 8 h, git always slow (partial fingerprint) | 6 | 1 | ≤ 6 | 2 h 47 min |
+| 8 h, `checkpoint pause` at 1 h | 1 | 2 | 0 after the pause | 55 min |
+| 8 h, lead ends with a question | 0 | 0 | 0 | 21 min (one injection) |
+| 12 h night, teammates keep changing | 30 | 30 | none while progress continues | 11 h 59 min (still running) |
+| 12 h night, teammates quiet | 6 | 1 | ≤ 7 after the quiet point | 2 h 47 min |
 
-With continuous progress, each wake turn was also held once at Stop, so the
-lead was activated about twice per interval (40 activations in 8 h). For
-comparison, a private multi-agent session (external measurement, raw data not
-published) had 180 hand-typed check prompts in 178 h, median gap 20 min. One
-such check cost about 850k input tokens (mostly cache reads) and 2.8k output
-tokens. At that cost, the simulated activations are an upper estimate of about
-34M input tokens for the steady scenario and 10M for the quiet scenario. One
-hand check every 20 min would be about 20M. These token figures are estimates,
-not measured costs.
+**Problem found by this benchmark.** While teammates make progress, every wake
+turn is also held once at Stop, so the lead runs about two checks per interval.
+The held Stop has no interval condition. A fix is in progress in a separate
+pull request; these numbers will be regenerated after it merges.
 
-Not measured: whether a real model follows the checkpoint text, whether
-Claude Code gives a wake turn a new `prompt_id` (if not, fewer Stops are held),
-larger repositories, Codex, and Cursor.
+Token figures are the price of letting the lead continue without a human, not
+savings: with nobody present, hand-typed checks do not happen. A private
+multi-agent session (external measurement, raw data not published) had 180
+hand-typed check prompts in 178 h, median gap 20 min, and one gap of about
+44 h with no check at all. One check cost about 850k input tokens (mostly
+cache reads) and 2.8k output tokens. Pricing each wake and held Stop at that
+median gives a rough 33M input tokens for the busy 8 h scenario and 51M for
+the busy 12 h night. A quiet night stops after 7 new turns (about 6M), however
+long it lasts. A busy 44 h gap would reach about 187M by linear projection.
+Injections ride on a running turn and are counted separately in the evidence.
+
+Limits: real model compliance is not measured; whether Claude Code gives a
+wake turn a new `prompt_id` is not confirmed (if not, fewer Stops are held);
+all times come from one machine; the baseline is one private session; while
+progress continues, nothing limits the number of wakes except
+`checkpoint pause` or turning the checkpoint off. Codex and Cursor are not
+measured.
 
 Reproduce with `npm run benchmark:checkpoint` (builds the CLI, then runs
-`benchmark checkpoint --runs 20 --write`). Hook times vary by machine.
+`benchmark checkpoint` with 3 rounds of 20 runs).
 [Checkpoint evidence](docs/benchmark-evidence/checkpoint/checkpoint.md) ·
 [Raw JSON](docs/benchmark-evidence/checkpoint/checkpoint.json)
 
