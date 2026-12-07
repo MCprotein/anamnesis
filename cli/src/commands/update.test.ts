@@ -562,6 +562,42 @@ describe("update — library version bump", () => {
     expect(agentsMd).not.toContain("v2 current content");
   });
 
+  it("keeps user Agentfile comments and blank lines when apply bumps a fragment version", () => {
+    const v1Lib = makeLibrary();
+    const { project } = setupPrismaProject(v1Lib);
+    const agentfilePath = path.join(project, "Agentfile");
+    const commented = `# user header comment\n\n${fs
+      .readFileSync(agentfilePath, "utf8")
+      .replace("fragments:", "# fragments block comment\nfragments:")
+      .replace(/(\n\s*version: 1)(\n)/, "$1 # user trailing comment$2")}# user footer comment\n`;
+    fs.writeFileSync(agentfilePath, commented);
+
+    update({
+      projectRoot: project,
+      libraryRoot: makeLibrary({ prismaVersion: 2 }),
+      apply: true,
+      allowExecAdapters: false,
+    });
+
+    const after = fs.readFileSync(agentfilePath, "utf8");
+    expect(after).toContain("# user header comment\n\n");
+    expect(after).toContain("# fragments block comment\nfragments:");
+    expect(after).toContain("# user trailing comment");
+    expect(after).toContain("# user footer comment");
+    expect(
+      readAgentfile(project).fragments.find((f) => f.id === "prisma"),
+    ).toMatchObject({ version: 2 });
+
+    const unchanged = fs.readFileSync(agentfilePath, "utf8");
+    update({
+      projectRoot: project,
+      libraryRoot: makeLibrary({ prismaVersion: 2 }),
+      apply: true,
+      allowExecAdapters: false,
+    });
+    expect(fs.readFileSync(agentfilePath, "utf8")).toBe(unchanged);
+  });
+
   it("bumps pinned fragments only when --bump-pinned is set", () => {
     const v1Lib = makeLibrary();
     const { project } = setupPrismaProject(v1Lib);

@@ -3,6 +3,8 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { isDeepStrictEqual } from "node:util";
+import { rewriteAgentfileText } from "./agentfile_preserve.js";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { z } from "zod";
 import { checkpointConfigSchema } from "./checkpoint_config.js";
@@ -342,13 +344,48 @@ export function readAgentfile(projectRoot: string): Agentfile {
   return parseAgentfile(content);
 }
 
+function preservedAgentfileText(
+  filepath: string,
+  af: Agentfile,
+): { text: string | undefined; unchanged: boolean } {
+  if (!fs.existsSync(filepath)) return { text: undefined, unchanged: false };
+  const existing = fs.readFileSync(filepath, "utf8");
+  let previous: Agentfile;
+  let expected: Agentfile;
+  try {
+    previous = parseAgentfile(existing);
+    expected = parseAgentfile(stringifyAgentfile(af));
+  } catch {
+    return { text: undefined, unchanged: false };
+  }
+  if (isDeepStrictEqual(previous, expected)) {
+    return { text: existing, unchanged: true };
+  }
+  const text = rewriteAgentfileText({
+    text: existing,
+    previous,
+    next: expected,
+    parse: parseAgentfile,
+  });
+  return { text, unchanged: text === existing };
+}
+
 export function writeAgentfile(
   projectRoot: string,
   af: Agentfile,
-  filename: string = "Agentfile",
+  filename?: string,
 ): string {
-  const filepath = path.join(projectRoot, filename);
+  const filepath =
+    filename === undefined
+      ? (findAgentfile(projectRoot) ?? path.join(projectRoot, "Agentfile"))
+      : path.join(projectRoot, filename);
+  const preserved = preservedAgentfileText(filepath, af);
+  if (preserved.unchanged) return filepath;
   fs.mkdirSync(path.dirname(filepath), { recursive: true });
-  fs.writeFileSync(filepath, stringifyAgentfile(af), "utf8");
+  fs.writeFileSync(
+    filepath,
+    preserved.text ?? stringifyAgentfile(af),
+    "utf8",
+  );
   return filepath;
 }
