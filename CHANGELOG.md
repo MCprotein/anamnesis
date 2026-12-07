@@ -12,7 +12,7 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
-- Fix: the parallel-agent scoring tests no longer start `git` and `codex` processes for every benchmark run. Each test ran the whole benchmark with five probe processes (`git rev-parse`, `codex --version`, and one Git worktree probe per enabled fixture), and under the load of the full parallel test run one test went over its 10-second limit. The test file now makes these probes fail without a process launch; in the temporary roots and on CI they always failed, so every scored result stays the same. The command's behavior does not change.
+- Fix: the parallel-agent scoring tests are lighter, so the malformed-row test no longer goes over its 10-second limit under the load of the full parallel test run on CI. Each test ran the whole benchmark with five probe processes (`git rev-parse`, `codex --version`, and one Git worktree probe per enabled fixture) and one full Work ledger write per enabled fixture. The test file now makes the `git` and `codex` probes fail without a process launch (in the temporary roots and on CI they always failed), renders the Work context for a requirement set once and reuses it (the synthetic runner reads only the rendered files), and checks each scored stage of the malformed-row case in its own test. Every check stays. The command's behavior does not change.
 
 ## [1.27.2] — 2026-12-07
 
