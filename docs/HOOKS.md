@@ -242,10 +242,11 @@ Three points use the setting:
    - Without `--session`, the wait uses the session that a hook recorded most
      recently in the project (or a project state when there is none). It
      stores its counts there, so the idle limit also stops this chain.
-   - When a git call times out or the 5-second budget ends before all
-     worktrees are read, the fingerprint is partial. A partial fingerprint
-     does not change the idle and unproductive counts, so a slow git call is
-     not reported as progress.
+   - When git is too slow to finish the check (a git call times out or the
+     5-second budget ends), the result counts as no progress. Run
+     `anamnesis checkpoint resume` to start again.
+   - The fingerprint skips files under `.anamnesis/`, because hooks write
+     there on every turn.
 4. `anamnesis checkpoint pause [--session <id>]` and
    `anamnesis checkpoint resume [--session <id>]`: turn the checkpoint off for
    one session without a change to any yaml file.
