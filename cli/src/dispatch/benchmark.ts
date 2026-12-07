@@ -164,7 +164,7 @@ console.error(
 	`       anamnesis benchmark work-parallel-agent-ab [--protocol=validate|shadow|final] [--json] [--write] [--agent=codex|claude] [--model=<id>] [--output=<dir>]`,
 );
 console.error(
-	`       anamnesis benchmark agent-exec --agent=claude --model=<id> --cwd=<dir> [--output-schema=<file>] [--effort=<level>] [--tools=read-only|workspace-write] [--timeout-ms=<n>] [--summary-file=<file>] < prompt`,
+	`       anamnesis benchmark agent-exec --agent=claude --model=<id> --cwd=<dir> [--output-schema=<file>] [--effort=<level>] [--tools=read-only|workspace-write] [--timeout-ms=<n>] [--summary-file=<file>] [--raw-stream-file=<file>] < prompt`,
 );
     console.error(
       `       anamnesis benchmark task --input <path> [--json] [--append] [--output=<path>]`,

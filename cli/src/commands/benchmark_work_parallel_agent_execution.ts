@@ -862,6 +862,8 @@ async function executeCondition(input: {
 		}
 		const ended = performance.now();
 		const parsed = parseStageJsonl(response.stdout, stage);
+		const errorPrefix =
+			response.claude !== undefined ? BenchmarkAgent.Claude : BenchmarkAgent.Codex;
 		const measuredInput = measureInputBytes(prompt, inputPaths);
 		const processSucceeded = response.status === 0 && !parsed.runnerFailed;
 		const record: ParallelStageRecord = {
@@ -881,13 +883,13 @@ async function executeCondition(input: {
 			tokens: parsed.usage ?? { ...EMPTY_USAGE },
 			...(response.claude !== undefined ? { agent_run: response.claude } : {}),
 			...(response.status !== 0
-				? { error: "codex-process-failed" }
+				? { error: `${errorPrefix}-process-failed` }
 				: parsed.runnerFailed
-					? { error: "codex-runner-reported-failure" }
+					? { error: `${errorPrefix}-runner-reported-failure` }
 					: !parsed.protocolValid
-						? { error: "codex-runner-protocol-invalid" }
+						? { error: `${errorPrefix}-runner-protocol-invalid` }
 						: !parsed.outputSchemaValid
-							? { error: "codex-output-invalid" }
+							? { error: `${errorPrefix}-output-invalid` }
 							: {}),
 		};
 		records.push(record);

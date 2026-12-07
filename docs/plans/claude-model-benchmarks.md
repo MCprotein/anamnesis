@@ -58,6 +58,8 @@ Claude의 `input_tokens`는 캐시를 뺀 값이다. Codex의 `input_tokens`는 
 - 부모 환경에 `CLAUDE_CODE_OAUTH_TOKEN`이 있으면, 실행기는 호출마다 새 임시 `CLAUDE_CONFIG_DIR`을 만들고 호출 뒤 지운다. 이때 `ANTHROPIC_API_KEY`는 넘기지 않는다. 인증 경로는 하나만 쓴다.
 - 토큰이 없으면 기존 config dir을 쓴다. 이 경우 동시 실행이 같은 `.claude.json`을 쓴다. 그래서 Parallel A/B `shadow`·`final`은 토큰이 없으면 시작하지 않는다.
 - 사용자는 전체 측정 전에 `claude setup-token`으로 토큰을 만든다. 토큰 값은 저장소와 결과에 남기지 않는다.
+  - 주의: Bash 도구의 하위 프로세스도 토큰을 물려받는다. 모델이 `env`를 실행하면 토큰이 출력에 나올 수 있다.
+  - 그래서 실행기는 raw stream, 변환 출력, stderr를 쓰기 전에 `CLAUDE_CODE_OAUTH_TOKEN`·`ANTHROPIC_API_KEY` 값을 `[redacted]`로 바꾼다.
 - 아래 방법으로 사용자 설정을 막는다.
 
 - `--setting-sources project`: 사용자 settings, 사용자 CLAUDE.md, 사용자 hook, 사용자 플러그인을 읽지 않는다. 확인: 사용자 CLAUDE.md의 규칙이 모델에 보이지 않았다. 내장 플러그인만 남았다.
@@ -65,9 +67,10 @@ Claude의 `input_tokens`는 캐시를 뺀 값이다. Codex의 `input_tokens`는 
 - `--disable-slash-commands`, `--no-session-persistence`.
 - `--tools`와 `--allowedTools`에 같은 고정 목록, `--permission-mode dontAsk`.
   - Work A/B·Parallel A/B: `Bash,Read,Glob,Grep`(Codex `read-only`에 맞춤).
+    - 차이: Claude에는 OS sandbox가 없다. 그래서 Bash로 파일을 쓸 수 있다. Codex `read-only` sandbox와 같지 않다. 하네스 설정표에 적는다.
   - Retrieval batching: `Bash,Read,Glob,Grep,Edit,Write`(Codex `workspace-write`에 맞춤).
   - Task(subagent) 도구는 주지 않는다. 모델이 스스로 subagent를 띄우면 외부 조율 설계가 깨진다.
-- 환경 변수 허용 목록: `PATH`, `HOME`, `USER`, `LOGNAME`, `LANG`, `LC_*`, `TMPDIR`, `SHELL`, `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY`, `ANAMNESIS_HOME`, `ANAMNESIS_STATE_HOME`. 부모 세션 변수(`CLAUDECODE`, `CLAUDE_CODE_SESSION_ID` 등)는 넘기지 않는다.
+- 환경 변수 허용 목록: `PATH`, `HOME`, `USER`, `LOGNAME`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, `SHELL`, `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY`, `ANAMNESIS_HOME`, `ANAMNESIS_STATE_HOME`. 부모 세션 변수(`CLAUDECODE`, `CLAUDE_CODE_SESSION_ID` 등)는 넘기지 않는다.
 - `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, `DISABLE_AUTOUPDATER=1`.
 - managed(정책) settings는 `--setting-sources`와 관계없이 읽힌다. 하네스 설정표에 적는다.
 - fixture는 `os.tmpdir()`에 둔다. Claude Code는 세션 scratchpad 경로 아래 CLAUDE.md를 읽지 않는다.
@@ -138,7 +141,8 @@ Codex `high`와 Claude `high`는 같은 뜻이 아니다. 결과에 적용 값�
 
 - 시나리오 하나에 3~6쌍이면 bootstrap 재표본의 종류가 적다. 그래서 층별 판정은 정확 sign-flip permutation으로 하고, 층을 합친 판정은 층화 bootstrap으로 한다.
 - 실패 run은 버리지 않고 남긴다. 다시 돌리지 않는다.
-- 고정 항목: Claude Code 버전, 모델 ID, 프롬프트, 도구 목록, effort, 순서, 측정 날짜. harness는 측정 중 Claude Code 버전이 바뀌면 멈춘다.
+- 고정 항목: Claude Code 버전, 모델 ID, 프롬프트, 도구 목록, effort, 순서, 측정 날짜. Retrieval harness는 측정 중 Claude Code 버전이 바뀌면 멈춘다. 그때까지의 결과는 `results.json`에 남긴다. Work A/B와 Parallel A/B는 run마다 init의 버전을 기록한다. 분석 단계에서 버전이 하나인지 확인한다.
+- Work A/B Claude 실행기는 동기 호출(`spawnSync`)이다. 시간이 넘으면 `claude` 프로세스만 끝낸다. Bash 도구가 띄운 손자 프로세스는 남을 수 있다. Parallel A/B와 `agent-exec`는 process group 전체를 끝낸다.
 
 ## 기록 항목
 
@@ -147,6 +151,7 @@ run마다 아래를 남긴다. Retrieval harness는 `summaries/`와 `raw/`에 �
 - 원본 `stream-json`(Retrieval harness, `--raw-stream-file`)
 - init: 모델, 도구, MCP 수, 플러그인, 권한 모드, CLI 버전, `apiKeySource`
 - usage: Codex 호환 4개 필드, uncached input, cache write(5분·1시간), cache read, cost, 모델별 usage
+  - 토큰 합계는 모델별 usage의 합이다. 5분·1시간 cache write 나누기는 주 모델의 `result.usage`에서만 나온다. 보조 모델 호출이 있으면 두 값이 맞지 않을 수 있다.
 - `num_turns`, `duration_api_ms`, `service_tier`, 도구 호출 수, StructuredOutput 호출 수, 거부된 도구 이름, system 이벤트 subtype별 개수(`compact_boundary` 등)
 - 요청 모델과 init 모델이 다르거나, 과금된 모델 목록에 요청 모델이 없거나, init이 없으면 그 run은 실패로 처리한다.
 

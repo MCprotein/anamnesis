@@ -210,7 +210,7 @@ def main(argv: list[str] | None = None) -> int:
                     version = check_version(version, result)
     finally:
         shutil.rmtree(work, ignore_errors=True)
-    write(out, 'results.json', json.dumps(results, indent=2, ensure_ascii=False))
+        write(out, 'results.json', json.dumps(results, indent=2, ensure_ascii=False))
     print('DONE', len(results), flush=True)
     return 0
 

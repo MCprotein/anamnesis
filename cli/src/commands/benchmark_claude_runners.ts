@@ -70,5 +70,10 @@ function withModelGuard(
 ): ClaudeExecResponse {
 	const problem = claudeModelProblem(response, model);
 	if (problem === undefined) return response;
-	return { ...response, status: null, stderr: `${response.stderr}\n${problem}` };
+	return {
+		...response,
+		status: null,
+		stderr: `${response.stderr}\n${problem}`,
+		claude: { ...response.claude, ok: false, error: problem },
+	};
 }

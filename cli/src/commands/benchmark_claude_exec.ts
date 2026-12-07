@@ -28,7 +28,18 @@ const TOOLS_BY_PROFILE: Record<ClaudeToolProfileId, readonly string[]> = {
 	],
 };
 
-const CLAUDE_EFFORTS: readonly string[] = ["low", "medium", "high", "xhigh", "max"];
+export const ClaudeEffort = {
+	Low: "low",
+	Medium: "medium",
+	High: "high",
+	XHigh: "xhigh",
+	Max: "max",
+} as const;
+
+const CLAUDE_EFFORTS: readonly string[] = Object.values(ClaudeEffort);
+
+const SECRET_ENV = ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"] as const;
+const REDACTED = "[redacted]";
 
 const PASSTHROUGH_ENV = [
 	"PATH",
@@ -152,6 +163,7 @@ interface PreparedLaunch {
 
 function prepareLaunch(request: ClaudeExecRequest): PreparedLaunch {
 	const parentEnv = request.parentEnv ?? process.env;
+	const args = buildClaudeExecArgs(request);
 	// comment: a token-authenticated call does not need the keychain, so it gets a fresh config dir that no other call shares.
 	const isolatedConfigDir =
 		parentEnv.CLAUDE_CODE_OAUTH_TOKEN !== undefined
@@ -159,7 +171,7 @@ function prepareLaunch(request: ClaudeExecRequest): PreparedLaunch {
 			: undefined;
 	return {
 		bin: claudeBinary(request),
-		args: buildClaudeExecArgs(request),
+		args,
 		env: claudeExecEnv(parentEnv, request.extraEnv, isolatedConfigDir),
 		cleanup: () => {
 			if (isolatedConfigDir !== undefined) {
@@ -184,15 +196,16 @@ export function runClaudeExecSync(request: ClaudeExecRequest): ClaudeExecRespons
 			timeout: timeoutMs,
 			killSignal: "SIGKILL",
 		});
-		const timedOut =
-			(result.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT";
+		const errorCode = (result.error as NodeJS.ErrnoException | undefined)?.code;
+		const timedOut = errorCode === "ETIMEDOUT";
 		return finishResponse(
 			request,
-			timedOut || result.error ? null : result.status,
+			result.error ? null : result.status,
 			result.stdout ?? "",
 			result.stderr ?? "",
 			performance.now() - started,
 			timedOut,
+			errorCode === "ENOBUFS",
 		);
 	} finally {
 		launch.cleanup();
@@ -208,6 +221,7 @@ export function runClaudeExecAsync(
 		const timeoutMs = request.timeoutMs ?? DEFAULT_CLAUDE_TIMEOUT_MS;
 		let settled = false;
 		let timedOut = false;
+		let overflowed = false;
 		let killTimer: NodeJS.Timeout | undefined;
 		const stdout: Buffer[] = [];
 		const stderr: Buffer[] = [];
@@ -242,6 +256,7 @@ export function runClaudeExecAsync(
 					Buffer.concat(stderr).toString("utf8"),
 					performance.now() - started,
 					timedOut,
+					overflowed,
 				),
 			);
 		};
@@ -257,13 +272,20 @@ export function runClaudeExecAsync(
 		request.signal?.addEventListener("abort", stop, { once: true });
 		child.stdout.on("data", (bytes: Buffer) => {
 			stdoutBytes += bytes.length;
-			if (stdoutBytes <= MAX_STDOUT_BYTES) stdout.push(bytes);
+			if (stdoutBytes <= MAX_STDOUT_BYTES) {
+				stdout.push(bytes);
+			} else if (!overflowed) {
+				overflowed = true;
+				stop();
+			}
 		});
 		child.stderr.on("data", (bytes: Buffer) => {
 			stderr.push(bytes);
 		});
 		child.on("error", () => finish(null));
-		child.on("close", (status) => finish(timedOut ? null : status));
+		child.on("close", (status) =>
+			finish(timedOut || overflowed ? null : status),
+		);
 		child.stdin.on("error", () => undefined);
 		child.stdin.end(request.prompt);
 	});
@@ -276,22 +298,41 @@ function finishResponse(
 	stderr: string,
 	elapsedMs: number,
 	timedOut: boolean,
+	overflowed = false,
 ): ClaudeExecResponse {
+	const parentEnv = request.parentEnv ?? process.env;
+	const safeStdout = redactSecrets(rawStdout, parentEnv);
+	const safeStderr = redactSecrets(stderr, parentEnv);
 	if (request.rawStreamPath !== undefined) {
-		fs.writeFileSync(request.rawStreamPath, rawStdout);
+		fs.writeFileSync(request.rawStreamPath, safeStdout);
 	}
-	const conversion = claudeStreamToCodexJsonl(rawStdout);
-	if (!conversion.summary.ok && stderr.trim().length > 0) {
-		conversion.summary.stderr_tail = stderr.trim().slice(-STDERR_TAIL_CHARS);
+	const conversion = claudeStreamToCodexJsonl(safeStdout);
+	if (overflowed) {
+		conversion.summary.ok = false;
+		conversion.summary.error = "claude-stdout-overflow";
+	}
+	if (!conversion.summary.ok && safeStderr.trim().length > 0) {
+		conversion.summary.stderr_tail = safeStderr.trim().slice(-STDERR_TAIL_CHARS);
 	}
 	return {
 		status,
 		stdout: conversion.jsonl,
-		stderr,
+		stderr: safeStderr,
 		elapsedMs,
 		timedOut,
 		claude: conversion.summary,
 	};
+}
+
+export function redactSecrets(text: string, env: NodeJS.ProcessEnv): string {
+	let redacted = text;
+	for (const key of SECRET_ENV) {
+		const value = env[key];
+		if (value !== undefined && value.length >= 8) {
+			redacted = redacted.split(value).join(REDACTED);
+		}
+	}
+	return redacted;
 }
 
 function assertPosix(): void {
