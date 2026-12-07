@@ -198,7 +198,9 @@ Night scenarios have one user task and then no human input for 12 h.
 held Stop had no interval condition. While teammates made progress, every wake
 turn was also held once at Stop, so the lead ran about two checks per interval.
 Busy 8 h scenario: 1.27.0 had 20 held Stops and 19 wakes; 1.27.1 has 1 held
-Stop and 19 wakes (busy 12 h night: 30 and 30 before, 1 and 30 after).
+Stop and 19 wakes (busy 12 h night: 30 and 30 before, 1 and 30 after). The
+1.27.0 values come from code 95681f6 and are recorded in the
+[checkpoint evidence](docs/benchmark-evidence/checkpoint/checkpoint.md).
 
 Token figures are the price of letting the lead continue without a human, not
 savings: with nobody present, hand-typed checks do not happen. A private
@@ -210,7 +212,8 @@ median gives a rough 17M input tokens for the busy 8 h scenario and 26M for
 the busy 12 h night. A quiet night stops after 7 new turns (about 6M), however
 long it lasts. A busy 44 h gap would reach about 97M (the 12 h night
 scenario scaled linearly).
-Injections ride on a running turn and are counted separately in the evidence.
+Injections ride on a running turn and are counted separately in the evidence;
+there they are priced at the same median, so likely too high.
 
 Limits: real model compliance is not measured; whether Claude Code gives a
 wake turn a new `prompt_id` is not confirmed (if not, fewer Stops are held);

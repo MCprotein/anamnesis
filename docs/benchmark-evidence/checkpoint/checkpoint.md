@@ -70,6 +70,8 @@ Teammate progress changes every 5 min. The day scenario event (quiet or pause) i
 
 A lead activation is one injected context, one held Stop, or one wake.
 
+1.27.0 (code 95681f6) measurement, before the Stop interval fix in PR #37: teammates keep changing for 8 h gave 20 held Stops and 19 wakes; the 12 h night with progress gave 30 held Stops and 30 wakes. This line was added by hand and is not produced by `benchmark checkpoint`.
+
 Assumptions:
 
 - The lead follows every checkpoint text: after a held Stop it re-checks, starts `checkpoint wait` in the background if no wait runs yet, and stops. If a wait already runs, it does not start another.
