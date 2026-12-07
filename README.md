@@ -151,6 +151,82 @@ subagent performance claim.
 [V10 diagnostic evidence](docs/benchmark-evidence/work-parallel-agent-ab/v10-shadow/README.md) ·
 [Parallel-agent methodology and historical evidence](docs/benchmark-evidence/work-parallel-agent-ab/README.md)
 
+### Checkpoint benchmark
+
+The opt-in periodic checkpoint (1.27.1) was measured without model calls. Hook
+times come from the real Claude Code wrappers in temporary one-commit git
+projects: 3 rounds × 20 runs per case on one machine (Apple M5 Pro, Node 26,
+git 2.50). A `PATH` shim counts CLI launches. Compare these times only with
+each other; other machines give other absolute values.
+
+| Hook case | CLI launches | p50 / p95 ms |
+| --- | ---: | ---: |
+| Empty Node process (floor) | 0/60 | 19 / 21 |
+| Work briefing, Work off (reference) | 0/60 | 37 / 42 |
+| Work briefing, CLI launched (reference) | 60/60 | 164 / 176 |
+| PostToolBatch, no checkpoint setting | 0/60 | 32 / 37 |
+| PostToolBatch, on, before the interval | 0/60 | 40 / 47 |
+| PostToolBatch, interval passed (injects) | 60/60 | 166 / 183 |
+| Stop, no checkpoint setting | 0/60 | 22 / 25 |
+| Stop, on, `stop_continue: false` | 0/60 | 21 / 24 |
+| Stop, on, last paragraph asks a question | 0/60 | 22 / 25 |
+| Stop, held once | 60/60 | 171 / 196 |
+| Added delay in 8 h: 456 batches before the interval, 24 injections (upper bound), 1 held Stop | | 7.3 s in total |
+
+Round-to-round p50 spread was at most 12.3 ms. The added delay was measured in
+a one-commit repository. A held Stop and a wake also compute a git progress
+fingerprint; with 10,000 files and 16 linked worktrees it took 483 ms (p50),
+which a large repository adds to each of them. None of 10 runs reached the
+5-second fingerprint budget.
+
+Seven scenarios ran through the real hook and `checkpoint wait` code with a
+simulated clock (interval 20 min, defaults `max_idle_wakes: 6`,
+`max_unproductive: 3`). The simulated lead follows every checkpoint text.
+Night scenarios have one user task and then no human input for 12 h.
+
+| Scenario | Wakes | Held Stops | Wake limit from code | Last activation |
+| --- | ---: | ---: | --- | ---: |
+| 8 h, teammates keep changing | 19 | 1 | none while progress continues | 7 h 46 min (still running) |
+| 8 h, teammates quiet after 1 h | 8 | 1 | ≤ 7 after the quiet point | 3 h 33 min |
+| 8 h, git always slow (partial fingerprint) | 6 | 1 | ≤ 6 | 2 h 47 min |
+| 8 h, `checkpoint pause` at 1 h | 1 | 1 | 0 after the pause | 52 min |
+| 8 h, lead ends with a question | 0 | 0 | 0 | 21 min (one injection) |
+| 12 h night, teammates keep changing | 30 | 1 | none while progress continues | 11 h 59 min (still running) |
+| 12 h night, teammates quiet | 6 | 1 | ≤ 7 after the quiet point | 2 h 47 min |
+
+**Problem found by this benchmark, fixed by PR #37 (1.27.1).** In 1.27.0 the
+held Stop had no interval condition. While teammates made progress, every wake
+turn was also held once at Stop, so the lead ran about two checks per interval.
+Busy 8 h scenario: 1.27.0 had 20 held Stops and 19 wakes; 1.27.1 has 1 held
+Stop and 19 wakes (busy 12 h night: 30 and 30 before, 1 and 30 after). The
+1.27.0 values come from code 95681f6 and are recorded in the
+[checkpoint evidence](docs/benchmark-evidence/checkpoint/checkpoint.md).
+
+Token figures are the price of letting the lead continue without a human, not
+savings: with nobody present, hand-typed checks do not happen. A private
+multi-agent session (external measurement, raw data not published) had 180
+hand-typed check prompts in 178 h, median gap 20 min, and one gap of about
+44 h with no check at all. One check cost about 850k input tokens (mostly
+cache reads) and 2.8k output tokens. Pricing each wake and held Stop at that
+median gives a rough 17M input tokens for the busy 8 h scenario and 26M for
+the busy 12 h night. A quiet night stops after 7 new turns (about 6M), however
+long it lasts. A busy 44 h gap would reach about 97M (the 12 h night
+scenario scaled linearly).
+Injections ride on a running turn and are counted separately in the evidence;
+there they are priced at the same median, so likely too high.
+
+Limits: real model compliance is not measured; whether Claude Code gives a
+wake turn a new `prompt_id` is not confirmed (if not, fewer Stops are held);
+all times come from one machine; the baseline is one private session; while
+progress continues, nothing limits the number of wakes except
+`checkpoint pause` or turning the checkpoint off. Codex and Cursor are not
+measured.
+
+Reproduce with `npm run benchmark:checkpoint` (builds the CLI, then runs
+`benchmark checkpoint` with 3 rounds of 20 runs).
+[Checkpoint evidence](docs/benchmark-evidence/checkpoint/checkpoint.md) ·
+[Raw JSON](docs/benchmark-evidence/checkpoint/checkpoint.json)
+
 ## Quickstart
 
 Install the scoped package (`anamnesis` without the scope is an unrelated npm

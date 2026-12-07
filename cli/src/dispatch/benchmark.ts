@@ -13,6 +13,10 @@ import {
 	benchmarkReport,
 } from "../commands/benchmark.js";
 import {
+	checkpointBenchmark,
+	CheckpointBenchmarkError,
+} from "../commands/benchmark_checkpoint.js";
+import {
 	benchmarkGallery,
 	BenchmarkGalleryError,
 } from "../commands/benchmark_gallery.js";
@@ -87,6 +91,7 @@ import {
 	reportWorkContinuityBenchmark,
 	reportWorkParallelAgentBenchmark,
 } from "../report/benchmark.js";
+import { reportCheckpointBenchmark } from "../report/benchmark_checkpoint.js";
 import { reportUserPainBenchmark } from "../report/benchmark_user_pain.js";
 
 export async function runBenchmark({ positional, flags }: ParsedArgs): Promise<number> {
@@ -111,6 +116,7 @@ sub !== "work-parallel-agent-ab" &&
     sub !== "retrieval" &&
     sub !== "session-context" &&
     sub !== "subagent-injection" &&
+    sub !== "checkpoint" &&
     sub !== "user-pain"
   ) {
     console.error(
@@ -163,6 +169,9 @@ console.error(
       `       anamnesis benchmark subagent-injection [--json] [--write] [--append] [--attempts=<n>] [--output=<dir>]`,
     );
     console.error(
+      `       anamnesis benchmark checkpoint [--json] [--write] [--runs=<n>] [--rounds=<n>] [--fingerprint-files=<n>] [--fingerprint-runs=<n>] [--fingerprint-worktrees=<n>] [--output=<dir>]`,
+    );
+    console.error(
       `       anamnesis benchmark user-pain <export.txt...> [--json] [--rules <corrections.yaml>] [--keywords <keywords.yaml>]`,
     );
     return 1;
@@ -187,6 +196,35 @@ console.error(
         reportUserPainBenchmark(result);
       }
       return 0;
+    }
+
+    if (sub === "checkpoint") {
+      const result = await checkpointBenchmark({
+        projectRoot:
+          (flags["project-root"] as string | undefined) ?? process.cwd(),
+        runs: parseBenchmarkRunsFlag(flags["runs"]),
+        rounds: parseOptionalPositiveIntegerFlag(flags["rounds"], "--rounds"),
+        fingerprintFiles: parseOptionalPositiveIntegerFlag(
+          flags["fingerprint-files"],
+          "--fingerprint-files",
+        ),
+        fingerprintRuns: parseOptionalPositiveIntegerFlag(
+          flags["fingerprint-runs"],
+          "--fingerprint-runs",
+        ),
+        fingerprintWorktrees: parseOptionalPositiveIntegerFlag(
+          flags["fingerprint-worktrees"],
+          "--fingerprint-worktrees",
+        ),
+        write: flags["write"] === true,
+        outputPath: flags["output"] as string | undefined,
+      });
+      if (flags["json"] === true) {
+        console.log(JSON.stringify(result, null, 2));
+      } else {
+        reportCheckpointBenchmark(result);
+      }
+      return result.ok ? 0 : 1;
     }
 
     if (sub === "subagent-injection") {
@@ -541,6 +579,7 @@ if (sub === "work-parallel-agent-ab") {
       e instanceof SessionContextBenchmarkError ||
       e instanceof RetrievalBenchmarkError ||
       e instanceof SubagentInjectionBenchmarkError ||
+      e instanceof CheckpointBenchmarkError ||
       e instanceof UserPainBenchmarkError
     ) {
       console.error(`error: ${e.message}`);
