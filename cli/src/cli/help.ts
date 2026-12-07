@@ -171,6 +171,8 @@ Commands:
   benchmark subagent-injection
                                 Measure repeated subagent context injection
                                   and prompt-contract evidence
+  benchmark checkpoint         Measure checkpoint hook cost and simulate
+                                  8-hour wake and held-Stop counts
   benchmark user-pain <export.txt...>
                                 Count status questions, repeated corrections,
                                   complaints, and rule violations per speaker
@@ -555,6 +557,15 @@ Flags (benchmark subagent-injection):
   --write                       Write JSON, markdown, and dependency-free SVG
                                   charts under docs/benchmark-evidence
   --append                      Record runtime evidence
+  --output <path>               Override artifact output directory
+
+Flags (benchmark checkpoint):
+  --project-root <path>         Target directory (default: cwd)
+  --runs <n>                    Hook runs per case (default: 20); needs a
+                                  built CLI (npm run build)
+  --json                        Print structured JSON
+  --write                       Write JSON and markdown under
+                                  docs/benchmark-evidence/checkpoint
   --output <path>               Override artifact output directory
 
 Flags (context policy configure):

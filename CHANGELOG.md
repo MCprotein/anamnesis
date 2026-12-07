@@ -12,6 +12,8 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+- `anamnesis benchmark checkpoint [--runs <n>] [--write] [--output <dir>] [--json]` measures the checkpoint hooks without model calls. It times the real `PostToolBatch` and `Stop` wrappers (and the Work briefing hook as a reference) in a temporary git project and counts CLI launches with a `PATH` shim. It then runs five 8-hour scenarios through the real checkpoint hook and `checkpoint wait` code with a simulated clock and checks each wake count against the limit that the code sets. `--write` stores JSON and markdown under `docs/benchmark-evidence/checkpoint/`. The command needs a built CLI (`npm run build`).
+
 ## [1.27.1] — 2026-12-07
 
 - Fix: the checkpoint `Stop` hook now runs the full check (the prompt text) at most once per interval. Before, it held every stop with a new progress fingerprint, so a lead whose team kept working got the prompt on each stop, and the stop right after a `checkpoint wait` wake got a second check. PostToolBatch injections, `checkpoint wait` wakes, and full `Stop` checks now share the session's `last_checkpoint_at`. Within the interval, `Stop` holds only with the one-line `checkpoint wait` re-arm reason (when `wake_timer` is on, no live wait lock exists, and wakes are not paused), and otherwise allows the stop with the new reason `within_interval`. The re-arm hold runs at most once after each checkpoint (new optional state field `last_rearm_at`; older state files still load), no longer moves the last checkpoint time, and counts toward `max_unproductive` only when the fingerprint is the same as at the last full check. All earlier stop limits stay.

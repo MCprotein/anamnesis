@@ -151,6 +151,56 @@ subagent performance claim.
 [V10 diagnostic evidence](docs/benchmark-evidence/work-parallel-agent-ab/v10-shadow/README.md) ·
 [Parallel-agent methodology and historical evidence](docs/benchmark-evidence/work-parallel-agent-ab/README.md)
 
+### Checkpoint benchmark
+
+The opt-in periodic checkpoint (1.27.0) was measured without model calls. Hook
+times come from the real Claude Code wrappers in a temporary one-commit git
+project (20 runs per case, Node 26, macOS arm64). A `PATH` shim counts CLI
+launches.
+
+| Hook case | CLI launches | p50 / p95 ms |
+| --- | ---: | ---: |
+| Empty Node process (floor) | 0/20 | 18 / 20 |
+| Work briefing, Work off (reference) | 0/20 | 35 / 38 |
+| Work briefing, CLI launched (reference) | 20/20 | 162 / 183 |
+| PostToolBatch, no checkpoint setting | 0/20 | 33 / 35 |
+| PostToolBatch, on, before the interval | 0/20 | 41 / 46 |
+| PostToolBatch, interval passed (injects) | 20/20 | 171 / 180 |
+| Stop, `stop_continue` off | 0/20 | 21 / 24 |
+| Stop, on, last paragraph asks a question | 0/20 | 23 / 24 |
+| Stop, held once | 20/20 | 175 / 190 |
+
+Five 8-hour scenarios ran through the real hook and `checkpoint wait` code
+with a simulated clock (interval 20 min, defaults `max_idle_wakes: 6`,
+`max_unproductive: 3`). The simulated lead follows every checkpoint text.
+
+| Scenario | Wakes | Held Stops | Wake limit from code | Last activation |
+| --- | ---: | ---: | --- | ---: |
+| Teammates keep changing | 19 | 20 | none while progress continues (≤ 24) | 7 h 49 min |
+| Teammates quiet after 1 h | 8 | 3 | ≤ 7 after the quiet point | 3 h 33 min |
+| git always slow (partial fingerprint) | 6 | 1 | ≤ 6 | 2 h 47 min |
+| `checkpoint pause` at 1 h | 1 | 2 | 0 after the pause | 55 min |
+| Lead ends with a question | 0 | 0 | 0 | 21 min (one injection) |
+
+With continuous progress, each wake turn was also held once at Stop, so the
+lead was activated about twice per interval (40 activations in 8 h). For
+comparison, a private multi-agent session (external measurement, raw data not
+published) had 180 hand-typed check prompts in 178 h, median gap 20 min. One
+such check cost about 850k input tokens (mostly cache reads) and 2.8k output
+tokens. At that cost, the simulated activations are an upper estimate of about
+34M input tokens for the steady scenario and 10M for the quiet scenario. One
+hand check every 20 min would be about 20M. These token figures are estimates,
+not measured costs.
+
+Not measured: whether a real model follows the checkpoint text, whether
+Claude Code gives a wake turn a new `prompt_id` (if not, fewer Stops are held),
+larger repositories, Codex, and Cursor.
+
+Reproduce with `npm run benchmark:checkpoint` (builds the CLI, then runs
+`benchmark checkpoint --runs 20 --write`). Hook times vary by machine.
+[Checkpoint evidence](docs/benchmark-evidence/checkpoint/checkpoint.md) ·
+[Raw JSON](docs/benchmark-evidence/checkpoint/checkpoint.json)
+
 ## Quickstart
 
 Install the scoped package (`anamnesis` without the scope is an unrelated npm

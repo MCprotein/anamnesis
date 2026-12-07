@@ -27,6 +27,7 @@ anamnesis benchmark work-parallel-agent-ab --protocol validate
 anamnesis benchmark work-parallel-agent-ab --protocol final --write
 anamnesis context subagent-preamble
 anamnesis benchmark subagent-injection --attempts 20 --write --append
+anamnesis benchmark checkpoint --runs 20 --write
 anamnesis benchmark task-compare --template
 ```
 
@@ -444,6 +445,17 @@ prompt-contract acceptance, then writes JSON, markdown, runtime evidence, and
 dependency-free SVG charts under
 [`docs/benchmark-evidence/subagent-injection/`](benchmark-evidence/subagent-injection/).
 Do not treat prompt-contract acceptance as automatic SessionStart injection.
+
+Use `benchmark checkpoint --runs <n> --write` after `npm run build` for
+periodic checkpoint evidence. It times the real Claude Code `PostToolBatch`
+and `Stop` wrappers and the Work briefing hook in a temporary git project,
+counts CLI launches with a `PATH` shim, and runs five 8-hour scenarios through
+the real checkpoint hook and `checkpoint wait` code with a simulated clock. It
+writes JSON and markdown under
+[`docs/benchmark-evidence/checkpoint/`](benchmark-evidence/checkpoint/). The
+external hand-typed check baseline in that report is a private measurement and
+is kept apart from the simulated counts. The simulation does not measure
+whether a real model follows the checkpoint text.
 
 Public-safe summaries and claim boundaries live in
 [`docs/BENCHMARK-GALLERY.md`](BENCHMARK-GALLERY.md). Sanitized public-shape
