@@ -233,6 +233,81 @@ describe("writeAgentfile preserves user formatting", () => {
     );
   });
 
+  function rewriteTools(source: string): string {
+    const dir = project(source);
+    const af = readAgentfile(dir);
+    writeAgentfile(dir, { ...af, tools: [...af.tools, "codex"] });
+    return fs.readFileSync(path.join(dir, "Agentfile"), "utf8");
+  }
+
+  it("writes block style when the file has no flow collections", () => {
+    expect(
+      rewriteTools(
+        "version: 1\nproject:\n  name: repo\ntools:\n  - claude-code\nfragments: []\n",
+      ),
+    ).toBe(
+      "version: 1\nproject:\n  name: repo\ntools:\n  - claude-code\n  - codex\nfragments: []\n",
+    );
+  });
+
+  it("does not count an empty padded collection as padded", () => {
+    expect(
+      rewriteTools(
+        "version: 1\nproject: {name: repo}\ntools: [claude-code]\nfragments: [ ]\n",
+      ),
+    ).toBe(
+      "version: 1\nproject: {name: repo}\ntools: [claude-code, codex]\nfragments: []\n",
+    );
+  });
+
+  it("ignores a padded flow pattern inside a string", () => {
+    expect(
+      rewriteTools(
+        'version: 1\nproject: {name: repo, description: "see: [ a ]"}\ntools: [claude-code]\nfragments: []\n',
+      ),
+    ).toBe(
+      'version: 1\nproject: {name: repo, description: "see: [ a ]"}\ntools: [claude-code, codex]\nfragments: []\n',
+    );
+  });
+
+  it("ignores a padded flow pattern inside a comment", () => {
+    expect(
+      rewriteTools(
+        "# example: [ a ]\nversion: 1\nproject: {name: repo}\ntools: [claude-code]\nfragments: []\n",
+      ),
+    ).toBe(
+      "# example: [ a ]\nversion: 1\nproject: {name: repo}\ntools: [claude-code, codex]\nfragments: []\n",
+    );
+  });
+
+  it("detects padding on flow maps that are sequence items", () => {
+    expect(
+      rewriteTools(
+        "version: 1\nproject:\n  name: repo\ntools: [claude-code]\nfragments:\n  - { id: k8s, version: 2 }\n  - { id: prisma, version: 1 }\n",
+      ),
+    ).toBe(
+      "version: 1\nproject:\n  name: repo\ntools: [ claude-code, codex ]\nfragments:\n  - { id: k8s, version: 2 }\n  - { id: prisma, version: 1 }\n",
+    );
+  });
+
+  it("follows the majority flow style in a mixed file", () => {
+    expect(
+      rewriteTools(
+        "version: 1\nproject: {name: repo}\ntools: [ claude-code ]\nfragments:\n  - {id: k8s, version: 2}\n",
+      ),
+    ).toBe(
+      "version: 1\nproject: {name: repo}\ntools: [claude-code, codex]\nfragments:\n  - {id: k8s, version: 2}\n",
+    );
+  });
+
+  it("uses unpadded flow style when a mixed file has a tie", () => {
+    expect(
+      rewriteTools(
+        "version: 1\nproject: { name: repo }\ntools: [claude-code]\nfragments: []\n",
+      ),
+    ).toBe("version: 1\nproject: {name: repo}\ntools: [claude-code, codex]\nfragments: []\n");
+  });
+
   it("adds and removes fragment params and keeps entry comments", () => {
     const dir = project(COMMENTED);
     const af = readAgentfile(dir);

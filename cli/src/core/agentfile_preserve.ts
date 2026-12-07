@@ -10,6 +10,7 @@ import {
   parseDocument,
   type YAMLMap,
   type YAMLSeq,
+  visit,
 } from "yaml";
 
 const BOM = "﻿";
@@ -137,8 +138,24 @@ function detectIndentSeq(text: string): boolean {
   return !/^(\s*)[^\s#-][^\n]*:\s*\n\1- /m.test(text);
 }
 
-function detectFlowPadding(text: string): boolean {
-  return /:[ \t]*[[{] \S/.test(text);
+function detectFlowPadding(doc: Document, source: string): boolean {
+  let padded = 0;
+  let unpadded = 0;
+  visit(doc, {
+    Map: (_key, node) => {
+      countFlowPadding(node);
+    },
+    Seq: (_key, node) => {
+      countFlowPadding(node);
+    },
+  });
+  return padded > unpadded;
+
+  function countFlowPadding(node: YAMLMap | YAMLSeq): void {
+    if (!node.flow || node.items.length === 0 || !node.range) return;
+    if (source[node.range[0] + 1] === " ") padded += 1;
+    else unpadded += 1;
+  }
 }
 
 export function rewriteAgentfileText(opts: {
@@ -153,6 +170,7 @@ export function rewriteAgentfileText(opts: {
   const source = crlf ? withoutBom.replace(/\r\n/g, "\n") : withoutBom;
   const doc = parseDocument(source);
   if (doc.errors.length > 0 || doc.warnings.length > 0) return undefined;
+  const flowCollectionPadding = detectFlowPadding(doc, source);
   doc.contents = syncNode(
     doc,
     doc.contents,
@@ -164,7 +182,7 @@ export function rewriteAgentfileText(opts: {
     doc.toString({
       indent: detectIndent(source),
       indentSeq: detectIndentSeq(source),
-      flowCollectionPadding: detectFlowPadding(source),
+      flowCollectionPadding,
       lineWidth: 0,
     }),
   );
