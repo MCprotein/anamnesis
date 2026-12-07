@@ -126,7 +126,7 @@ flowchart TD
 | 프로젝트 층과의 관계 | 지금 `init`은 Agentfile에 `work_policy`(adaptive, advisory, auto)를 쓴다(`cli/src/commands/init.ts:209-217`). 정책 병합(`mergeNormalized`, `work_policy.ts:776-790`)은 정책 영역을 통째로 고른다. 그래서 프로젝트 값이 있으면 user 값이 하나도 적용되지 않는다. 대응: (1) user `work_policy`가 있으면 `init`은 프로젝트 `work_policy`를 쓰지 않는다. 이 동작은 의도한 것이다. 결과: 같은 저장소를 쓰는 다른 기계는 제품 기본값(`off`)으로 해석한다. 프로젝트에 정책을 남기려면 `init --project-policy`를 쓴다. (2) `anamnesis migrate policy`가 예전 `init` 기본값과 의미가 같은 프로젝트 블록만 지운다. 비교 방법: 버전별 `init` 기본값 목록을 두고, 정규화한 정책(`normalizeWorkPolicyConfig` 결과)의 hash를 비교한다. 사용자가 고친 블록은 남기고 보고한다. 적용 범위는 현재 프로젝트이고, `--all`은 registry의 모든 프로젝트다. `--dry-run`과 backup은 7.2절 4항과 같다. (3) `doctor`가 user 층을 가리는 프로젝트 블록을 finding으로 보인다 |
 | 처음 실행 | `init`과 `upgrade`는 `settings.yaml`이 없으면 만들지 묻지 않고 안내만 한다. 만들기는 위 명령으로 한다 |
 | 우선순위 | 지금 설계를 그대로 쓴다: 현재 지시 > Work별 > task harness > 프로젝트 > user > 제품 |
-| 기록 | contract snapshot의 `source_refs`에 home 경로를 쓰지 않는다. `user:settings.yaml`과 내용 hash만 쓴다. 예전 `policy.yaml`에서 읽었으면 `user:policy.yaml`을 그대로 쓴다. 이유: ledger는 공유될 수 있다. 기존 hash와 drift 판정을 바꾸지 않는다 |
+| 기록 | contract snapshot의 `source_refs`에 home 경로를 쓰지 않는다. `user:settings.yaml`과 내용 hash만 쓴다. 예전 `policy.yaml`에서 읽었으면 `user:policy.yaml`을 그대로 쓴다. 이유: ledger는 공유될 수 있다. 기존 hash와 drift 결과를 바꾸지 않는다 |
 | 열린 Work | 이미 열린 Work는 고정된 snapshot을 유지한다. 다음 contract revision에서 새 정책을 적용한다. 정책이 바뀌면 `status`가 drift로 보고한다 |
 | v1 Agentfile | user 층은 `Agentfile` 버전과 관계없이 적용한다 |
 | home을 프로젝트로 init | 프로젝트 root가 home이면 `init`은 거부한다. 이유: `~/.anamnesis/`가 사용자 설정 폴더와 프로젝트 상태 폴더를 함께 맡게 된다 |
