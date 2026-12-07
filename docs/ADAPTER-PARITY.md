@@ -57,6 +57,24 @@ Known implications:
   lock-scoped cursor mutation and a bounded boundary-ID FIFO make
   concurrent/retried events idempotent. Cursor still has no equivalent native
   lifecycle event.
+- The periodic checkpoint (`checkpoint` in `policy.yaml` or Agentfile
+  `settings.work_policy`) is native on Claude Code only. `PostToolBatch`
+  injects the configured prompt after the interval, the dedicated `Stop`
+  wrapper holds one stop while the linked Work has unfinished requirements
+  (opt-in `stop_continue`), and `anamnesis checkpoint wait` is the background
+  wake timer. Codex and Cursor have no equivalent batch boundary or block
+  decision wiring yet; there the user or agent can run
+  `anamnesis checkpoint wait` by hand. The table below is generated from
+  `CHECKPOINT_ADAPTER_SUPPORT` in `cli/src/adapters/parity.ts`.
+
+<!-- adapter-parity:checkpoint:start -->
+| Adapter | Batch injection | Stop continue | Wake timer |
+|---|---|---|---|
+| Claude Code | native | native | native |
+| Codex | unsupported | unsupported | manual |
+| Cursor | unsupported | unsupported | manual |
+<!-- adapter-parity:checkpoint:end -->
+
 - Codex project-local skill discovery was verified with `codex exec -C
   <tmp-project> --ignore-user-config --sandbox read-only` over
   `.codex/skills/anamnesis-smoke/SKILL.md`, which loaded the skill and returned

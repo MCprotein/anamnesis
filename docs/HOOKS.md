@@ -118,3 +118,53 @@ not fit, the foreground agent must retrieve `work status --json` before the
 visible briefing. The lock wait is bounded, so hook failure remains fail-open
 without weakening the already committed cursor state; the wrapper also bounds
 the foreground CLI child to 35 seconds.
+
+## Periodic checkpoint (Claude Code, opt-in)
+
+The checkpoint re-sends a check prompt that you write, so a long session
+re-reads its rules and its remaining work at a fixed interval. The model does
+the check each time; anamnesis only decides when to send the text.
+
+Set it in `~/.anamnesis/policy.yaml` (or `ANAMNESIS_HOME/policy.yaml`) for all
+projects, or in Agentfile `settings.work_policy.checkpoint` for one project.
+Each field is merged separately: project over user over product default.
+
+```yaml
+checkpoint:
+  enabled: true            # optional: a checkpoint section without it means true
+  interval: PT20M          # ISO duration, at least PT1M
+  prompt: |                # sent as written, at most 4,000 characters
+    1. Re-check the instructions you are following and fix any drift now.
+    2. Re-check the work status and the remaining tasks, report them briefly, and run the next action now.
+  stop_continue: false     # true: hold one Stop while the linked Work has open requirements
+  wake_timer: true         # mention `anamnesis checkpoint wait` in the Stop reason
+  max_unproductive: 3      # stop holding Stop after this many checks without progress
+```
+
+`anamnesis checkpoint show` prints the values in effect and the layer of each
+value. `anamnesis context policy configure --scope user --preset recommended`
+writes this section with `stop_continue: false`.
+
+Three points use the setting:
+
+1. `PostToolBatch`: when the interval has passed since the last checkpoint of
+   the session, the prompt text is added to the same hook output as the Work
+   briefing. It works without a linked Work.
+2. `Stop` (`work-checkpoint-stop.mjs`, only with `stop_continue: true`): the
+   hook returns `decision: block` once with the prompt text when the session
+   has a linked open Work with unfinished requirements and nothing waits for
+   the user. It never holds a stop when `stop_hook_active` is true, when the
+   last assistant message ends with `?`, twice in one turn, twice for the same
+   progress fingerprint (Work ledger head, Git `HEAD`, hash of
+   `git status --porcelain`), or after `max_unproductive` checks in a row
+   without progress.
+3. `anamnesis checkpoint wait [--for <ISO duration>] [--session <id>]`: a
+   background wake timer. It sleeps, re-reads the setting, and prints the
+   prompt text (nothing when the checkpoint is off). Claude Code wakes the
+   session when the background command ends. One timer runs per session.
+
+The wrappers send the CLI only the session ID, prompt ID, and booleans; the
+assistant message and transcript stay in the wrapper. Per-session timing lives
+in `.anamnesis/checkpoints/` under the Work state root, which ignores itself in
+Git, and keeps only a hash of the prompt. Child CLI processes run with
+`NO_COLOR=1` and without `FORCE_COLOR`.

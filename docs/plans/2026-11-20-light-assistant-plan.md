@@ -228,6 +228,70 @@ delegation:
 - 알리는 곳: `init`·`apply`·`update`·`upgrade` 출력의 경고 섹션, `doctor`의 finding, statusline의 경고 칩.
 - 자동으로 고치지 않는다. 이유: 다른 도구의 hook은 사용자의 설정이다.
 
+## 8a. W4a 주기 점검 checkpoint
+
+W4보다 먼저 한다. 이유: 교정 목록이 없어도 사용자가 쓴 점검 글 하나로 같은 효과의 대부분을 얻는다.
+
+### 8a.1 근거
+
+| 항목 | 내용 |
+|---|---|
+| 문제 1 | 긴 세션에서 lead가 규칙을 잊는다. 팀원이 조용히 쉬면 lead도 함께 멈춘다 |
+| 지금 방법 | 사용자가 같은 점검 글을 손으로 주기적으로 넣는다 |
+| 실측 | 비공개 세션 1개에서 점검 64회가 세션 입력 token의 2.5%였다. 그래서 매번 모델이 새로 확인하는 방식을 유지한다. CLI가 상태를 대신 계산하지 않는다 |
+| cron 한계 | Claude Code 예약 작업은 lead가 바쁘면 실행되지 않는다. 그래서 hook과 background 타이머를 쓴다 |
+
+### 8a.2 설정
+
+- 위치는 W1 정책 층과 같다: `~/.anamnesis/policy.yaml`(user)과 Agentfile `settings.work_policy`(project).
+- `checkpoint`는 Work 정책 정규화·hash·contract snapshot에 넣지 않는다. 이유: 넣으면 기존 정책 hash가 모두 바뀐다. 같은 파일을 별도 resolver(`cli/src/core/checkpoint_policy.ts`)로 읽는다.
+- 병합은 칸 단위다: 제품 < user < project. 영역(`mergeNormalized`) 단위가 아니다. 이유: 사용자가 `prompt`만 바꿔도 나머지 값을 유지한다.
+- `checkpoint` 영역이 있고 `enabled`가 없으면 켠 것으로 본다.
+- 제품 기본값은 꺼짐이다. `--preset recommended`는 주입만 켠다(`stop_continue: false`). Stop 막기는 사용자가 직접 켠다.
+
+```yaml
+checkpoint:
+  enabled: true
+  interval: PT20M          # ISO duration, PT1M 이상
+  prompt: |                # 그대로 주입한다. 4,000자 이하
+    1. Re-check the instructions you are following and fix any drift now.
+    2. Re-check the work status and the remaining tasks, report them briefly, and run the next action now.
+  stop_continue: false
+  wake_timer: true
+  max_unproductive: 3
+```
+
+### 8a.3 지점 (Claude Code)
+
+| 지점 | 동작 |
+|---|---|
+| 1. `PostToolBatch` | 세션의 마지막 점검 뒤 `interval`이 지나면 `prompt` 원문을 넣는다. Work briefing과 같은 hook 출력 하나로 합친다. 열린 Work가 없어도 동작한다 |
+| 2. `Stop` | `stop_continue`가 켜져 있고 조건을 모두 만족하면 `decision: block`을 1회 낸다. 이유 글은 `prompt` 원문, 질문 안내, 타이머 안내다 |
+| 3. `anamnesis checkpoint wait` | background 깨우기 타이머다. 기다린 뒤 설정을 다시 읽고 `prompt`를 출력한다. 꺼져 있으면 출력하지 않는다 |
+| 4. `anamnesis checkpoint show` | 적용 값과 칸마다 출처 층을 보인다. `doctor`에도 한 줄 보인다 |
+
+### 8a.4 안전장치
+
+1. `stop_hook_active`가 true면 막지 않는다.
+2. 마지막 assistant 글이 `?`로 끝나면 막지 않는다.
+3. 한 턴에 1회만 막는다.
+4. 같은 진행 fingerprint(Work ledger head, git HEAD, `git status --porcelain` hash)에서는 다시 막지 않는다.
+5. 진행 없는 점검이 `max_unproductive`번 이어지면 막기와 타이머를 멈춘다.
+6. Work가 닫혔거나, 남은 요구가 없거나, 사용자 결정을 기다리면(막힘, 충돌, review·delegation `ask`) 막지 않는다.
+7. 타이머 lock은 세션당 하나다. pid가 죽었거나 기다림 시간의 2배를 넘긴 lock은 정리한다.
+8. hook 하위 명령은 `NO_COLOR=1`로 실행하고 `FORCE_COLOR`를 지운다.
+9. wrapper는 assistant 글과 transcript를 CLI에 넘기지 않는다. 상태 파일에는 prompt 원문 대신 hash만 둔다.
+
+### 8a.5 Codex와 Cursor
+
+- 지원하지 않는다. 사용자나 에이전트가 `anamnesis checkpoint wait`를 직접 실행할 수 있다.
+- 지원 범위는 `cli/src/adapters/parity.ts`의 `CHECKPOINT_ADAPTER_SUPPORT`와 `docs/ADAPTER-PARITY.md`에 둔다.
+
+### 8a.6 확인하지 않은 사실
+
+- Claude Code Stop hook의 `decision: block`이 실제 세션에서 lead를 계속 진행시키는지 확인하지 않았다. 시험은 wrapper 출력 JSON만 확인한다.
+- background 명령이 끝날 때 Claude Code가 lead를 다시 호출하는지 확인하지 않았다.
+
 ## 9. W4 교정 목록과 hook 지점
 
 ### 9.1 교정 목록
