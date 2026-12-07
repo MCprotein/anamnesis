@@ -220,6 +220,18 @@ describe("checkpoint wait lock", () => {
 		expect(waitLockIsStale(holder, START + 120_001, () => true)).toBe(true);
 	});
 
+	it("keeps a fresh lock that it cannot read and leaves no temp file", () => {
+		const dir = tempDir();
+		const lockPath = path.join(dir, "wait.lock");
+		fs.writeFileSync(lockPath, "");
+		const mine = { ...holder, pid: 200 };
+		expect(acquireWaitLock(lockPath, mine, Date.now(), () => true)).toEqual({
+			holder: null,
+		});
+		expect(fs.readFileSync(lockPath, "utf8")).toBe("");
+		expect(fs.readdirSync(dir)).toEqual(["wait.lock"]);
+	});
+
 	it("replaces a stale lock", () => {
 		const lockPath = path.join(tempDir(), "wait.lock");
 		fs.writeFileSync(lockPath, JSON.stringify(holder));

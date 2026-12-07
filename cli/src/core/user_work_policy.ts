@@ -76,6 +76,7 @@ export function workPolicyBundle(
 export interface UserWorkPolicy {
 	path: string;
 	config: WorkPolicyConfig;
+	has_work_policy: boolean;
 	content_hash: string;
 	checkpoint?: CheckpointConfig;
 }
@@ -127,10 +128,12 @@ export function readUserWorkPolicy(
 		);
 	}
 	const document = parseUserPolicyDocument(content, filePath);
-	const config = workSectionsOf(document) ?? {};
+	const sections = workSectionsOf(document);
+	const config = sections ?? {};
 	return {
 		path: filePath,
 		config,
+		has_work_policy: sections !== undefined,
 		content_hash: hashWorkPolicyValue(config),
 		...(document.checkpoint ? { checkpoint: document.checkpoint } : {}),
 	};

@@ -266,31 +266,34 @@ checkpoint:
 | 지점 | 동작 |
 |---|---|
 | 1. `PostToolBatch` | 세션의 마지막 점검 뒤 `interval`이 지나면 `prompt` 원문을 넣는다. Work briefing과 같은 hook 출력 하나로 합친다. 열린 Work가 없어도 동작한다 |
-| 2. `Stop` | `stop_continue`가 켜져 있고 조건을 모두 만족하면 `decision: block`을 1회 낸다. 이유 글은 `prompt` 원문, 질문 안내, 타이머 안내다 |
+| 2. `Stop` | user `policy.yaml`의 `stop_continue`가 켜져 있으면 Work 유무와 관계없이 `decision: block`을 1회 낸다. 이유: 팀원이 조용히 쉬는 세션에는 열린 Work가 없는 경우가 많다. 이유 글은 `prompt` 원문, 질문 안내, 타이머 안내다 |
 | 3. `anamnesis checkpoint wait` | background 깨우기 타이머다. 기다린 뒤 설정을 다시 읽고 `prompt`를 출력한다. 꺼져 있으면 출력하지 않는다 |
 | 4. `anamnesis checkpoint show` | 적용 값과 칸마다 출처 층을 보인다. `doctor`에도 한 줄 보인다 |
 
 ### 8a.4 안전장치
 
 1. `stop_hook_active`가 true면 막지 않는다.
-2. 마지막 assistant 글이 `?`로 끝나면 막지 않는다.
+2. 마지막 assistant 글의 마지막 문단에 `?`가 있으면 막지 않는다. 물음표 없는 요청형 질문은 찾지 못한다.
 3. 한 턴에 1회만 막는다.
 4. 같은 진행 fingerprint(Work ledger head, git HEAD, `git status --porcelain` hash)에서는 다시 막지 않는다.
-5. 진행 없는 점검이 `max_unproductive`번 이어지면 막기와 타이머를 멈춘다.
-6. Work가 닫혔거나, 남은 요구가 없거나, 사용자 결정을 기다리면(막힘, 충돌, review·delegation `ask`) 막지 않는다.
-7. 타이머 lock은 세션당 하나다. pid가 죽었거나 기다림 시간의 2배를 넘긴 lock은 정리한다.
-8. hook 하위 명령은 `NO_COLOR=1`로 실행하고 `FORCE_COLOR`를 지운다.
-9. wrapper는 assistant 글과 transcript를 CLI에 넘기지 않는다. 상태 파일에는 prompt 원문 대신 hash만 둔다.
+5. 진행 없는 점검이 `max_unproductive`번 이어지면 막기와 타이머를 멈춘다. 진행이 바뀌면 횟수를 0으로 돌린다.
+6. 연결된 Work가 닫혔거나 사용자 결정을 기다리면(막힘, 충돌, review·delegation `ask`) 막지 않는다.
+7. user 층의 `enabled: false`는 항상 이긴다. `stop_continue`는 user 층이 켤 때만 켜진다. 이유: 공유 저장소의 Agentfile이 사용자 설정을 뒤집지 못하게 한다.
+8. 타이머 lock은 세션당 하나다. pid가 죽었거나 기다림 시간의 2배를 넘긴 lock은 정리한다.
+9. hook 하위 명령은 `NO_COLOR=1`로 실행하고 `FORCE_COLOR`를 지운다.
+10. wrapper는 assistant 글과 transcript를 CLI에 넘기지 않는다. 상태 파일에는 prompt 원문 대신 hash만 둔다.
 
 ### 8a.5 Codex와 Cursor
 
 - 지원하지 않는다. 사용자나 에이전트가 `anamnesis checkpoint wait`를 직접 실행할 수 있다.
 - 지원 범위는 `cli/src/adapters/parity.ts`의 `CHECKPOINT_ADAPTER_SUPPORT`와 `docs/ADAPTER-PARITY.md`에 둔다.
 
-### 8a.6 확인하지 않은 사실
+### 8a.6 확인한 사실과 확인하지 않은 사실
 
-- Claude Code Stop hook의 `decision: block`이 실제 세션에서 lead를 계속 진행시키는지 확인하지 않았다. 시험은 wrapper 출력 JSON만 확인한다.
-- background 명령이 끝날 때 Claude Code가 lead를 다시 호출하는지 확인하지 않았다.
+- 확인함(2026-12-07, 실제 Claude Code 세션): Stop `decision: block` 뒤 lead가 계속 진행한다.
+- 확인함: `run_in_background` 명령이 끝나면 lead가 다시 깨어난다.
+- 확인함: Stop 입력에 `last_assistant_message`와 `stop_hook_active`가 온다.
+- 확인하지 않음: Stop 입력의 `prompt_id`. 없으면 턴 검사를 건너뛰고 진행 fingerprint 검사가 반복 막기를 막는다.
 
 ## 9. W4 교정 목록과 hook 지점
 

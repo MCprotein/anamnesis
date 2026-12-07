@@ -89,7 +89,7 @@ export function collectWorkPolicyLayers(
 		});
 	}
 	const user = readUserWorkPolicy(env);
-	if (user) layers.push(userWorkPolicyLayer(user));
+	if (user?.has_work_policy) layers.push(userWorkPolicyLayer(user));
 	return layers;
 }
 

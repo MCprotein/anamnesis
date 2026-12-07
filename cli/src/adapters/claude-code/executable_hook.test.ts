@@ -1521,6 +1521,7 @@ describe("work-checkpoint-stop.mjs (claude-code)", () => {
       { stop_hook_active: true },
       { last_assistant_message: "Which option should I use?" },
       { last_assistant_message: "어느 쪽으로 할까요？ " },
+      { last_assistant_message: "Done.\n\nShould I merge? Reply when ready." },
       { agent_id: "child-1" },
     ]) {
       const result = run(configured, payload);
@@ -1528,9 +1529,19 @@ describe("work-checkpoint-stop.mjs (claude-code)", () => {
       expect(result.stdout).toBe("");
       expect(fs.existsSync(configured.marker)).toBe(false);
     }
-    const off = setup(null);
-    expect(run(off, {}).stdout).toBe("");
-    expect(fs.existsSync(off.marker)).toBe(false);
+    for (const policy of [null, "checkpoint:\n  prompt: Check now.\n"]) {
+      const off = setup(policy);
+      expect(run(off, {}).stdout).toBe("");
+      expect(fs.existsSync(off.marker)).toBe(false);
+    }
+  });
+
+  it("holds the stop when only an earlier paragraph has a question mark", () => {
+    const fixture = setup("checkpoint:\n  stop_continue: true\n");
+    const result = run(fixture, {
+      last_assistant_message: "Why did it fail?\n\nI fixed it and pushed.",
+    });
+    expect(JSON.parse(result.stdout).decision).toBe("block");
   });
 
   it("stays silent when the CLI allows the stop", () => {

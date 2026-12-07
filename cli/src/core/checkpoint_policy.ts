@@ -35,12 +35,11 @@ export function mergeCheckpointLayers(
 	const sources = Object.fromEntries(
 		CHECKPOINT_FIELDS.map((field) => [field, CheckpointSource.Product]),
 	) as CheckpointSources;
+	let lastSection: CheckpointSource | null = null;
 	for (const layer of lowToHigh) {
 		if (!layer.config) continue;
-		const config: CheckpointConfig = {
-			...layer.config,
-			enabled: layer.config.enabled ?? true,
-		};
+		lastSection = layer.source;
+		const config: CheckpointConfig = layer.config;
 		const defined = Object.fromEntries(
 			Object.entries(config).filter(([, value]) => value !== undefined),
 		) as Partial<CheckpointPolicy>;
@@ -48,6 +47,24 @@ export function mergeCheckpointLayers(
 		for (const field of CHECKPOINT_FIELDS) {
 			if (config[field] !== undefined) sources[field] = layer.source;
 		}
+	}
+	if (lastSection !== null && sources.enabled === CheckpointSource.Product) {
+		policy.enabled = true;
+		sources.enabled = lastSection;
+	}
+	const user = lowToHigh.find(
+		(layer) => layer.source === CheckpointSource.User,
+	)?.config;
+	if (user?.enabled === false) {
+		policy.enabled = false;
+		sources.enabled = CheckpointSource.User;
+	}
+	if (policy.stop_continue && user?.stop_continue !== true) {
+		policy.stop_continue = false;
+		sources.stop_continue =
+			user?.stop_continue === false
+				? CheckpointSource.User
+				: CheckpointSource.Product;
 	}
 	return { policy, sources };
 }

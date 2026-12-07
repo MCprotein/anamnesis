@@ -94,6 +94,56 @@ describe("checkpoint policy", () => {
 		});
 	});
 
+	it("never lets a project layer turn on a checkpoint the user turned off", () => {
+		const resolved = mergeCheckpointLayers([
+			{ source: CheckpointSource.User, config: { enabled: false } },
+			{ source: CheckpointSource.Project, config: { prompt: "Project text." } },
+		]);
+		expect(resolved.policy.enabled).toBe(false);
+		expect(resolved.sources.enabled).toBe(CheckpointSource.User);
+		const explicit = mergeCheckpointLayers([
+			{ source: CheckpointSource.User, config: { enabled: false } },
+			{ source: CheckpointSource.Project, config: { enabled: true } },
+		]);
+		expect(explicit.policy.enabled).toBe(false);
+	});
+
+	it("turns on from a project-only section when no layer sets enabled", () => {
+		const resolved = mergeCheckpointLayers([
+			{ source: CheckpointSource.User, config: undefined },
+			{ source: CheckpointSource.Project, config: { prompt: "Project text." } },
+		]);
+		expect(resolved.policy.enabled).toBe(true);
+		expect(resolved.sources.enabled).toBe(CheckpointSource.Project);
+	});
+
+	it("turns on stop_continue only when the user layer sets it", () => {
+		const projectOnly = mergeCheckpointLayers([
+			{ source: CheckpointSource.User, config: { prompt: "x" } },
+			{ source: CheckpointSource.Project, config: { stop_continue: true } },
+		]);
+		expect(projectOnly.policy.stop_continue).toBe(false);
+		expect(projectOnly.sources.stop_continue).toBe(CheckpointSource.Product);
+		const userOn = mergeCheckpointLayers([
+			{ source: CheckpointSource.User, config: { stop_continue: true } },
+			{ source: CheckpointSource.Project, config: { prompt: "x" } },
+		]);
+		expect(userOn.policy.stop_continue).toBe(true);
+		expect(userOn.sources.stop_continue).toBe(CheckpointSource.User);
+		const projectOff = mergeCheckpointLayers([
+			{ source: CheckpointSource.User, config: { stop_continue: true } },
+			{ source: CheckpointSource.Project, config: { stop_continue: false } },
+		]);
+		expect(projectOff.policy.stop_continue).toBe(false);
+		expect(projectOff.sources.stop_continue).toBe(CheckpointSource.Project);
+	});
+
+	it("adds no user Work policy layer when policy.yaml has only checkpoint", () => {
+		const env = writeUserPolicy(tempDir(), "checkpoint:\n  prompt: Check now.\n");
+		expect(readUserWorkPolicy(env)?.has_work_policy).toBe(false);
+		expect(collectWorkPolicyLayers(tempDir(), env)).toEqual([]);
+	});
+
 	it("keeps an explicit enabled: false in the same layer", () => {
 		const resolved = mergeCheckpointLayers([
 			{ source: CheckpointSource.User, config: { enabled: false, prompt: "x" } },

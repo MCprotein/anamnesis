@@ -126,8 +126,7 @@ re-reads its rules and its remaining work at a fixed interval. The model does
 the check each time; anamnesis only decides when to send the text.
 
 Set it in `~/.anamnesis/policy.yaml` (or `ANAMNESIS_HOME/policy.yaml`) for all
-projects, or in Agentfile `settings.work_policy.checkpoint` for one project.
-Each field is merged separately: project over user over product default.
+projects. This is the recommended place.
 
 ```yaml
 checkpoint:
@@ -136,10 +135,42 @@ checkpoint:
   prompt: |                # sent as written, at most 4,000 characters
     1. Re-check the instructions you are following and fix any drift now.
     2. Re-check the work status and the remaining tasks, report them briefly, and run the next action now.
-  stop_continue: false     # true: hold one Stop while the linked Work has open requirements
+  stop_continue: false     # true: hold one Stop for a check (user layer only)
   wake_timer: true         # mention `anamnesis checkpoint wait` in the Stop reason
   max_unproductive: 3      # stop holding Stop after this many checks without progress
 ```
+
+One project can also set it in the Agentfile:
+
+```yaml
+settings:
+  work_policy:
+    checkpoint:
+      interval: PT30M
+      prompt: |
+        Re-check this project's release rules before the next step.
+```
+
+Merge rules:
+
+1. Each field is merged separately: project over user over product default.
+2. When no layer sets `enabled` and at least one layer has a `checkpoint`
+   section, the checkpoint is on.
+3. `enabled: false` in `policy.yaml` always wins. A project Agentfile cannot
+   turn on a checkpoint that you turned off.
+4. `stop_continue` is on only when `policy.yaml` sets it to `true`. A project
+   Agentfile can turn it off but cannot turn it on.
+
+Warning: a project Agentfile `prompt` is text from the repository, and the hook
+injects it into your session as written. A shared repository can therefore put
+instructions into your session when your checkpoint is on. Rules 3 and 4 limit
+this: you can turn the checkpoint off for all projects, and a repository cannot
+hold your stops. Read the project prompt with `anamnesis checkpoint show`.
+
+Compatibility: anamnesis 1.26 and earlier validate Agentfile
+`settings.work_policy` strictly and reject an Agentfile that has `checkpoint`.
+Prefer `policy.yaml` while other users of a shared repository may run an older
+CLI.
 
 `anamnesis checkpoint show` prints the values in effect and the layer of each
 value. `anamnesis context policy configure --scope user --preset recommended`
@@ -150,14 +181,24 @@ Three points use the setting:
 1. `PostToolBatch`: when the interval has passed since the last checkpoint of
    the session, the prompt text is added to the same hook output as the Work
    briefing. It works without a linked Work.
-2. `Stop` (`work-checkpoint-stop.mjs`, only with `stop_continue: true`): the
-   hook returns `decision: block` once with the prompt text when the session
-   has a linked open Work with unfinished requirements and nothing waits for
-   the user. It never holds a stop when `stop_hook_active` is true, when the
-   last assistant message ends with `?`, twice in one turn, twice for the same
-   progress fingerprint (Work ledger head, Git `HEAD`, hash of
-   `git status --porcelain`), or after `max_unproductive` checks in a row
-   without progress.
+2. `Stop` (`work-checkpoint-stop.mjs`, only with `stop_continue: true` in
+   `policy.yaml`): the hook returns `decision: block` once with the prompt
+   text, with or without a linked Work. This covers a lead that stops while
+   teammates or subagents are idle. It does not hold a stop when:
+   - `stop_hook_active` is true;
+   - the last paragraph of the last assistant message (the text after the
+     last blank line) has `?` or `？`;
+   - a linked Work is closed or waits for the user (blocked requirement, open
+     conflict, review or delegation `ask`);
+   - this turn was already held;
+   - the progress fingerprint (Work ledger head, Git `HEAD`, hash of
+     `git status --porcelain`) is the same as at the last hold;
+   - `max_unproductive` checks in a row showed no progress. A progress change
+     resets this count.
+
+   Limit: a request for a user answer without a question mark (for example
+   "Tell me which option to use.") is not detected. End such a message with a
+   question mark.
 3. `anamnesis checkpoint wait [--for <ISO duration>] [--session <id>]`: a
    background wake timer. It sleeps, re-reads the setting, and prints the
    prompt text (nothing when the checkpoint is off). Claude Code wakes the

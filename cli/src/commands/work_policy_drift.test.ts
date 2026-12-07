@@ -152,6 +152,17 @@ describe("unlinked session hook with a user-only policy", () => {
 });
 
 describe("Work policy drift", () => {
+	it("keeps provenance unchanged when policy.yaml holds only a checkpoint section", () => {
+		writeProjectPolicy(RECOMMENDED);
+		createWork(mutation());
+		writeUserPolicy("checkpoint:\n  prompt: Check now.\n");
+		expect(status().policy_drift).toMatchObject({
+			drifted: false,
+			policy_changed: false,
+			provenance_changed: false,
+		});
+	});
+
 	it("does not report drift when only the policy source changes", () => {
 		writeProjectPolicy(RECOMMENDED);
 		createWork(mutation());

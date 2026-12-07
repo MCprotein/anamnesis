@@ -16,7 +16,12 @@ import {
 	handleCheckpointPostToolBatch,
 	handleCheckpointStop,
 } from "./checkpoint_hook.js";
-import { createWork, transitionWork, type WorkMutationInput } from "./work.js";
+import {
+	closeWork,
+	createWork,
+	transitionWork,
+	type WorkMutationInput,
+} from "./work.js";
 import { deriveWorkHookCursorId } from "./work_hook.js";
 
 const roots: string[] = [];
@@ -45,14 +50,15 @@ function fixture(checkpoint: Record<string, unknown> | null): {
 			project: { name: "checkpoint-hook-test" },
 			tools: ["claude-code"],
 			fragments: [],
-			settings: {
-				work_policy: {
-					reconciliation: { preset: "off" },
-					...(checkpoint ? { checkpoint } : {}),
-				},
-			},
+			settings: { work_policy: { reconciliation: { preset: "off" } } },
 		}),
 	);
+	if (checkpoint) {
+		fs.writeFileSync(
+			path.join(home, "policy.yaml"),
+			YAML.stringify({ checkpoint }),
+		);
+	}
 	return { root, env: { ANAMNESIS_HOME: home } };
 }
 
@@ -228,9 +234,29 @@ describe("checkpoint Stop", () => {
 		expect(stop(root, env).reason).toBe(CheckpointStopReason.StopContinueOff);
 	});
 
-	it("does not block without a linked Work", () => {
+	it("blocks once without a linked Work", () => {
 		const { root, env } = fixture(stopOn);
-		expect(stop(root, env).reason).toBe(CheckpointStopReason.NoLinkedWork);
+		const first = stop(root, env);
+		expect(first.decision).toBe(CheckpointStopDecision.Block);
+		expect(first.block_reason).toContain("Check the rules.");
+		expect(stop(root, env, { prompt_id: "prompt-2" }).reason).toBe(
+			CheckpointStopReason.SameProgress,
+		);
+	});
+
+	it("does not block while a project layer alone sets stop_continue", () => {
+		const { root, env } = fixture({ prompt: "x" });
+		fs.writeFileSync(
+			path.join(root, "Agentfile"),
+			YAML.stringify({
+				version: 2,
+				project: { name: "checkpoint-hook-test" },
+				tools: ["claude-code"],
+				fragments: [],
+				settings: { work_policy: { checkpoint: { stop_continue: true } } },
+			}),
+		);
+		expect(stop(root, env).reason).toBe(CheckpointStopReason.StopContinueOff);
 	});
 
 	it("blocks once for an open Work with remaining requirements", () => {
@@ -295,10 +321,10 @@ describe("checkpoint Stop", () => {
 		);
 	});
 
-	it("does not block when the Work has no remaining requirements", () => {
+	it("does not block when the linked Work is closed", () => {
 		const { root, env } = fixture(stopOn);
 		const head = linkWork(root, "session-1");
-		transitionWork(
+		const verified = transitionWork(
 			mutation(root, {
 				expected_head: head,
 				event_id: "evt_verify",
@@ -313,17 +339,54 @@ describe("checkpoint Stop", () => {
 				source_stdin: undefined,
 			}),
 		);
-		expect(stop(root, env).reason).toBe(
-			CheckpointStopReason.NoRemainingRequirements,
+		expect(stop(root, env).decision).toBe(CheckpointStopDecision.Block);
+		closeWork({
+			project_root: root,
+			work_id: "wu_checkpoint",
+			event_id: "evt_close",
+			occurred_at: "2026-12-01T00:40:00.000Z",
+			expected_head: verified.projection.ledger_head,
+			expected_contract_revision: verified.projection.contract_revision,
+			expected_contract_hash: verified.projection.contract_hash ?? "",
+			draft: Buffer.from(
+				YAML.stringify({
+					lifecycle: "completed",
+					authority: {
+						kind: "delegated_objective_completion",
+						source_event_id: "src_create",
+						authority_ref: "user-request:complete-objective",
+					},
+					evidence_refs: ["test:checkpoint-close"],
+				}),
+			),
+		});
+		expect(stop(root, env, { prompt_id: "prompt-2" }).reason).toBe(
+			CheckpointStopReason.WorkNotOpen,
 		);
 	});
 
 	it("stops blocking after max_unproductive checks without progress", () => {
 		const { root, env } = fixture({ ...stopOn, max_unproductive: 1 });
-		linkWork(root, "session-1");
+		const head = linkWork(root, "session-1");
 		batch(root, env, "2026-12-01T00:00:00.000Z");
 		batch(root, env, "2026-12-01T00:20:00.000Z");
 		batch(root, env, "2026-12-01T00:40:00.000Z");
 		expect(stop(root, env).reason).toBe(CheckpointStopReason.Unproductive);
+		transitionWork(
+			mutation(root, {
+				expected_head: head,
+				event_id: "evt_progress_after_pause",
+				occurred_at: "2026-12-01T00:50:00.000Z",
+				draft: Buffer.from(
+					YAML.stringify({
+						requirement_id: "req_a",
+						status: "in_progress",
+						evidence_refs: [],
+					}),
+				),
+				source_stdin: undefined,
+			}),
+		);
+		expect(stop(root, env).decision).toBe(CheckpointStopDecision.Block);
 	});
 });

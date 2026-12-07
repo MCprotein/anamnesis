@@ -147,11 +147,14 @@ export async function waitCheckpoint(
 		started_at: new Date(clock()).toISOString(),
 		duration_ms: durationMs,
 	};
-	const holder = acquireWaitLock(lockPath, record, clock(), isAlive);
-	if (holder) {
+	const held = acquireWaitLock(lockPath, record, clock(), isAlive);
+	if (held) {
+		const owner = held.holder
+			? `pid ${held.holder.pid}, since ${held.holder.started_at}`
+			: "lock file unreadable";
 		return {
 			status: CheckpointWaitStatus.AlreadyRunning,
-			output: `anamnesis checkpoint: a wait timer is already running (pid ${holder.pid}, since ${holder.started_at}); no second timer started.`,
+			output: `anamnesis checkpoint: a wait timer is already running (${owner}); no second timer started.`,
 			lock_path: lockPath,
 		};
 	}
@@ -206,31 +209,50 @@ export async function waitCheckpoint(
 	};
 }
 
+export interface WaitLockHeld {
+	holder: WaitLock | null;
+}
+
 export function acquireWaitLock(
 	lockPath: string,
 	record: WaitLock,
 	nowMs: number,
 	isAlive: (pid: number) => boolean,
-): WaitLock | null {
-	for (let attempt = 0; attempt < 2; attempt += 1) {
-		try {
-			const fd = fs.openSync(lockPath, "wx");
+): WaitLockHeld | null {
+	const temp = `${lockPath}.${record.pid}.${nowMs}.tmp`;
+	fs.writeFileSync(temp, `${JSON.stringify(record)}\n`, "utf8");
+	try {
+		for (let attempt = 0; attempt < 2; attempt += 1) {
 			try {
-				fs.writeFileSync(fd, `${JSON.stringify(record)}\n`, "utf8");
-			} finally {
-				fs.closeSync(fd);
+				// comment: link fails when the lock exists, so a complete lock file appears in one step.
+				fs.linkSync(temp, lockPath);
+				return null;
+			} catch (error) {
+				if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
 			}
-			return null;
-		} catch (error) {
-			if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+			const holder = readWaitLock(lockPath);
+			const stale = holder
+				? waitLockIsStale(holder, nowMs, isAlive)
+				: unreadableLockIsStale(lockPath, nowMs, record.duration_ms);
+			if (!stale) return { holder };
+			fs.rmSync(lockPath, { force: true });
 		}
-		const holder = readWaitLock(lockPath);
-		if (holder && !waitLockIsStale(holder, nowMs, isAlive)) return holder;
-		fs.rmSync(lockPath, { force: true });
+		return { holder: readWaitLock(lockPath) };
+	} finally {
+		fs.rmSync(temp, { force: true });
 	}
-	const holder = readWaitLock(lockPath);
-	if (holder) return holder;
-	throw new Error(`cannot acquire checkpoint wait lock: ${lockPath}`);
+}
+
+function unreadableLockIsStale(
+	lockPath: string,
+	nowMs: number,
+	durationMs: number,
+): boolean {
+	try {
+		return nowMs - fs.statSync(lockPath).mtimeMs > durationMs * 2;
+	} catch {
+		return true;
+	}
 }
 
 export function waitLockIsStale(

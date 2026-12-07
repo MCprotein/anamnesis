@@ -55,9 +55,7 @@ export const CheckpointStopReason = {
 	EndsWithQuestion: "ends_with_question",
 	Disabled: "disabled",
 	StopContinueOff: "stop_continue_off",
-	NoLinkedWork: "no_linked_work",
 	WorkNotOpen: "work_not_open",
-	NoRemainingRequirements: "no_remaining_requirements",
 	WaitingForUser: "waiting_for_user",
 	AlreadyBlockedThisTurn: "already_blocked_this_turn",
 	SameProgress: "same_progress",
@@ -201,8 +199,7 @@ export function handleCheckpointStop(
 		if (!policy.stop_continue) return allow(CheckpointStopReason.StopContinueOff);
 		const session = sessionContext(input, sessionId);
 		const projection = linkedWorkProjection(input, session);
-		if (!projection) return allow(CheckpointStopReason.NoLinkedWork);
-		const workReason = stopWorkReason(projection);
+		const workReason = projection ? stopWorkReason(projection) : null;
 		if (workReason) return allow(workReason);
 		const current =
 			readCheckpointSessionState(session.state.state_root, session.key) ??
@@ -212,13 +209,17 @@ export function handleCheckpointStop(
 		if (turnKey !== null && current.last_block_turn === turnKey) {
 			return allow(CheckpointStopReason.AlreadyBlockedThisTurn);
 		}
-		if (current.unproductive_count >= policy.max_unproductive) {
-			return allow(CheckpointStopReason.Unproductive);
-		}
 		const progress = checkpointProgressFingerprint({
 			project_root: input.project_root,
-			ledger_head: projection.ledger_head,
+			ledger_head: projection?.ledger_head ?? null,
 		});
+		const unproductive =
+			current.progress_at_checkpoint === progress
+				? current.unproductive_count
+				: 0;
+		if (unproductive >= policy.max_unproductive) {
+			return allow(CheckpointStopReason.Unproductive);
+		}
 		if (current.last_block_progress === progress) {
 			return allow(CheckpointStopReason.SameProgress);
 		}
@@ -261,7 +262,7 @@ export function renderStopReason(
 			? "anamnesis checkpoint wait"
 			: `anamnesis checkpoint wait --session ${shellQuote(sessionId)}`;
 	return [
-		"anamnesis checkpoint (Stop): the linked Work still has unfinished requirements, so this stop is held once.",
+		"anamnesis checkpoint (Stop): this stop is held once so you can check the work before you stop.",
 		policy.prompt.trimEnd(),
 		"If you need the user's answer, leave the question and stop.",
 		...(policy.wake_timer
@@ -277,12 +278,6 @@ export function stopWorkReason(
 ): CheckpointStopReason | null {
 	if (projection.lifecycle !== "open") return CheckpointStopReason.WorkNotOpen;
 	const progress = projection.progress;
-	if (
-		progress.pending + progress.in_progress + progress.implemented_unverified ===
-		0
-	) {
-		return CheckpointStopReason.NoRemainingRequirements;
-	}
 	const waitingForUser =
 		progress.blocked > 0 ||
 		projection.conflicts.length > 0 ||

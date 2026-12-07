@@ -1,25 +1,12 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import {
-  accessSync,
-  constants,
-  existsSync,
-  readFileSync,
-  realpathSync,
-} from "node:fs";
+import { accessSync, constants, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
+import { delimiter, isAbsolute, join, resolve } from "node:path";
 
 const MAX_STABLE_ID_LENGTH = 512;
-const AGENTFILE_NAMES = [
-  "Agentfile",
-  "agentfile.yaml",
-  "agentfile.yml",
-  ".anamnesis/agentfile.yaml",
-];
-const CHECKPOINT_KEY = /(^|[\s{,])checkpoint\s*:/m;
-const QUESTION_END = /[?？]$/u;
+const STOP_CONTINUE_ON = /(^|[\s{,])stop_continue\s*:\s*true\b/m;
+const QUESTION_MARK = /[?？]/u;
 
 function isExecutable(candidate) {
   if (!candidate) return false;
@@ -92,64 +79,21 @@ async function readPayload() {
   }
 }
 
-function findGitMarker(start) {
-  let current = start;
-  while (true) {
-    if (existsSync(join(current, ".git"))) return true;
-    const parent = dirname(current);
-    if (parent === current) return false;
-    current = parent;
-  }
-}
-
-function canonicalStateRoot(projectRoot) {
-  if (!findGitMarker(projectRoot)) {
-    try {
-      return join(realpathSync(projectRoot), ".anamnesis");
-    } catch {
-      return null;
-    }
-  }
-  const git = spawnSync(
-    "git",
-    ["-C", projectRoot, "worktree", "list", "--porcelain", "-z"],
-    { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 500 },
-  );
-  if (!git.error && git.status === 0) {
-    const first = git.stdout
-      .split("\0")
-      .find((entry) => entry.startsWith("worktree "))
-      ?.slice("worktree ".length);
-    return first ? join(realpathSync(first), ".anamnesis") : null;
-  }
-  return null;
-}
-
-function sessionCursorMayExist(projectRoot, sessionId) {
-  if (process.env.ANAMNESIS_BIN) return true;
-  const stateRoot = canonicalStateRoot(projectRoot);
-  if (!stateRoot) return true;
-  const digest = createHash("sha256")
-    .update(`claude\0${sessionId}`, "utf8")
-    .digest("hex");
-  return existsSync(join(stateRoot, "work-cursors", `hook_${digest}.yaml`));
-}
-
-// comment: a text match only skips the CLI launch; the CLI parses and validates the policy.
-function checkpointConfigured(projectRoot) {
+// comment: only the user layer can turn on stop_continue; a text match skips the CLI launch and the CLI validates the policy.
+function stopContinueConfigured() {
   const home = process.env.ANAMNESIS_HOME
     ? resolve(process.env.ANAMNESIS_HOME)
     : join(homedir(), ".anamnesis");
-  return [
-    join(home, "policy.yaml"),
-    ...AGENTFILE_NAMES.map((name) => join(projectRoot, name)),
-  ].some((file) => {
-    try {
-      return CHECKPOINT_KEY.test(readFileSync(file, "utf8"));
-    } catch {
-      return false;
-    }
-  });
+  try {
+    return STOP_CONTINUE_ON.test(readFileSync(join(home, "policy.yaml"), "utf8"));
+  } catch {
+    return false;
+  }
+}
+
+function lastParagraphAsks(message) {
+  const paragraphs = safeString(message).trimEnd().split(/\n[ \t]*\n/u);
+  return QUESTION_MARK.test(paragraphs[paragraphs.length - 1] ?? "");
 }
 
 function childEnv() {
@@ -163,16 +107,13 @@ async function main() {
   if (Object.hasOwn(payload, "agent_id")) return;
   if (payload.stop_hook_active === true) return;
   if (!validStableId(payload.session_id)) return;
-  if (QUESTION_END.test(safeString(payload.last_assistant_message).trimEnd())) {
-    return;
-  }
+  if (lastParagraphAsks(payload.last_assistant_message)) return;
+  if (!stopContinueConfigured()) return;
   const projectRoot = resolve(
     safeString(payload.cwd).trim() ||
       process.env.CLAUDE_PROJECT_DIR ||
       process.cwd(),
   );
-  if (!checkpointConfigured(projectRoot)) return;
-  if (!sessionCursorMayExist(projectRoot, payload.session_id)) return;
   const executable = findExecutable(projectRoot);
   if (!executable) return;
   const envelope = {
