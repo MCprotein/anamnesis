@@ -30,6 +30,8 @@ describe("checkpoint scenario simulation", () => {
 		expect(result.scenarios.every((item) => item.within_bound)).toBe(true);
 		expect(steady?.wakes).toBeGreaterThan(result.policy.max_idle_wakes);
 		expect(steady?.end_state).toBe("session ended while a wait ran");
+		expect(steady?.stop_blocks).toBe(1);
+		expect(nightBusy?.stop_blocks).toBe(1);
 		expect(quiet?.wakes_after_event).toBe(result.policy.max_idle_wakes + 1);
 		expect(quiet?.events.at(-2)?.detail).toBe("woke_idle_paused");
 		expect(partial?.wakes).toBe(result.policy.max_idle_wakes);

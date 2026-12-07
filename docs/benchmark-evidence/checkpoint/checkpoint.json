@@ -1,6 +1,6 @@
 {
   "schemaVersion": "anamnesis.checkpoint_benchmark.v1",
-  "generatedAt": "2026-12-07T04:25:38.479Z",
+  "generatedAt": "2026-12-07T04:29:37.456Z",
   "environment": {
     "node": "v26.12.1",
     "platform": "darwin",
@@ -10,7 +10,7 @@
     "cpu_count": 18,
     "memory_gib": 64,
     "git_version": "git version 2.50.1 (Apple Git-155)",
-    "commit": "95681f61a32ca597b7fd11fd0c0c64236f2e1875",
+    "commit": "c7bb20d0e467517268ce345ce741c81ed9a0e1c0",
     "worktree_dirty": false
   },
   "hookCost": {
@@ -29,17 +29,17 @@
         "cli_launches": 0,
         "output_mismatches": 0,
         "ok": true,
-        "p50_ms": 18.9,
-        "p95_ms": 22.3,
-        "mean_ms": 19.4,
-        "min_ms": 17.4,
-        "max_ms": 24.6,
+        "p50_ms": 19.1,
+        "p95_ms": 21.3,
+        "mean_ms": 19.1,
+        "min_ms": 16.5,
+        "max_ms": 22.5,
         "round_p50_ms": [
-          18.4,
-          19.1,
-          19.1
+          18.9,
+          20.4,
+          17.9
         ],
-        "round_p50_spread_ms": 0.7
+        "round_p50_spread_ms": 2.5
       },
       {
         "id": "work_briefing_fast_path",
@@ -52,17 +52,17 @@
         "cli_launches": 0,
         "output_mismatches": 0,
         "ok": true,
-        "p50_ms": 37.1,
-        "p95_ms": 41.5,
-        "mean_ms": 37.6,
-        "min_ms": 34.6,
-        "max_ms": 43.4,
+        "p50_ms": 37.2,
+        "p95_ms": 42.2,
+        "mean_ms": 37.5,
+        "min_ms": 33.7,
+        "max_ms": 43.6,
         "round_p50_ms": [
-          35.6,
-          36.9,
-          39.7
+          37.6,
+          36.6,
+          37.3
         ],
-        "round_p50_spread_ms": 4.1
+        "round_p50_spread_ms": 1
       },
       {
         "id": "work_briefing_cli",
@@ -75,17 +75,17 @@
         "cli_launches": 60,
         "output_mismatches": 0,
         "ok": true,
-        "p50_ms": 173.9,
-        "p95_ms": 182.4,
-        "mean_ms": 174.1,
-        "min_ms": 161.3,
-        "max_ms": 186.3,
+        "p50_ms": 163.6,
+        "p95_ms": 175.8,
+        "mean_ms": 165.1,
+        "min_ms": 155.1,
+        "max_ms": 187.8,
         "round_p50_ms": [
-          175.7,
-          168.8,
-          176.3
+          168.9,
+          162.1,
+          161.3
         ],
-        "round_p50_spread_ms": 7.5
+        "round_p50_spread_ms": 7.6
       },
       {
         "id": "batch_no_checkpoint",
@@ -98,17 +98,17 @@
         "cli_launches": 0,
         "output_mismatches": 0,
         "ok": true,
-        "p50_ms": 35,
+        "p50_ms": 31.7,
         "p95_ms": 36.9,
-        "mean_ms": 35,
-        "min_ms": 32.7,
-        "max_ms": 38.6,
+        "mean_ms": 32.7,
+        "min_ms": 30,
+        "max_ms": 39.3,
         "round_p50_ms": [
-          35.1,
-          34.9,
-          34.8
+          33.2,
+          31.5,
+          31.5
         ],
-        "round_p50_spread_ms": 0.3
+        "round_p50_spread_ms": 1.7
       },
       {
         "id": "batch_enabled_not_due",
@@ -121,17 +121,17 @@
         "cli_launches": 0,
         "output_mismatches": 0,
         "ok": true,
-        "p50_ms": 42.8,
-        "p95_ms": 45.4,
-        "mean_ms": 43.1,
-        "min_ms": 40.2,
-        "max_ms": 46.7,
+        "p50_ms": 40.2,
+        "p95_ms": 46.6,
+        "mean_ms": 41,
+        "min_ms": 37.5,
+        "max_ms": 48.2,
         "round_p50_ms": [
-          42,
-          42.7,
-          43.2
+          45,
+          38.7,
+          39.6
         ],
-        "round_p50_spread_ms": 1.2
+        "round_p50_spread_ms": 6.3
       },
       {
         "id": "batch_due_injects",
@@ -144,17 +144,17 @@
         "cli_launches": 60,
         "output_mismatches": 0,
         "ok": true,
-        "p50_ms": 179.2,
-        "p95_ms": 184.2,
-        "mean_ms": 178.2,
-        "min_ms": 166.4,
-        "max_ms": 193.9,
+        "p50_ms": 166.3,
+        "p95_ms": 183.1,
+        "mean_ms": 168.9,
+        "min_ms": 158.7,
+        "max_ms": 185.8,
         "round_p50_ms": [
-          173.6,
-          180.9,
-          180.2
+          169.7,
+          162.7,
+          166.9
         ],
-        "round_p50_spread_ms": 7.3
+        "round_p50_spread_ms": 7
       },
       {
         "id": "stop_no_checkpoint",
@@ -167,17 +167,17 @@
         "cli_launches": 0,
         "output_mismatches": 0,
         "ok": true,
-        "p50_ms": 22.8,
-        "p95_ms": 23.9,
-        "mean_ms": 22.8,
-        "min_ms": 20.9,
-        "max_ms": 26,
+        "p50_ms": 21.8,
+        "p95_ms": 25.4,
+        "mean_ms": 22.3,
+        "min_ms": 19.6,
+        "max_ms": 28.9,
         "round_p50_ms": [
-          23,
           23.1,
-          22.6
+          21.9,
+          20.7
         ],
-        "round_p50_spread_ms": 0.5
+        "round_p50_spread_ms": 2.4
       },
       {
         "id": "stop_continue_off",
@@ -190,15 +190,15 @@
         "cli_launches": 0,
         "output_mismatches": 0,
         "ok": true,
-        "p50_ms": 23.4,
-        "p95_ms": 25.4,
-        "mean_ms": 23.4,
-        "min_ms": 21.3,
-        "max_ms": 29.2,
+        "p50_ms": 21.4,
+        "p95_ms": 23.7,
+        "mean_ms": 21.7,
+        "min_ms": 20,
+        "max_ms": 25.4,
         "round_p50_ms": [
-          23.4,
-          23.7,
-          22.6
+          22.1,
+          21,
+          21.4
         ],
         "round_p50_spread_ms": 1.1
       },
@@ -213,17 +213,17 @@
         "cli_launches": 0,
         "output_mismatches": 0,
         "ok": true,
-        "p50_ms": 22.6,
-        "p95_ms": 24.4,
-        "mean_ms": 22.7,
-        "min_ms": 20.5,
-        "max_ms": 25.5,
+        "p50_ms": 21.9,
+        "p95_ms": 25,
+        "mean_ms": 22.3,
+        "min_ms": 19.7,
+        "max_ms": 25.4,
         "round_p50_ms": [
-          22.4,
-          23.5,
-          21.9
+          23.7,
+          21.3,
+          21.3
         ],
-        "round_p50_spread_ms": 1.6
+        "round_p50_spread_ms": 2.4
       },
       {
         "id": "stop_blocks",
@@ -236,17 +236,17 @@
         "cli_launches": 60,
         "output_mismatches": 0,
         "ok": true,
-        "p50_ms": 177.6,
-        "p95_ms": 191.4,
-        "mean_ms": 179.4,
-        "min_ms": 170.8,
-        "max_ms": 198.5,
+        "p50_ms": 171.4,
+        "p95_ms": 196.3,
+        "mean_ms": 174.7,
+        "min_ms": 163.8,
+        "max_ms": 217.1,
         "round_p50_ms": [
-          175.3,
-          184.6,
-          176.1
+          179,
+          171.7,
+          166.7
         ],
-        "round_p50_spread_ms": 9.3
+        "round_p50_spread_ms": 12.3
       }
     ]
   },
@@ -254,15 +254,15 @@
     "assumption": "60 tool batches per hour for 8 h (one per minute, a busy lead). One injection per interval is an upper bound; the simulation injected once. The held-Stop count is the largest of the 8-hour scenarios. Extra time is the p50 difference from the same hook without a checkpoint setting, measured in a one-commit repository; a large repository adds the fingerprint time (see below) to every held Stop and wake.",
     "session_hours": 8,
     "tool_batches": 456,
-    "not_due_extra_ms_per_batch": 7.8,
-    "not_due_extra_seconds": 3.6,
-    "due_extra_ms_per_injection": 144.2,
+    "not_due_extra_ms_per_batch": 8.5,
+    "not_due_extra_seconds": 3.9,
+    "due_extra_ms_per_injection": 134.6,
     "max_injections": 24,
-    "due_extra_seconds": 3.5,
-    "held_stop_extra_ms": 154.8,
-    "held_stops": 20,
-    "held_stop_extra_seconds": 3.1,
-    "total_extra_seconds": 10.1
+    "due_extra_seconds": 3.2,
+    "held_stop_extra_ms": 149.6,
+    "held_stops": 1,
+    "held_stop_extra_seconds": 0.1,
+    "total_extra_seconds": 7.3
   },
   "fingerprintCost": {
     "budget_ms": 5000,
@@ -275,9 +275,9 @@
         "dirty_files": 0,
         "linked_worktrees": 0,
         "runs": 10,
-        "p50_ms": 23.5,
-        "p95_ms": 25.8,
-        "max_ms": 25.9,
+        "p50_ms": 22,
+        "p95_ms": 23.7,
+        "max_ms": 24.2,
         "partial_runs": 0
       },
       {
@@ -287,9 +287,9 @@
         "dirty_files": 100,
         "linked_worktrees": 0,
         "runs": 10,
-        "p50_ms": 38.6,
-        "p95_ms": 41.8,
-        "max_ms": 43.2,
+        "p50_ms": 37.6,
+        "p95_ms": 39.2,
+        "max_ms": 39.4,
         "partial_runs": 0
       },
       {
@@ -299,9 +299,9 @@
         "dirty_files": 100,
         "linked_worktrees": 16,
         "runs": 10,
-        "p50_ms": 523.4,
-        "p95_ms": 550.4,
-        "max_ms": 560.6,
+        "p50_ms": 483,
+        "p95_ms": 524.9,
+        "max_ms": 534.5,
         "partial_runs": 0
       }
     ]
@@ -341,18 +341,18 @@
         "session_minutes": 480,
         "event_at_minutes": 60,
         "injections": 1,
-        "stop_blocks": 20,
-        "stop_blocks_after_event": 18,
+        "stop_blocks": 1,
+        "stop_blocks_after_event": 0,
         "wakes": 19,
         "wakes_after_event": 18,
-        "lead_activations": 40,
+        "lead_activations": 21,
         "wake_bound": {
           "scope": "session",
           "limit": 24,
           "rule": "no idle limit while progress continues; one wake per interval at most"
         },
         "within_bound": true,
-        "last_activation_minute": 469,
+        "last_activation_minute": 466,
         "end_state": "session ended while a wait ran",
         "events": [
           {
@@ -363,7 +363,7 @@
           {
             "minute": 30,
             "kind": "stop_blocked",
-            "detail": "blocked"
+            "detail": "rearm_timer"
           },
           {
             "minute": 32,
@@ -387,13 +387,8 @@
           },
           {
             "minute": 55,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 57,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 75,
@@ -407,13 +402,8 @@
           },
           {
             "minute": 78,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 80,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 98,
@@ -427,13 +417,8 @@
           },
           {
             "minute": 101,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 103,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 121,
@@ -447,13 +432,8 @@
           },
           {
             "minute": 124,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 126,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 144,
@@ -467,13 +447,8 @@
           },
           {
             "minute": 147,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 149,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 167,
@@ -487,13 +462,8 @@
           },
           {
             "minute": 170,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 172,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 190,
@@ -507,13 +477,8 @@
           },
           {
             "minute": 193,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 195,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 213,
@@ -527,13 +492,8 @@
           },
           {
             "minute": 216,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 218,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 236,
@@ -547,13 +507,8 @@
           },
           {
             "minute": 239,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 241,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 259,
@@ -567,13 +522,8 @@
           },
           {
             "minute": 262,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 264,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 282,
@@ -587,13 +537,8 @@
           },
           {
             "minute": 285,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 287,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 305,
@@ -607,13 +552,8 @@
           },
           {
             "minute": 308,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 310,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 328,
@@ -627,13 +567,8 @@
           },
           {
             "minute": 331,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 333,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 351,
@@ -647,13 +582,8 @@
           },
           {
             "minute": 354,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 356,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 374,
@@ -667,13 +597,8 @@
           },
           {
             "minute": 377,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 379,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 397,
@@ -687,13 +612,8 @@
           },
           {
             "minute": 400,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 402,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 420,
@@ -707,13 +627,8 @@
           },
           {
             "minute": 423,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 425,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 443,
@@ -727,13 +642,8 @@
           },
           {
             "minute": 446,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 448,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 466,
@@ -747,13 +657,8 @@
           },
           {
             "minute": 469,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 471,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           }
         ]
       },
@@ -763,11 +668,11 @@
         "session_minutes": 480,
         "event_at_minutes": 60,
         "injections": 1,
-        "stop_blocks": 3,
-        "stop_blocks_after_event": 1,
+        "stop_blocks": 1,
+        "stop_blocks_after_event": 0,
         "wakes": 8,
         "wakes_after_event": 7,
-        "lead_activations": 12,
+        "lead_activations": 10,
         "wake_bound": {
           "scope": "after_event",
           "limit": 7,
@@ -785,7 +690,7 @@
           {
             "minute": 30,
             "kind": "stop_blocked",
-            "detail": "blocked"
+            "detail": "rearm_timer"
           },
           {
             "minute": 32,
@@ -809,13 +714,8 @@
           },
           {
             "minute": 55,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 57,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 60,
@@ -834,13 +734,8 @@
           },
           {
             "minute": 78,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 80,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 98,
@@ -855,7 +750,7 @@
           {
             "minute": 101,
             "kind": "stop_allowed",
-            "detail": "same_progress"
+            "detail": "within_interval"
           },
           {
             "minute": 121,
@@ -870,7 +765,7 @@
           {
             "minute": 124,
             "kind": "stop_allowed",
-            "detail": "same_progress"
+            "detail": "within_interval"
           },
           {
             "minute": 144,
@@ -885,7 +780,7 @@
           {
             "minute": 147,
             "kind": "stop_allowed",
-            "detail": "same_progress"
+            "detail": "within_interval"
           },
           {
             "minute": 167,
@@ -900,7 +795,7 @@
           {
             "minute": 170,
             "kind": "stop_allowed",
-            "detail": "same_progress"
+            "detail": "within_interval"
           },
           {
             "minute": 190,
@@ -915,7 +810,7 @@
           {
             "minute": 193,
             "kind": "stop_allowed",
-            "detail": "same_progress"
+            "detail": "within_interval"
           },
           {
             "minute": 213,
@@ -925,7 +820,7 @@
           {
             "minute": 216,
             "kind": "stop_allowed",
-            "detail": "same_progress"
+            "detail": "within_interval"
           }
         ]
       },
@@ -1062,18 +957,18 @@
         "session_minutes": 480,
         "event_at_minutes": 60,
         "injections": 1,
-        "stop_blocks": 2,
+        "stop_blocks": 1,
         "stop_blocks_after_event": 0,
         "wakes": 1,
         "wakes_after_event": 0,
-        "lead_activations": 4,
+        "lead_activations": 3,
         "wake_bound": {
           "scope": "after_event",
           "limit": 0,
           "rule": "a paused session starts no wait; a running wait ends without output"
         },
         "within_bound": true,
-        "last_activation_minute": 55,
+        "last_activation_minute": 52,
         "end_state": "wait ended without output (user_paused)",
         "events": [
           {
@@ -1084,7 +979,7 @@
           {
             "minute": 30,
             "kind": "stop_blocked",
-            "detail": "blocked"
+            "detail": "rearm_timer"
           },
           {
             "minute": 32,
@@ -1108,13 +1003,8 @@
           },
           {
             "minute": 55,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 57,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 60,
@@ -1166,11 +1056,11 @@
         "session_minutes": 720,
         "event_at_minutes": 30,
         "injections": 1,
-        "stop_blocks": 30,
-        "stop_blocks_after_event": 29,
+        "stop_blocks": 1,
+        "stop_blocks_after_event": 0,
         "wakes": 30,
         "wakes_after_event": 30,
-        "lead_activations": 61,
+        "lead_activations": 32,
         "wake_bound": {
           "scope": "session",
           "limit": 36,
@@ -1188,7 +1078,7 @@
           {
             "minute": 30,
             "kind": "stop_blocked",
-            "detail": "blocked"
+            "detail": "rearm_timer"
           },
           {
             "minute": 32,
@@ -1212,13 +1102,8 @@
           },
           {
             "minute": 55,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 57,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 75,
@@ -1232,13 +1117,8 @@
           },
           {
             "minute": 78,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 80,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 98,
@@ -1252,13 +1132,8 @@
           },
           {
             "minute": 101,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 103,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 121,
@@ -1272,13 +1147,8 @@
           },
           {
             "minute": 124,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 126,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 144,
@@ -1292,13 +1162,8 @@
           },
           {
             "minute": 147,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 149,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 167,
@@ -1312,13 +1177,8 @@
           },
           {
             "minute": 170,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 172,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 190,
@@ -1332,13 +1192,8 @@
           },
           {
             "minute": 193,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 195,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 213,
@@ -1352,13 +1207,8 @@
           },
           {
             "minute": 216,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 218,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 236,
@@ -1372,13 +1222,8 @@
           },
           {
             "minute": 239,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 241,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 259,
@@ -1392,13 +1237,8 @@
           },
           {
             "minute": 262,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 264,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 282,
@@ -1412,13 +1252,8 @@
           },
           {
             "minute": 285,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 287,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 305,
@@ -1432,13 +1267,8 @@
           },
           {
             "minute": 308,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 310,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 328,
@@ -1452,13 +1282,8 @@
           },
           {
             "minute": 331,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 333,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 351,
@@ -1472,13 +1297,8 @@
           },
           {
             "minute": 354,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 356,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 374,
@@ -1492,13 +1312,8 @@
           },
           {
             "minute": 377,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 379,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 397,
@@ -1512,13 +1327,8 @@
           },
           {
             "minute": 400,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 402,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 420,
@@ -1532,13 +1342,8 @@
           },
           {
             "minute": 423,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 425,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 443,
@@ -1552,13 +1357,8 @@
           },
           {
             "minute": 446,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 448,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 466,
@@ -1572,13 +1372,8 @@
           },
           {
             "minute": 469,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 471,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 489,
@@ -1592,13 +1387,8 @@
           },
           {
             "minute": 492,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 494,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 512,
@@ -1612,13 +1402,8 @@
           },
           {
             "minute": 515,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 517,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 535,
@@ -1632,13 +1417,8 @@
           },
           {
             "minute": 538,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 540,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 558,
@@ -1652,13 +1432,8 @@
           },
           {
             "minute": 561,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 563,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 581,
@@ -1672,13 +1447,8 @@
           },
           {
             "minute": 584,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 586,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 604,
@@ -1692,13 +1462,8 @@
           },
           {
             "minute": 607,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 609,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 627,
@@ -1712,13 +1477,8 @@
           },
           {
             "minute": 630,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 632,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 650,
@@ -1732,13 +1492,8 @@
           },
           {
             "minute": 653,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 655,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 673,
@@ -1752,13 +1507,8 @@
           },
           {
             "minute": 676,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 678,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 696,
@@ -1772,13 +1522,8 @@
           },
           {
             "minute": 699,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 701,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           },
           {
             "minute": 719,
@@ -1792,13 +1537,8 @@
           },
           {
             "minute": 722,
-            "kind": "stop_blocked",
-            "detail": "blocked"
-          },
-          {
-            "minute": 724,
             "kind": "stop_allowed",
-            "detail": "stop_hook_active"
+            "detail": "within_interval"
           }
         ]
       },
@@ -1835,7 +1575,7 @@
           {
             "minute": 30,
             "kind": "stop_blocked",
-            "detail": "blocked"
+            "detail": "rearm_timer"
           },
           {
             "minute": 32,
@@ -1860,7 +1600,7 @@
           {
             "minute": 55,
             "kind": "stop_allowed",
-            "detail": "same_progress"
+            "detail": "within_interval"
           },
           {
             "minute": 75,
@@ -1875,7 +1615,7 @@
           {
             "minute": 78,
             "kind": "stop_allowed",
-            "detail": "same_progress"
+            "detail": "within_interval"
           },
           {
             "minute": 98,
@@ -1890,7 +1630,7 @@
           {
             "minute": 101,
             "kind": "stop_allowed",
-            "detail": "same_progress"
+            "detail": "within_interval"
           },
           {
             "minute": 121,
@@ -1905,7 +1645,7 @@
           {
             "minute": 124,
             "kind": "stop_allowed",
-            "detail": "same_progress"
+            "detail": "within_interval"
           },
           {
             "minute": 144,
@@ -1920,7 +1660,7 @@
           {
             "minute": 147,
             "kind": "stop_allowed",
-            "detail": "same_progress"
+            "detail": "within_interval"
           },
           {
             "minute": 167,
@@ -1930,7 +1670,7 @@
           {
             "minute": 170,
             "kind": "stop_allowed",
-            "detail": "same_progress"
+            "detail": "within_interval"
           }
         ]
       }
@@ -1969,27 +1709,27 @@
         "id": "steady_progress",
         "session_hours": 8,
         "wakes": 19,
-        "held_stops": 20,
+        "held_stops": 1,
         "injections": 1,
-        "new_turn_input_tokens": 33150000,
-        "new_turn_output_tokens": 109200,
+        "new_turn_input_tokens": 17000000,
+        "new_turn_output_tokens": 56000,
         "injection_input_tokens_full_price": 850000,
         "stopped_by_itself": false,
-        "new_turns_over_max_gap": 215,
-        "new_turn_input_tokens_over_max_gap": 182750000
+        "new_turns_over_max_gap": 110,
+        "new_turn_input_tokens_over_max_gap": 93500000
       },
       {
         "id": "quiet_after_1h",
         "session_hours": 8,
         "wakes": 8,
-        "held_stops": 3,
+        "held_stops": 1,
         "injections": 1,
-        "new_turn_input_tokens": 9350000,
-        "new_turn_output_tokens": 30800,
+        "new_turn_input_tokens": 7650000,
+        "new_turn_output_tokens": 25200,
         "injection_input_tokens_full_price": 850000,
         "stopped_by_itself": true,
-        "new_turns_over_max_gap": 11,
-        "new_turn_input_tokens_over_max_gap": 9350000
+        "new_turns_over_max_gap": 9,
+        "new_turn_input_tokens_over_max_gap": 7650000
       },
       {
         "id": "slow_git_partial",
@@ -2008,14 +1748,14 @@
         "id": "paused_after_1h",
         "session_hours": 8,
         "wakes": 1,
-        "held_stops": 2,
+        "held_stops": 1,
         "injections": 1,
-        "new_turn_input_tokens": 2550000,
-        "new_turn_output_tokens": 8400,
+        "new_turn_input_tokens": 1700000,
+        "new_turn_output_tokens": 5600,
         "injection_input_tokens_full_price": 850000,
         "stopped_by_itself": true,
-        "new_turns_over_max_gap": 3,
-        "new_turn_input_tokens_over_max_gap": 2550000
+        "new_turns_over_max_gap": 2,
+        "new_turn_input_tokens_over_max_gap": 1700000
       },
       {
         "id": "lead_asks_question",
@@ -2034,14 +1774,14 @@
         "id": "night_with_progress",
         "session_hours": 12,
         "wakes": 30,
-        "held_stops": 30,
+        "held_stops": 1,
         "injections": 1,
-        "new_turn_input_tokens": 51000000,
-        "new_turn_output_tokens": 168000,
+        "new_turn_input_tokens": 26350000,
+        "new_turn_output_tokens": 86800,
         "injection_input_tokens_full_price": 850000,
         "stopped_by_itself": false,
-        "new_turns_over_max_gap": 220,
-        "new_turn_input_tokens_over_max_gap": 187000000
+        "new_turns_over_max_gap": 114,
+        "new_turn_input_tokens_over_max_gap": 96900000
       },
       {
         "id": "night_quiet",
