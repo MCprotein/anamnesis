@@ -67,6 +67,13 @@ evidence_refs: [test:all-pass]
 			parseWorkCloseDraft(Buffer.from(valid.replace("completed", "open"))),
 		).toThrow();
 		expect(() =>
+			parseWorkCloseDraft(Buffer.from(valid.replace("completed", "superseded"))),
+		).toThrow();
+		expect(
+			parseWorkCloseDraft(Buffer.from(valid.replace("completed", "abandoned")))
+				.lifecycle,
+		).toBe("abandoned");
+		expect(() =>
 			parseWorkCloseDraft(Buffer.from(valid.replace("[test:all-pass]", "[]"))),
 		).toThrow();
 		expect(() =>

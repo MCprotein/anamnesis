@@ -6,8 +6,10 @@ import {
 } from "../core/work_command_draft.js";
 import {
 	calculateWorkContractHash,
+	isWorkCloseAuthoritySourceBound,
 	parseTypedWorkEvent,
 	type TypedWorkEvent,
+	WorkCloseLifecycle,
 	type WorkContractDefinition,
 } from "../core/work_contract.js";
 import type { WorkProtectedActionReadiness } from "../core/work_execution_contract.js";
@@ -333,7 +335,7 @@ export function closeWork(input: WorkCloseInput): WorkMutationResult {
 		"work_lifecycle_changed",
 		(event) =>
 			event.kind === "work_lifecycle_changed" &&
-			event.payload.lifecycle === "completed" &&
+			event.payload.lifecycle === draft.lifecycle &&
 			event.payload.basis_contract_revision ===
 				input.expected_contract_revision &&
 			event.payload.basis_contract_hash === input.expected_contract_hash &&
@@ -367,17 +369,27 @@ export function closeWork(input: WorkCloseInput): WorkMutationResult {
 	if (projection.lifecycle !== "open") {
 		throw new Error("Work is already terminal and cannot be closed again");
 	}
-	const authorityIsBound = projection.requirements.some((requirement) =>
-		requirement.source_event_ids.includes(draft.authority.source_event_id),
-	);
-	if (!authorityIsBound) {
+	if (
+		!isWorkCloseAuthoritySourceBound(
+			context.ledger.records,
+			draft.lifecycle,
+			draft.authority.source_event_id,
+		)
+	) {
 		throw new Error(
-			"Work close authority source must be referenced by the current contract",
+			draft.lifecycle === WorkCloseLifecycle.Abandoned
+				? "Work close authority source must be referenced by the current contract or a current requirement waiver"
+				: "Work close authority source must be referenced by the current contract",
 		);
 	}
-	if (!projection.requirements_ready) {
+	if (draft.lifecycle === WorkCloseLifecycle.Abandoned) {
+		assertAbandonReady(projection, context.ledger.records, draft);
+	} else if (!projection.requirements_ready) {
 		throw new Error(
-			"Work close requires every applicable requirement verified or waived, an accepted boundary, and no open conflicts",
+			projection.progress.denominator_empty &&
+			projection.requirements.length > 0
+				? "Work close as completed requires at least one verified requirement; use lifecycle abandoned when every requirement is waived or superseded"
+				: "Work close requires every applicable requirement verified or waived, an accepted boundary, and no open conflicts",
 		);
 	}
 	const readiness = readinessForProjection(
@@ -397,7 +409,7 @@ export function closeWork(input: WorkCloseInput): WorkMutationResult {
 			schema_version: "anamnesis.work-lifecycle-event.v1",
 			...executionBasis(projection),
 			basis_projection_hash: basisProjectionHash,
-			lifecycle: "completed",
+			lifecycle: draft.lifecycle,
 			authority_kind: draft.authority.kind,
 			authority_ref: draft.authority.authority_ref,
 			evidence_refs: draft.evidence_refs,
@@ -494,6 +506,34 @@ function parseStoredContractPolicy(
 		parsed.kind === "work_contract_revised"
 		? parsed.payload.contract.policy_snapshot
 		: null;
+}
+
+function assertAbandonReady(
+	projection: WorkProjection,
+	records: ReturnType<typeof readWorkLedger>["records"],
+	draft: z.infer<typeof closeWithExecutionInputsSchema>,
+): void {
+	if (draft.authority.kind !== "explicit_user_acceptance") {
+		throw new Error(
+			"Work close as abandoned requires explicit_user_acceptance authority",
+		);
+	}
+	if (
+		projection.requirements.length === 0 ||
+		projection.progress.applicable > 0
+	) {
+		throw new Error(
+			"Work close as abandoned requires every requirement waived or superseded; use lifecycle completed when any requirement is still applicable",
+		);
+	}
+	if (
+		currentBoundaryState(records) !== "accepted" ||
+		projection.conflicts.length > 0
+	) {
+		throw new Error(
+			"Work close as abandoned requires an accepted boundary and no open conflicts",
+		);
+	}
 }
 
 function currentBoundaryState(

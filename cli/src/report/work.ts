@@ -13,6 +13,7 @@ import {
 	LEVEL,
 	worstLevel,
 } from "../core/tui.js";
+import { WorkCloseLifecycle } from "../core/work_contract.js";
 import type { WorkRequirementState } from "../core/work_projection.js";
 import {
 	type Finding,
@@ -30,7 +31,10 @@ export function reportWorkMutation(result: WorkMutationResult): void {
 		...ui.title("anamnesis work", result.work_id),
 		...ui.verdict({
 			label: "Work updated",
-			summary: `${result.projection.progress.percent}% complete`,
+			summary:
+				result.projection.lifecycle === WorkCloseLifecycle.Abandoned
+					? "closed as abandoned"
+					: `${result.projection.progress.percent}% complete`,
 			tone: result.projection.lifecycle === "completed" ? "ready" : "info",
 		}),
 		...ui.statusRows([
@@ -129,11 +133,18 @@ export function reportWorkStatus(
 	const requirements: Finding[] =
 		visible.length === 0
 			? [
-					{
-						chip: CHIP.ok,
-						topic: "verified",
-						detail: "all applicable requirements",
-					},
+					projection.progress.denominator_empty &&
+					projection.requirements.length > 0
+						? {
+								chip: CHIP.ok,
+								topic: "waived",
+								detail: "no applicable requirements",
+							}
+						: {
+								chip: CHIP.ok,
+								topic: "verified",
+								detail: "all applicable requirements",
+							},
 				]
 			: visible.map((requirement) => ({
 					chip: requirementChip(requirement.status),

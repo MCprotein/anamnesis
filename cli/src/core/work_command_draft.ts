@@ -1,6 +1,7 @@
 import { TextDecoder } from "node:util";
 import YAML from "yaml";
 import { z } from "zod";
+import { WorkCloseLifecycle } from "./work_contract_schema.js";
 
 const nonEmpty = z
 	.string()
@@ -89,10 +90,12 @@ export const workTransitionDraftSchema = z
 	})
 	.strict();
 
-/** Strict, user-authorized draft for closing a Work lifecycle. */
 export const workCloseDraftSchema = z
 	.object({
-		lifecycle: z.literal("completed"),
+		lifecycle: z.enum([
+			WorkCloseLifecycle.Completed,
+			WorkCloseLifecycle.Abandoned,
+		]),
 		authority: z
 			.object({
 				kind: z.enum([
@@ -128,7 +131,6 @@ export type WorkPromptRetainDraft = z.infer<typeof workPromptRetainDraftSchema>;
 
 export const STAGED_WORK_SOURCE_PLACEHOLDER = "@staged";
 
-/** Parse one strict UTF-8 YAML document. Drafts intentionally omit computed authority fields. */
 export function parseSingleWorkDraft<T>(
 	bytes: Buffer,
 	schema: z.ZodType<T>,
@@ -162,11 +164,6 @@ export function parseWorkCloseDraft(bytes: Buffer): WorkCloseDraft {
 	return parseSingleWorkDraft(bytes, workCloseDraftSchema);
 }
 
-/**
- * Replace the staged-source placeholder only after strict draft parsing. This
- * keeps the derived source ID out of hook context while preserving exact
- * requirement/source ownership in the canonical contract.
- */
 export function parseStagedWorkContractDraft(
 	bytes: Buffer,
 	sourceEventId: string,
