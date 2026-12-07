@@ -6,7 +6,18 @@ import {
 	CheckpointBenchmarkError,
 	checkpointBenchmark,
 } from "./benchmark_checkpoint.js";
-import { CheckpointHookCaseId } from "./benchmark_checkpoint_hooks.js";
+import {
+	type FingerprintCostOptions,
+	type FingerprintCostResult,
+	fingerprintShapes,
+} from "./benchmark_checkpoint_fingerprint.js";
+import {
+	CheckpointHookCaseId,
+	type HookCostOptions,
+	type HookCostResult,
+	HookOutputExpectation,
+	HookRole,
+} from "./benchmark_checkpoint_hooks.js";
 import { DEFAULT_CHECKPOINT_SIMULATION_MODEL } from "./benchmark_checkpoint_scenarios.js";
 
 const roots: string[] = [];
@@ -22,23 +33,60 @@ function tempDir(prefix: string): string {
 	return dir;
 }
 
-function fakeCli(dir: string): string {
-	const entry = path.join(dir, "fake-cli.mjs");
-	fs.writeFileSync(
-		entry,
-		[
-			"const [group, sub] = process.argv.slice(2);",
-			'if (group === "checkpoint" && sub === "hook-post-tool-batch") process.stdout.write("anamnesis checkpoint (every PT20M): fake");',
-			'if (group === "checkpoint" && sub === "hook-stop") process.stdout.write("fake hold");',
-		].join("\n"),
-	);
-	return entry;
+function fakeHookCost(options: HookCostOptions): HookCostResult {
+	return {
+		runs: options.runs,
+		rounds: options.rounds,
+		warmup_runs: 1,
+		cases: Object.values(CheckpointHookCaseId).map((id) => ({
+			id,
+			label: id,
+			role: HookRole.Checkpoint,
+			hook: id,
+			expected_cli_launches_per_run: 0,
+			expected_output: HookOutputExpectation.Any,
+			runs: options.runs * options.rounds,
+			cli_launches: 0,
+			output_mismatches: 0,
+			ok: true,
+			p50_ms: 10,
+			p95_ms: 12,
+			mean_ms: 10,
+			min_ms: 9,
+			max_ms: 12,
+			round_p50_ms: Array.from({ length: options.rounds }, () => 10),
+			round_p50_spread_ms: 0,
+		})),
+	};
+}
+
+function fakeFingerprintCost(
+	options: FingerprintCostOptions,
+): FingerprintCostResult {
+	return {
+		budget_ms: 50,
+		max_worktrees: options.linked_worktrees,
+		cases: fingerprintShapes(
+			options.tracked_files,
+			options.linked_worktrees,
+		).map((shape) => ({
+			...shape,
+			runs: options.runs,
+			p50_ms: 1,
+			p95_ms: 1,
+			max_ms: 1,
+			partial_runs: 0,
+		})),
+	};
 }
 
 describe("checkpoint benchmark", () => {
-	it("counts CLI launches per hook case and writes public-safe evidence", async () => {
+	it("passes options to the measurers and writes public-safe evidence", async () => {
 		const scratch = tempDir("anamnesis-cp-bench-test-");
 		const project = tempDir("anamnesis-cp-bench-out-");
+		const cliEntry = path.join(scratch, "fake-cli.mjs");
+		const hookCalls: HookCostOptions[] = [];
+		const fingerprintCalls: FingerprintCostOptions[] = [];
 		const result = await checkpointBenchmark({
 			projectRoot: project,
 			runs: 1,
@@ -47,32 +95,33 @@ describe("checkpoint benchmark", () => {
 			fingerprintRuns: 1,
 			fingerprintWorktrees: 2,
 			write: true,
-			cliEntry: fakeCli(scratch),
+			cliEntry,
+			measurers: {
+				hookCost: (options) => {
+					hookCalls.push(options);
+					return fakeHookCost(options);
+				},
+				fingerprintCost: (options) => {
+					fingerprintCalls.push(options);
+					return fakeFingerprintCost(options);
+				},
+			},
 			simulationModel: {
 				...DEFAULT_CHECKPOINT_SIMULATION_MODEL,
-				session_minutes: 90,
-				night_session_minutes: 90,
+				session_minutes: 30,
+				night_session_minutes: 30,
+				first_turn_minutes: 5,
+				interval_minutes: 10,
+				event_at_minutes: 15,
 			},
 			now: () => new Date("2026-12-07T00:00:00.000Z"),
 		});
-		const cases = new Map(result.hookCost.cases.map((item) => [item.id, item]));
-		expect(result.hookCost.cases.every((item) => item.ok)).toBe(true);
-		expect(
-			cases.get(CheckpointHookCaseId.BatchNoCheckpoint)?.cli_launches,
-		).toBe(0);
-		expect(cases.get(CheckpointHookCaseId.BatchNotDue)?.cli_launches).toBe(0);
-		expect(cases.get(CheckpointHookCaseId.BatchDue)?.cli_launches).toBe(2);
-		expect(cases.get(CheckpointHookCaseId.StopContinueOff)?.cli_launches).toBe(
-			0,
-		);
-		expect(cases.get(CheckpointHookCaseId.StopQuestion)?.cli_launches).toBe(0);
-		expect(cases.get(CheckpointHookCaseId.StopBlocks)?.cli_launches).toBe(2);
-		expect(
-			cases.get(CheckpointHookCaseId.StopBlocks)?.round_p50_ms,
-		).toHaveLength(2);
-		expect(
-			result.fingerprintCost.cases.map((item) => item.linked_worktrees),
-		).toEqual([0, 0, 2]);
+		expect(hookCalls).toEqual([
+			expect.objectContaining({ cli_entry: cliEntry, runs: 1, rounds: 2 }),
+		]);
+		expect(fingerprintCalls).toEqual([
+			{ runs: 1, tracked_files: 20, linked_worktrees: 2 },
+		]);
 		expect(result.environment.git_version).toContain("git");
 		expect(result.ok).toBe(true);
 		expect(result.artifacts.json).toBe(

@@ -14,10 +14,12 @@ import {
 	estimateTokens,
 } from "./benchmark_checkpoint_estimates.js";
 import {
+	type FingerprintCostOptions,
 	type FingerprintCostResult,
 	measureFingerprintCost,
 } from "./benchmark_checkpoint_fingerprint.js";
 import {
+	type HookCostOptions,
 	type HookCostResult,
 	measureCheckpointHookCost,
 } from "./benchmark_checkpoint_hooks.js";
@@ -63,7 +65,13 @@ export interface CheckpointBenchmarkOptions {
 	cliEntry?: string;
 	libraryRoot?: string;
 	simulationModel?: CheckpointSimulationModel;
+	measurers?: CheckpointBenchmarkMeasurers;
 	now?: () => Date;
+}
+
+export interface CheckpointBenchmarkMeasurers {
+	hookCost?: (options: HookCostOptions) => HookCostResult;
+	fingerprintCost?: (options: FingerprintCostOptions) => FingerprintCostResult;
 }
 
 export class CheckpointBenchmarkError extends Error {
@@ -102,9 +110,12 @@ export async function checkpointBenchmark(
 	const libraryRoot = opts.libraryRoot ?? resolveLibraryRoot();
 	const cliEntry =
 		opts.cliEntry ?? path.join(libraryRoot, "cli", "dist", "index.js");
+	const measureHooks = opts.measurers?.hookCost ?? measureCheckpointHookCost;
+	const measureFingerprint =
+		opts.measurers?.fingerprintCost ?? measureFingerprintCost;
 	let hookCost: HookCostResult;
 	try {
-		hookCost = measureCheckpointHookCost({
+		hookCost = measureHooks({
 			library_root: libraryRoot,
 			cli_entry: cliEntry,
 			runs,
@@ -113,7 +124,7 @@ export async function checkpointBenchmark(
 	} catch (error) {
 		throw new CheckpointBenchmarkError((error as Error).message);
 	}
-	const fingerprintCost = measureFingerprintCost({
+	const fingerprintCost = measureFingerprint({
 		runs: fingerprintRuns,
 		tracked_files: fingerprintFiles,
 		linked_worktrees: positiveInteger(
