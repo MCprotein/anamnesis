@@ -4,6 +4,8 @@ import { writeStdoutFully } from "../cli/stdout.js";
 import { workHookClient, workTimestamp } from "../cli/work_input.js";
 import {
 	formatCheckpointShow,
+	pauseCheckpoint,
+	resumeCheckpoint,
 	showCheckpoint,
 	waitCheckpoint,
 } from "../commands/checkpoint.js";
@@ -16,6 +18,8 @@ import {
 export const CheckpointSubcommand = {
 	Show: "show",
 	Wait: "wait",
+	Pause: "pause",
+	Resume: "resume",
 	HookPostToolBatch: "hook-post-tool-batch",
 	HookStop: "hook-stop",
 } as const;
@@ -23,7 +27,7 @@ export type CheckpointSubcommand =
 	(typeof CheckpointSubcommand)[keyof typeof CheckpointSubcommand];
 
 const USAGE =
-	"usage: anamnesis checkpoint <show [--json]|wait [--for <ISO duration>] [--session <id>]>";
+	"usage: anamnesis checkpoint <show [--session <id>] [--json]|wait [--for <ISO duration>] [--session <id>]|pause [--session <id>]|resume [--session <id>]>";
 
 export async function runCheckpoint({
 	positional,
@@ -40,13 +44,37 @@ export async function runCheckpoint({
 		return sub === undefined ? 0 : 1;
 	}
 	try {
-		const projectRoot = optionalWorkFlag(flags, "project-root") ?? process.cwd();
+		const projectRoot =
+			optionalWorkFlag(flags, "project-root") ?? process.cwd();
 		if (sub === CheckpointSubcommand.Show) {
-			const result = showCheckpoint(projectRoot);
+			const result = showCheckpoint(projectRoot, process.env, {
+				state_root: optionalWorkFlag(flags, "state-root"),
+				session_id: optionalWorkFlag(flags, "session") ?? null,
+			});
 			await writeStdoutFully(
 				flags.json === true
 					? `${JSON.stringify(result, null, 2)}\n`
 					: `${formatCheckpointShow(result)}\n`,
+			);
+			return 0;
+		}
+		if (
+			sub === CheckpointSubcommand.Pause ||
+			sub === CheckpointSubcommand.Resume
+		) {
+			const target = {
+				project_root: projectRoot,
+				state_root: optionalWorkFlag(flags, "state-root"),
+				session_id: optionalWorkFlag(flags, "session") ?? null,
+			};
+			const result =
+				sub === CheckpointSubcommand.Pause
+					? pauseCheckpoint(target)
+					: resumeCheckpoint(target);
+			await writeStdoutFully(
+				flags.json === true
+					? `${JSON.stringify(result, null, 2)}\n`
+					: `${result.output}\n`,
 			);
 			return 0;
 		}

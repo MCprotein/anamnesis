@@ -3,16 +3,17 @@ import {
 	checkpointIntervalMs,
 } from "../core/checkpoint_config.js";
 import { resolveCheckpointPolicy } from "../core/checkpoint_policy.js";
-import { checkpointProgressFingerprint } from "../core/checkpoint_progress.js";
+import { checkpointProgress } from "../core/checkpoint_progress.js";
 import {
 	type CheckpointSessionState,
 	checkpointSessionKey,
 	checkpointStateDir,
+	idleWakesPaused,
 	newCheckpointSessionState,
 	readCheckpointSessionState,
 	recordCheckpoint,
-	idleWakesPaused,
 	recordStopBlock,
+	sameBlockProgress,
 	unproductiveCount,
 	writeCheckpointSessionState,
 } from "../core/checkpoint_state.js";
@@ -44,6 +45,7 @@ export const CheckpointBatchStatus = {
 	Injected: "injected",
 	NotDue: "not_due",
 	Disabled: "disabled",
+	Paused: "paused",
 	Unavailable: "unavailable",
 } as const;
 export type CheckpointBatchStatus =
@@ -68,6 +70,7 @@ export const CheckpointStopReason = {
 	AlreadyBlockedThisTurn: "already_blocked_this_turn",
 	SameProgress: "same_progress",
 	Unproductive: "unproductive_limit",
+	Paused: "paused",
 	RearmTimer: "rearm_timer",
 	Unavailable: "unavailable",
 } as const;
@@ -149,13 +152,18 @@ function evaluateBatchCheckpoint(
 		const current =
 			readCheckpointSessionState(session.state.state_root, session.key) ??
 			newCheckpointSessionState(now);
-		if (!policy.enabled) {
+		if (!policy.enabled || current.paused) {
 			writeState(session, {
 				...current,
 				checked_at: now,
 				next_probe_at: addMs(now, DISABLED_PROBE_MS),
 			});
-			return { status: CheckpointBatchStatus.Disabled, context: null };
+			return {
+				status: current.paused
+					? CheckpointBatchStatus.Paused
+					: CheckpointBatchStatus.Disabled,
+				context: null,
+			};
 		}
 		const intervalMs = checkpointIntervalMs(policy);
 		const anchor = current.last_checkpoint_at ?? current.first_seen_at;
@@ -210,22 +218,23 @@ export function handleCheckpointStop(
 		const projection = linkedWorkProjection(input, session);
 		const workReason = projection ? stopWorkReason(projection) : null;
 		if (workReason) return allow(workReason);
+		const progress = checkpointProgress({
+			project_root: input.project_root,
+			ledger_head: projection?.ledger_head ?? null,
+		});
 		const current =
 			readCheckpointSessionState(session.state.state_root, session.key) ??
 			newCheckpointSessionState(now);
+		if (current.paused) return allow(CheckpointStopReason.Paused);
 		const turn = validStableId(payload.prompt_id);
 		const turnKey = turn ? sha256(turn) : null;
 		if (turnKey !== null && current.last_block_turn === turnKey) {
 			return allow(CheckpointStopReason.AlreadyBlockedThisTurn);
 		}
-		const progress = checkpointProgressFingerprint({
-			project_root: input.project_root,
-			ledger_head: projection?.ledger_head ?? null,
-		});
 		if (unproductiveCount(current, progress) >= policy.max_unproductive) {
 			return allow(CheckpointStopReason.Unproductive);
 		}
-		const rearm = current.last_block_progress === progress;
+		const rearm = sameBlockProgress(current, progress);
 		if (
 			rearm &&
 			(!policy.wake_timer ||
@@ -388,7 +397,10 @@ export function sessionWorkState(
 ): SessionWorkState {
 	try {
 		const session = sessionContext({ ...input, payload: null }, sessionId);
-		const projection = linkedWorkProjection({ ...input, payload: null }, session);
+		const projection = linkedWorkProjection(
+			{ ...input, payload: null },
+			session,
+		);
 		return {
 			ledger_head: projection?.ledger_head ?? null,
 			stop_reason: projection ? stopWorkReason(projection) : null,
@@ -402,7 +414,10 @@ function writeState(
 	session: SessionContext,
 	state: CheckpointSessionState,
 ): void {
-	writeCheckpointSessionState(session.state.state_root, session.key, state);
+	writeCheckpointSessionState(session.state.state_root, session.key, {
+		...state,
+		session_id: session.sessionId,
+	});
 }
 
 function allow(reason: CheckpointStopReason): CheckpointStopResult {

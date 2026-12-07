@@ -8,14 +8,21 @@ import {
 	type CheckpointSources,
 	resolveCheckpointPolicy,
 } from "../core/checkpoint_policy.js";
-import { checkpointProgressFingerprint } from "../core/checkpoint_progress.js";
 import {
-	checkpointSessionKey,
+	type CheckpointProgress,
+	checkpointProgress,
+} from "../core/checkpoint_progress.js";
+import {
+	type CheckpointSessionState,
+	type CheckpointSessionTarget,
 	ensureCheckpointStateDir,
-	newCheckpointSessionState,
-	readCheckpointSessionState,
 	idleWakesPaused,
+	newCheckpointSessionState,
+	pausedCheckpointState,
+	readCheckpointSessionState,
 	recordWake,
+	resolveCheckpointSession,
+	resumedCheckpointState,
 	unproductiveCount,
 	writeCheckpointSessionState,
 } from "../core/checkpoint_state.js";
@@ -23,6 +30,7 @@ import {
 	acquireWaitLock,
 	processIsAlive,
 	releaseWaitLock,
+	stopWaitLock,
 	type WaitLock,
 	waitLockPath,
 } from "../core/checkpoint_wait_lock.js";
@@ -37,24 +45,82 @@ import {
 	sessionWorkState,
 } from "./checkpoint_hook.js";
 
+export interface CheckpointSessionView {
+	session_id: string | null;
+	paused: boolean;
+	next_probe_at: string;
+	idle_wakes: number;
+	max_idle_wakes: number;
+	unproductive_count: number;
+	max_unproductive: number;
+}
+
 export interface CheckpointShowResult {
 	schema_version: "anamnesis.checkpoint-show.v1";
 	policy: CheckpointPolicy;
 	sources: CheckpointSources;
 	prompt_hash: string;
+	session: CheckpointSessionView | null;
+}
+
+export interface CheckpointTargetInput {
+	state_root?: string;
+	session_id?: string | null;
+}
+
+function checkpointTarget(
+	projectRoot: string,
+	input: CheckpointTargetInput,
+): { state_root: string; target: CheckpointSessionTarget } {
+	const stateRoot = resolveWorkStateRoot(
+		projectRoot,
+		input.state_root,
+	).state_root;
+	return {
+		state_root: stateRoot,
+		target: resolveCheckpointSession(
+			stateRoot,
+			CHECKPOINT_CLIENT_KEY,
+			input.session_id ?? null,
+		),
+	};
+}
+
+function sessionView(
+	target: CheckpointSessionTarget,
+	state: CheckpointSessionState,
+	policy: CheckpointPolicy,
+): CheckpointSessionView {
+	return {
+		session_id: target.session_id,
+		paused: state.paused,
+		next_probe_at: state.next_probe_at,
+		idle_wakes: state.idle_wakes,
+		max_idle_wakes: policy.max_idle_wakes,
+		unproductive_count: state.unproductive_count,
+		max_unproductive: policy.max_unproductive,
+	};
 }
 
 export function showCheckpoint(
 	projectRoot: string,
 	env: NodeJS.ProcessEnv = process.env,
+	input: CheckpointTargetInput = {},
 ): CheckpointShowResult {
 	const resolved = resolveCheckpointPolicy(projectRoot, env);
+	const { state_root, target } = checkpointTarget(projectRoot, input);
+	const state = readCheckpointSessionState(state_root, target.key);
 	return {
 		schema_version: "anamnesis.checkpoint-show.v1",
 		policy: resolved.policy,
 		sources: resolved.sources,
 		prompt_hash: sha256(resolved.policy.prompt),
+		session: state ? sessionView(target, state, resolved.policy) : null,
 	};
+}
+
+function sessionLabel(sessionId: string | null): string {
+	return sessionId ? `session ${sessionId}` : "project (no session)";
 }
 
 export function formatCheckpointShow(result: CheckpointShowResult): string {
@@ -65,6 +131,16 @@ export function formatCheckpointShow(result: CheckpointShowResult): string {
 		(field) =>
 			`  ${field.padEnd(width)}  ${String(result.policy[field])}  (${result.sources[field]})`,
 	);
+	const session = result.session;
+	const sessionRows = session
+		? [
+				`state of ${sessionLabel(session.session_id)}`,
+				`  paused             ${session.paused}`,
+				`  next wake          ${session.next_probe_at}`,
+				`  idle wakes         ${session.idle_wakes}/${session.max_idle_wakes}`,
+				`  unproductive stops ${session.unproductive_count}/${session.max_unproductive}`,
+			]
+		: ["state: no session recorded yet"];
 	return [
 		"anamnesis checkpoint",
 		...rows,
@@ -73,12 +149,95 @@ export function formatCheckpointShow(result: CheckpointShowResult): string {
 			.trimEnd()
 			.split("\n")
 			.map((line) => `    ${line}`),
+		...sessionRows,
 	].join("\n");
+}
+
+export interface CheckpointPauseInput extends CheckpointTargetInput {
+	project_root: string;
+	env?: NodeJS.ProcessEnv;
+	now?: string;
+	is_alive?: (pid: number) => boolean;
+	is_wait_process?: (pid: number) => boolean;
+	signal?: (pid: number) => void;
+}
+
+export interface CheckpointPauseResult {
+	session_id: string | null;
+	paused: boolean;
+	stopped_wait_pid: number | null;
+	output: string;
+}
+
+export function pauseCheckpoint(
+	input: CheckpointPauseInput,
+): CheckpointPauseResult {
+	const now = input.now ?? new Date().toISOString();
+	const { state_root, target } = checkpointTarget(input.project_root, input);
+	const current =
+		readCheckpointSessionState(state_root, target.key) ??
+		newCheckpointSessionState(now);
+	writeCheckpointSessionState(state_root, target.key, {
+		...pausedCheckpointState(current, now),
+		session_id: target.session_id,
+	});
+	const stopped = stopWaitLock({
+		lock_path: waitLockPath(ensureCheckpointStateDir(state_root), target.key),
+		session_id: target.session_id,
+		now_ms: Date.parse(now),
+		is_alive: input.is_alive,
+		is_wait_process: input.is_wait_process,
+		signal: input.signal,
+	});
+	return {
+		session_id: target.session_id,
+		paused: true,
+		stopped_wait_pid: stopped?.pid ?? null,
+		output: [
+			`anamnesis checkpoint: paused ${sessionLabel(target.session_id)}.`,
+			stopped
+				? `Stopped the running wait timer (pid ${stopped.pid}).`
+				: "No running wait timer.",
+			"Run `anamnesis checkpoint resume` to start again.",
+		].join("\n"),
+	};
+}
+
+export function resumeCheckpoint(
+	input: CheckpointPauseInput,
+): CheckpointPauseResult {
+	const now = input.now ?? new Date().toISOString();
+	const env = input.env ?? process.env;
+	const policy = resolveCheckpointPolicy(input.project_root, env).policy;
+	const { state_root, target } = checkpointTarget(input.project_root, input);
+	const current =
+		readCheckpointSessionState(state_root, target.key) ??
+		newCheckpointSessionState(now);
+	writeCheckpointSessionState(state_root, target.key, {
+		...resumedCheckpointState(current, now),
+		session_id: target.session_id,
+	});
+	const lines = [
+		`anamnesis checkpoint: resumed ${sessionLabel(target.session_id)}; idle and unproductive counts are 0.`,
+	];
+	if (policy.enabled && policy.wake_timer) {
+		lines.push(
+			`To wait again, run \`${checkpointWaitCommand(target.session_id, null)}\` in the background and stop.`,
+		);
+	}
+	return {
+		session_id: target.session_id,
+		paused: false,
+		stopped_wait_pid: null,
+		output: lines.join("\n"),
+	};
 }
 
 export const CheckpointWaitStatus = {
 	Disabled: "disabled",
 	Paused: "paused",
+	UserPaused: "user_paused",
+	IdlePaused: "idle_paused",
 	AlreadyRunning: "already_running",
 	Woke: "woke",
 	DisabledAfterWake: "disabled_after_wake",
@@ -98,6 +257,7 @@ export interface CheckpointWaitInput {
 	sleep?: (ms: number) => Promise<void>;
 	pid?: number;
 	is_alive?: (pid: number) => boolean;
+	progress?: () => CheckpointProgress;
 }
 
 export interface CheckpointWaitResult {
@@ -111,6 +271,13 @@ export function parseWaitDuration(value: string): number {
 		throw new Error(`--for must be an ISO duration such as PT20M: ${value}`);
 	}
 	return parseIsoDurationMilliseconds(value);
+}
+
+const USER_PAUSED_LINE =
+	"anamnesis checkpoint: paused by `anamnesis checkpoint pause`; no timer started.";
+
+function idlePausedLine(idleWakes: number): string {
+	return `anamnesis checkpoint: paused: no progress for ${idleWakes} wakes; no next timer.`;
 }
 
 export async function waitCheckpoint(
@@ -133,29 +300,36 @@ export async function waitCheckpoint(
 	const durationMs = input.for_duration
 		? parseWaitDuration(input.for_duration)
 		: parseIsoDurationMilliseconds(before.interval);
-	const state = resolveWorkStateRoot(input.project_root, input.state_root);
-	const key = input.session_id
-		? checkpointSessionKey(CHECKPOINT_CLIENT_KEY, input.session_id)
-		: null;
-	const session = key
-		? readCheckpointSessionState(state.state_root, key)
-		: null;
-	const progressNow = (): string =>
-		checkpointProgressFingerprint({
-			project_root: input.project_root,
-			ledger_head: input.session_id
-				? sessionWorkState(
-						{
-							project_root: input.project_root,
-							state_root: input.state_root,
-							client: "claude-code",
-						},
-						input.session_id,
-					).ledger_head
-				: null,
-		});
+	const { state_root, target } = checkpointTarget(input.project_root, input);
+	const sessionId = target.session_id;
+	const workState = (): ReturnType<typeof sessionWorkState> | null =>
+		sessionId
+			? sessionWorkState(
+					{
+						project_root: input.project_root,
+						state_root: input.state_root,
+						client: "claude-code",
+					},
+					sessionId,
+				)
+			: null;
+	const progressNow =
+		input.progress ??
+		((): CheckpointProgress =>
+			checkpointProgress({
+				project_root: input.project_root,
+				ledger_head: workState()?.ledger_head ?? null,
+			}));
+	const session = readCheckpointSessionState(state_root, target.key);
+	if (session?.paused) {
+		return {
+			status: CheckpointWaitStatus.UserPaused,
+			output: USER_PAUSED_LINE,
+			lock_path: null,
+		};
+	}
 	const startProgress = progressNow();
-	if (input.session_id && session) {
+	if (session) {
 		const count = unproductiveCount(session, startProgress);
 		if (count >= before.max_unproductive) {
 			return {
@@ -164,14 +338,21 @@ export async function waitCheckpoint(
 				lock_path: null,
 			};
 		}
+		if (idleWakesPaused(session, startProgress, before.max_idle_wakes)) {
+			return {
+				status: CheckpointWaitStatus.IdlePaused,
+				output: idlePausedLine(session.idle_wakes),
+				lock_path: null,
+			};
+		}
 	}
 	const lockPath = waitLockPath(
-		ensureCheckpointStateDir(state.state_root),
-		key,
+		ensureCheckpointStateDir(state_root),
+		target.key,
 	);
 	const record: WaitLock = {
 		pid,
-		session_id: input.session_id,
+		session_id: sessionId,
 		started_at: new Date(clock()).toISOString(),
 		duration_ms: durationMs,
 	};
@@ -202,33 +383,30 @@ export async function waitCheckpoint(
 	const now = new Date(clock()).toISOString();
 	const progress = progressNow();
 	const current =
-		(key ? readCheckpointSessionState(state.state_root, key) : null) ??
+		readCheckpointSessionState(state_root, target.key) ??
 		newCheckpointSessionState(now);
+	if (current.paused) {
+		return {
+			status: CheckpointWaitStatus.UserPaused,
+			output: null,
+			lock_path: lockPath,
+		};
+	}
 	const next = recordWake(current, {
 		now,
 		prompt_hash: sha256(after.prompt),
 		progress,
 		start_progress: startProgress,
 	});
-	if (key) {
-		writeCheckpointSessionState(state.state_root, key, {
-			...next,
-			checked_at: now,
-			next_probe_at: new Date(
-				clock() + parseIsoDurationMilliseconds(after.interval),
-			).toISOString(),
-		});
-	}
-	const workStop = input.session_id
-		? sessionWorkState(
-				{
-					project_root: input.project_root,
-					state_root: input.state_root,
-					client: "claude-code",
-				},
-				input.session_id,
-			).stop_reason
-		: null;
+	writeCheckpointSessionState(state_root, target.key, {
+		...next,
+		session_id: sessionId,
+		checked_at: now,
+		next_probe_at: new Date(
+			clock() + parseIsoDurationMilliseconds(after.interval),
+		).toISOString(),
+	});
+	const workStop = workState()?.stop_reason ?? null;
 	const idle = idleWakesPaused(next, progress, after.max_idle_wakes);
 	const status = workStop
 		? CheckpointWaitStatus.WokeWorkWaiting
@@ -239,8 +417,8 @@ export async function waitCheckpoint(
 		status === CheckpointWaitStatus.WokeWorkWaiting
 			? "anamnesis checkpoint: the linked Work is closed or waits for the user; no next timer."
 			: status === CheckpointWaitStatus.WokeIdlePaused
-				? `anamnesis checkpoint: paused: no progress for ${next.idle_wakes} wakes; no next timer.`
-				: `To wait again, run \`${checkpointWaitCommand(input.session_id, input.for_duration)}\` in the background and stop.`;
+				? idlePausedLine(next.idle_wakes)
+				: `To wait again, run \`${checkpointWaitCommand(sessionId, input.for_duration)}\` in the background and stop.`;
 	return {
 		status,
 		output: [

@@ -179,6 +179,10 @@ Commands:
                                   layer (user/project/product) of each value
   checkpoint wait               Sleep for the checkpoint interval, then print
                                   the checkpoint prompt (run in the background)
+  checkpoint pause              Stop the timer, Stop blocks, and prompts for
+                                  one session until resume
+  checkpoint resume             Clear pause, reset idle and unproductive counts,
+                                  and print the next wait command
   migrate agentfile            Plan or apply Agentfile schema migrations
   migrate policy                Remove Agentfile work_policy blocks equal to an
                                   old init default so the user policy applies
@@ -563,6 +567,11 @@ Flags (context policy configure):
 Flags (checkpoint wait):
   --for <ISO duration>          Wait this long instead of the interval
   --session <id>                Session that owns the timer (one timer each)
+  --json                        Print structured JSON
+
+Flags (checkpoint show / pause / resume):
+  --session <id>                Target session (default: the session a hook
+                                  recorded most recently in this project)
   --json                        Print structured JSON
 
 Flags (migrate policy):

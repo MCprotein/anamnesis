@@ -2,26 +2,40 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { checkpointProgressFingerprint } from "../core/checkpoint_progress.js";
+import {
+	type CheckpointProgress,
+	checkpointProgress,
+} from "../core/checkpoint_progress.js";
 import {
 	checkpointSessionKey,
 	idleWakesPaused,
 	newCheckpointSessionState,
+	PROJECT_CHECKPOINT_KEY,
 	readCheckpointSessionState,
+	recordStopBlock,
 	recordWake,
+	sameBlockProgress,
+	unproductiveCount,
 	writeCheckpointSessionState,
 } from "../core/checkpoint_state.js";
 import {
 	acquireWaitLock,
 	waitLockIsStale,
+	waitLockPath,
 } from "../core/checkpoint_wait_lock.js";
 import { resolveWorkStateRoot } from "../core/work_storage.js";
 import {
 	CheckpointWaitStatus,
 	formatCheckpointShow,
+	pauseCheckpoint,
+	resumeCheckpoint,
 	showCheckpoint,
 	waitCheckpoint,
 } from "./checkpoint.js";
+
+function full(fingerprint: string): CheckpointProgress {
+	return { fingerprint, partial: false };
+}
 
 const roots: string[] = [];
 afterEach(() => {
@@ -149,10 +163,10 @@ describe("checkpoint wait", () => {
 		const { root, env } = setup("checkpoint:\n  prompt: Check now.\n");
 		const stateRoot = resolveWorkStateRoot(root).state_root;
 		const key = checkpointSessionKey("claude", "it's-1");
-		const progress = checkpointProgressFingerprint({
+		const progress = checkpointProgress({
 			project_root: root,
 			ledger_head: null,
-		});
+		}).fingerprint;
 		writeCheckpointSessionState(stateRoot, key, {
 			...newCheckpointSessionState("2026-12-01T00:00:00.000Z"),
 			progress_at_checkpoint: progress,
@@ -207,19 +221,121 @@ describe("checkpoint wait", () => {
 			idle_wakes: 5,
 		};
 		const input = { now: "2026-12-01T01:00:00.000Z", prompt_hash: "h" };
+		const a = full("a");
+		const b = full("b");
 		expect(
-			recordWake(base, { ...input, progress: "a", start_progress: "a" }).idle_wakes,
+			recordWake(base, { ...input, progress: a, start_progress: a }).idle_wakes,
 		).toBe(6);
-		const moved = recordWake(base, { ...input, progress: "b", start_progress: "b" });
+		const moved = recordWake(base, {
+			...input,
+			progress: b,
+			start_progress: b,
+		});
 		expect(moved.idle_wakes).toBe(0);
-		expect(idleWakesPaused(moved, "b", 1)).toBe(false);
+		expect(idleWakesPaused(moved, b, 1)).toBe(false);
 		expect(
 			recordWake(newCheckpointSessionState(input.now), {
 				...input,
-				progress: "x",
-				start_progress: "x",
+				progress: full("x"),
+				start_progress: full("x"),
 			}).idle_wakes,
 		).toBe(1);
+	});
+
+	it("keeps the idle and unproductive counts when the fingerprint is partial", () => {
+		const base = {
+			...newCheckpointSessionState("2026-12-01T00:00:00.000Z"),
+			wake_progress: "a",
+			idle_wakes: 3,
+			progress_at_checkpoint: "a",
+			last_block_progress: "a",
+			unproductive_count: 2,
+		};
+		const input = { now: "2026-12-01T01:00:00.000Z", prompt_hash: "h" };
+		const partial = { fingerprint: "other", partial: true };
+		const woke = recordWake(base, {
+			...input,
+			progress: partial,
+			start_progress: partial,
+		});
+		expect(woke.idle_wakes).toBe(3);
+		expect(woke.wake_progress).toBe("a");
+		expect(unproductiveCount(base, partial)).toBe(2);
+		expect(sameBlockProgress(base, partial)).toBe(true);
+		const blocked = recordStopBlock(base, {
+			...input,
+			progress: partial,
+			turn: "t",
+		});
+		expect(blocked.unproductive_count).toBe(2);
+		expect(blocked.progress_at_checkpoint).toBe("a");
+		expect(blocked.last_block_turn).toBe("t");
+		expect(idleWakesPaused({ ...base, idle_wakes: 6 }, partial, 6)).toBe(true);
+	});
+
+	it("saves wake state under the project key without --session and stops the chain", async () => {
+		const { root, env } = setup(
+			"checkpoint:\n  prompt: Check now.\n  max_idle_wakes: 2\n",
+		);
+		const stateRoot = resolveWorkStateRoot(root).state_root;
+		const wake = () =>
+			waitCheckpoint({
+				project_root: root,
+				session_id: null,
+				for_duration: null,
+				env,
+				progress: () => full("same"),
+				sleep: async () => {},
+			});
+		expect((await wake()).status).toBe(CheckpointWaitStatus.Woke);
+		expect(
+			readCheckpointSessionState(stateRoot, PROJECT_CHECKPOINT_KEY)?.idle_wakes,
+		).toBe(1);
+		expect((await wake()).status).toBe(CheckpointWaitStatus.WokeIdlePaused);
+		const third = await waitCheckpoint({
+			project_root: root,
+			session_id: null,
+			for_duration: null,
+			env,
+			progress: () => full("same"),
+			sleep: async () => {
+				throw new Error("must not sleep");
+			},
+		});
+		expect(third).toEqual({
+			status: CheckpointWaitStatus.IdlePaused,
+			output:
+				"anamnesis checkpoint: paused: no progress for 2 wakes; no next timer.",
+			lock_path: null,
+		});
+	});
+
+	it("does not count partial fingerprints as progress or as idle", async () => {
+		const { root, env } = setup(
+			"checkpoint:\n  prompt: Check now.\n  max_idle_wakes: 2\n",
+		);
+		let round = 0;
+		const result = async () =>
+			waitCheckpoint({
+				project_root: root,
+				session_id: "session-1",
+				for_duration: null,
+				env,
+				progress: () => {
+					round += 1;
+					return { fingerprint: `slow-${round}`, partial: true };
+				},
+				sleep: async () => {},
+			});
+		for (let i = 0; i < 4; i += 1) {
+			expect((await result()).status).toBe(CheckpointWaitStatus.Woke);
+		}
+		const state = readCheckpointSessionState(
+			resolveWorkStateRoot(root).state_root,
+			checkpointSessionKey("claude", "session-1"),
+		);
+		expect(state?.idle_wakes).toBe(0);
+		expect(state?.wake_progress).toBeNull();
 	});
 
 	it("runs one timer per session and reports a running one", async () => {
@@ -289,10 +405,10 @@ describe("checkpoint wait", () => {
 		const key = checkpointSessionKey("claude", "session-1");
 		writeCheckpointSessionState(stateRoot, key, {
 			...newCheckpointSessionState("2026-12-01T00:00:00.000Z"),
-			progress_at_checkpoint: checkpointProgressFingerprint({
+			progress_at_checkpoint: checkpointProgress({
 				project_root: root,
 				ledger_head: null,
-			}),
+			}).fingerprint,
 			unproductive_count: 2,
 		});
 		const result = await waitCheckpoint({
@@ -305,6 +421,180 @@ describe("checkpoint wait", () => {
 			},
 		});
 		expect(result.status).toBe(CheckpointWaitStatus.Paused);
+	});
+});
+
+function seedSession(
+	root: string,
+	sessionId: string,
+	checkedAt: string,
+	extra: Partial<ReturnType<typeof newCheckpointSessionState>> = {},
+): string {
+	const stateRoot = resolveWorkStateRoot(root).state_root;
+	const key = checkpointSessionKey("claude", sessionId);
+	writeCheckpointSessionState(stateRoot, key, {
+		...newCheckpointSessionState(checkedAt),
+		session_id: sessionId,
+		...extra,
+	});
+	return key;
+}
+
+describe("checkpoint pause and resume", () => {
+	it("pauses the most recent session and stops its own live wait timer", () => {
+		const { root, env } = setup("checkpoint:\n  prompt: Check now.\n");
+		const stateRoot = resolveWorkStateRoot(root).state_root;
+		seedSession(root, "old", "2026-12-01T00:00:00.000Z");
+		const key = seedSession(root, "new", "2026-12-01T01:00:00.000Z");
+		const lockPath = waitLockPath(path.join(stateRoot, "checkpoints"), key);
+		fs.writeFileSync(
+			lockPath,
+			JSON.stringify({
+				pid: 4242,
+				session_id: "new",
+				started_at: "2026-12-01T01:00:00.000Z",
+				duration_ms: 1_200_000,
+			}),
+		);
+		const signaled: number[] = [];
+		const result = pauseCheckpoint({
+			project_root: root,
+			env,
+			now: "2026-12-01T01:05:00.000Z",
+			is_alive: () => true,
+			is_wait_process: () => true,
+			signal: (pid) => signaled.push(pid),
+		});
+		expect(result.session_id).toBe("new");
+		expect(result.stopped_wait_pid).toBe(4242);
+		expect(result.output).toContain("paused session new");
+		expect(signaled).toEqual([4242]);
+		expect(fs.existsSync(lockPath)).toBe(false);
+		expect(readCheckpointSessionState(stateRoot, key)?.paused).toBe(true);
+		expect(
+			readCheckpointSessionState(
+				stateRoot,
+				checkpointSessionKey("claude", "old"),
+			)?.paused,
+		).toBe(false);
+	});
+
+	it("leaves a lock that belongs to another session or another process", () => {
+		const { root, env } = setup("checkpoint:\n  prompt: Check now.\n");
+		const stateRoot = resolveWorkStateRoot(root).state_root;
+		const key = seedSession(root, "s1", "2026-12-01T01:00:00.000Z");
+		const lockPath = waitLockPath(path.join(stateRoot, "checkpoints"), key);
+		const lock = {
+			pid: 4242,
+			session_id: "s1",
+			started_at: "2026-12-01T01:00:00.000Z",
+			duration_ms: 1_200_000,
+		};
+		fs.writeFileSync(lockPath, JSON.stringify({ ...lock, session_id: "s2" }));
+		const signaled: number[] = [];
+		const base = {
+			project_root: root,
+			env,
+			session_id: "s1",
+			now: "2026-12-01T01:05:00.000Z",
+			is_alive: () => true,
+			signal: (pid: number) => signaled.push(pid),
+		};
+		pauseCheckpoint({ ...base, is_wait_process: () => true });
+		fs.writeFileSync(lockPath, JSON.stringify(lock));
+		pauseCheckpoint({ ...base, is_wait_process: () => false });
+		expect(signaled).toEqual([]);
+		expect(fs.existsSync(lockPath)).toBe(true);
+	});
+
+	it("skips wait while paused, before and after the sleep", async () => {
+		const { root, env } = setup("checkpoint:\n  prompt: Check now.\n");
+		seedSession(root, "s1", "2026-12-01T01:00:00.000Z", { paused: true });
+		const before = await waitCheckpoint({
+			project_root: root,
+			session_id: "s1",
+			for_duration: null,
+			env,
+			sleep: async () => {
+				throw new Error("must not sleep");
+			},
+		});
+		expect(before.status).toBe(CheckpointWaitStatus.UserPaused);
+		expect(before.output).not.toContain("Check now.");
+		expect(before.output).not.toContain("To wait again");
+		resumeCheckpoint({ project_root: root, env, session_id: "s1" });
+		const after = await waitCheckpoint({
+			project_root: root,
+			session_id: "s1",
+			for_duration: null,
+			env,
+			sleep: async () => {
+				pauseCheckpoint({ project_root: root, env, session_id: "s1" });
+			},
+		});
+		expect(after).toMatchObject({
+			status: CheckpointWaitStatus.UserPaused,
+			output: null,
+		});
+	});
+
+	it("resumes with counts reset and prints the next wait command last", () => {
+		const { root, env } = setup("checkpoint:\n  prompt: Check now.\n");
+		const stateRoot = resolveWorkStateRoot(root).state_root;
+		const key = seedSession(root, "s1", "2026-12-01T01:00:00.000Z", {
+			paused: true,
+			idle_wakes: 4,
+			unproductive_count: 3,
+		});
+		const result = resumeCheckpoint({ project_root: root, env });
+		expect(result.session_id).toBe("s1");
+		expect(result.output.split("\n").at(-1)).toBe(
+			"To wait again, run `anamnesis checkpoint wait --session 's1'` in the background and stop.",
+		);
+		const state = readCheckpointSessionState(stateRoot, key);
+		expect(state).toMatchObject({
+			paused: false,
+			idle_wakes: 0,
+			unproductive_count: 0,
+		});
+	});
+
+	it("prints no wait command on resume when wake_timer is off", () => {
+		const { root, env } = setup(
+			"checkpoint:\n  prompt: Check now.\n  wake_timer: false\n",
+		);
+		seedSession(root, "s1", "2026-12-01T01:00:00.000Z", { paused: true });
+		const result = resumeCheckpoint({ project_root: root, env });
+		expect(result.output).not.toContain("To wait again");
+	});
+
+	it("shows the session state in show", () => {
+		const { root, env } = setup(
+			"checkpoint:\n  prompt: Check now.\n  max_idle_wakes: 5\n",
+		);
+		seedSession(root, "s1", "2026-12-01T01:00:00.000Z", {
+			paused: true,
+			idle_wakes: 2,
+			unproductive_count: 1,
+			next_probe_at: "2026-12-01T01:20:00.000Z",
+		});
+		const result = showCheckpoint(root, env);
+		expect(result.session).toEqual({
+			session_id: "s1",
+			paused: true,
+			next_probe_at: "2026-12-01T01:20:00.000Z",
+			idle_wakes: 2,
+			max_idle_wakes: 5,
+			unproductive_count: 1,
+			max_unproductive: 3,
+		});
+		const text = formatCheckpointShow(result);
+		expect(text).toContain("state of session s1");
+		expect(text).toContain("idle wakes         2/5");
+		expect(text).toContain("unproductive stops 1/3");
+		expect(formatCheckpointShow(showCheckpoint(tempDir(), env))).toContain(
+			"state: no session recorded yet",
+		);
 	});
 });
 

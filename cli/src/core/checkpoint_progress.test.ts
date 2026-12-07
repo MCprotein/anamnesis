@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-	checkpointProgressFingerprint,
+	checkpointProgress,
 	checkpointWorktreeRoots,
 } from "./checkpoint_progress.js";
 
@@ -53,14 +53,19 @@ describe("checkpoint progress fingerprint", () => {
 		expect(checkpointWorktreeRoots(teammate)).toEqual([main]);
 	});
 
-	it("stops reading worktrees when the time budget runs out", () => {
+	it("stops reading worktrees when the time budget runs out and marks the result partial", () => {
 		const { main, teammate } = repoWithWorktree();
-		const fingerprint = (): string =>
-			checkpointProgressFingerprint({
+		expect(
+			checkpointProgress({ project_root: main, ledger_head: null }).partial,
+		).toBe(false);
+		const read = (): ReturnType<typeof checkpointProgress> =>
+			checkpointProgress({
 				project_root: main,
 				ledger_head: null,
 				budget_ms: 0,
 			});
+		expect(read().partial).toBe(true);
+		const fingerprint = (): string => read().fingerprint;
 		const start = fingerprint();
 		fs.writeFileSync(path.join(teammate, "b.txt"), "b\n");
 		expect(fingerprint()).toBe(start);
@@ -71,7 +76,7 @@ describe("checkpoint progress fingerprint", () => {
 	it("changes when a teammate edits or commits in a linked worktree", () => {
 		const { main, teammate } = repoWithWorktree();
 		const fingerprint = (): string =>
-			checkpointProgressFingerprint({ project_root: main, ledger_head: null });
+			checkpointProgress({ project_root: main, ledger_head: null }).fingerprint;
 		const start = fingerprint();
 		expect(fingerprint()).toBe(start);
 		fs.writeFileSync(path.join(teammate, "b.txt"), "b\n");

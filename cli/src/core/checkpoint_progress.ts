@@ -7,25 +7,43 @@ const GIT_TIMEOUT_MS = 2_000;
 export const CHECKPOINT_MAX_WORKTREES = 16;
 export const CHECKPOINT_PROGRESS_BUDGET_MS = 5_000;
 
-function gitOutput(projectRoot: string, args: readonly string[]): string {
+export interface CheckpointProgress {
+	fingerprint: string;
+	partial: boolean;
+}
+
+interface GitRead {
+	output: string;
+	timed_out: boolean;
+}
+
+function gitOutput(projectRoot: string, args: readonly string[]): GitRead {
 	const result = spawnSync("git", ["-C", projectRoot, ...args], {
 		encoding: "utf8",
 		stdio: ["ignore", "pipe", "ignore"],
 		timeout: GIT_TIMEOUT_MS,
 		maxBuffer: 16 * 1024 * 1024,
 	});
-	if (result.error || result.status !== 0) return "unavailable";
-	return result.stdout;
+	const timedOut =
+		(result.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT" ||
+		result.signal !== null;
+	if (result.error || result.status !== 0) {
+		return { output: "unavailable", timed_out: timedOut };
+	}
+	return { output: result.stdout, timed_out: false };
 }
 
-function worktreeState(root: string): string {
-	const head = gitOutput(root, ["rev-parse", "HEAD"]).trim();
+function worktreeState(root: string): GitRead {
+	const head = gitOutput(root, ["rev-parse", "HEAD"]);
 	const status = gitOutput(root, [
 		"status",
 		"--porcelain=v1",
 		"--untracked-files=all",
 	]);
-	return `${head}:${sha256(status)}`;
+	return {
+		output: `${head.output.trim()}:${sha256(status.output)}`,
+		timed_out: head.timed_out || status.timed_out,
+	};
 }
 
 function canonical(target: string): string {
@@ -37,7 +55,12 @@ function canonical(target: string): string {
 }
 
 export function checkpointWorktreeRoots(projectRoot: string): string[] {
-	const listed = gitOutput(projectRoot, ["worktree", "list", "--porcelain", "-z"]);
+	const listed = gitOutput(projectRoot, [
+		"worktree",
+		"list",
+		"--porcelain",
+		"-z",
+	]).output;
 	if (listed === "unavailable") return [];
 	const self = canonical(projectRoot);
 	return listed
@@ -48,22 +71,29 @@ export function checkpointWorktreeRoots(projectRoot: string): string[] {
 		.slice(0, CHECKPOINT_MAX_WORKTREES);
 }
 
-export function checkpointProgressFingerprint(input: {
+export function checkpointProgress(input: {
 	project_root: string;
 	ledger_head: string | null;
 	budget_ms?: number;
 	clock?: () => number;
-}): string {
+}): CheckpointProgress {
 	const clock = input.clock ?? Date.now;
 	const deadline = clock() + (input.budget_ms ?? CHECKPOINT_PROGRESS_BUDGET_MS);
+	const project = worktreeState(input.project_root);
+	let partial = project.timed_out;
 	const parts = [
 		`ledger:${input.ledger_head ?? "none"}`,
-		`project:${worktreeState(input.project_root)}`,
+		`project:${project.output}`,
 	];
 	// comment: teammates edit and commit in linked worktrees, so their activity counts as progress too.
 	for (const root of checkpointWorktreeRoots(input.project_root)) {
-		if (clock() >= deadline) break;
-		parts.push(`worktree:${root}:${worktreeState(root)}`);
+		if (clock() >= deadline) {
+			partial = true;
+			break;
+		}
+		const state = worktreeState(root);
+		partial ||= state.timed_out;
+		parts.push(`worktree:${root}:${state.output}`);
 	}
-	return sha256(parts.join("\0"));
+	return { fingerprint: sha256(parts.join("\0")), partial };
 }

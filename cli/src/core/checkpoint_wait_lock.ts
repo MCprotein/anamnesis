@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { z } from "zod";
@@ -119,4 +120,41 @@ export function processIsAlive(pid: number): boolean {
 	} catch (error) {
 		return (error as NodeJS.ErrnoException).code === "EPERM";
 	}
+}
+
+export function processIsCheckpointWait(pid: number): boolean {
+	const result = spawnSync("ps", ["-o", "command=", "-p", String(pid)], {
+		encoding: "utf8",
+		stdio: ["ignore", "pipe", "ignore"],
+		timeout: 2_000,
+	});
+	// comment: without ps the command line cannot be read, so the live lock alone identifies the wait process.
+	if (result.error) return true;
+	if (result.status !== 0) return false;
+	return /\bcheckpoint\b.*\bwait\b/u.test(result.stdout);
+}
+
+export interface StopWaitLockInput {
+	lock_path: string;
+	session_id: string | null;
+	now_ms: number;
+	is_alive?: (pid: number) => boolean;
+	is_wait_process?: (pid: number) => boolean;
+	signal?: (pid: number) => void;
+}
+
+export function stopWaitLock(input: StopWaitLockInput): WaitLock | null {
+	const isAlive = input.is_alive ?? processIsAlive;
+	const holder = readWaitLock(input.lock_path);
+	if (!holder || holder.session_id !== input.session_id) return null;
+	if (waitLockIsStale(holder, input.now_ms, isAlive)) {
+		fs.rmSync(input.lock_path, { force: true });
+		return null;
+	}
+	if (!(input.is_wait_process ?? processIsCheckpointWait)(holder.pid)) {
+		return null;
+	}
+	(input.signal ?? ((pid: number) => process.kill(pid, "SIGTERM")))(holder.pid);
+	fs.rmSync(input.lock_path, { force: true });
+	return holder;
 }

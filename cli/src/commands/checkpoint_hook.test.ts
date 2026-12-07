@@ -13,6 +13,12 @@ import { waitLockPath } from "../core/checkpoint_wait_lock.js";
 import { newWorkCursor, writeWorkCursorAtomic } from "../core/work_cursor.js";
 import { resolveWorkStateRoot } from "../core/work_storage.js";
 import {
+	CheckpointWaitStatus,
+	pauseCheckpoint,
+	resumeCheckpoint,
+	waitCheckpoint,
+} from "./checkpoint.js";
+import {
 	CheckpointBatchStatus,
 	CheckpointStopDecision,
 	CheckpointStopReason,
@@ -25,7 +31,6 @@ import {
 	transitionWork,
 	type WorkMutationInput,
 } from "./work.js";
-import { CheckpointWaitStatus, waitCheckpoint } from "./checkpoint.js";
 import { deriveWorkHookCursorId } from "./work_hook.js";
 
 const roots: string[] = [];
@@ -237,6 +242,24 @@ describe("checkpoint PostToolBatch", () => {
 		);
 	});
 
+	it("records the raw session id and injects nothing while paused", () => {
+		const { root, env } = fixture({ interval: "PT1M", prompt: "Check now." });
+		batch(root, env, "2026-12-01T00:00:00.000Z");
+		const stateRoot = resolveWorkStateRoot(root).state_root;
+		const key = checkpointSessionKey("claude", "session-1");
+		expect(readCheckpointSessionState(stateRoot, key)?.session_id).toBe(
+			"session-1",
+		);
+		pauseCheckpoint({ project_root: root, env });
+		const paused = batch(root, env, "2026-12-01T00:05:00.000Z");
+		expect(paused.checkpoint).toBe(CheckpointBatchStatus.Paused);
+		expect(paused.context).toBeNull();
+		resumeCheckpoint({ project_root: root, env });
+		expect(batch(root, env, "2026-12-01T00:20:00.000Z").checkpoint).toBe(
+			CheckpointBatchStatus.Injected,
+		);
+	});
+
 	it("fails open on a payload without a session", () => {
 		const { root, env } = fixture({ prompt: "x" });
 		const result = handleCheckpointPostToolBatch({
@@ -270,6 +293,23 @@ describe("checkpoint Stop", () => {
 		holdWaitLock(root);
 		expect(stop(root, env, { prompt_id: "prompt-2" }).reason).toBe(
 			CheckpointStopReason.SameProgress,
+		);
+	});
+
+	it("does not block or re-arm while paused", () => {
+		const { root, env } = fixture(stopOn);
+		expect(stop(root, env).reason).toBe(CheckpointStopReason.Blocked);
+		pauseCheckpoint({ project_root: root, env, session_id: "session-1" });
+		const paused = stop(root, env, { prompt_id: "prompt-2" });
+		expect(paused.decision).toBe(CheckpointStopDecision.Allow);
+		expect(paused.reason).toBe(CheckpointStopReason.Paused);
+		fs.writeFileSync(path.join(root, "new-file.txt"), "progress");
+		expect(stop(root, env, { prompt_id: "prompt-3" }).reason).toBe(
+			CheckpointStopReason.Paused,
+		);
+		resumeCheckpoint({ project_root: root, env, session_id: "session-1" });
+		expect(stop(root, env, { prompt_id: "prompt-4" }).decision).toBe(
+			CheckpointStopDecision.Block,
 		);
 	});
 
