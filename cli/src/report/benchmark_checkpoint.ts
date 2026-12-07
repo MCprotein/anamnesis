@@ -24,6 +24,7 @@ export function formatCheckpointBenchmark(
 		...(result.artifacts.markdown
 			? [`  artifact: ${result.artifacts.markdown}`]
 			: []),
+		...(result.artifacts.charts ?? []).map((chart) => `  artifact: ${chart}`),
 	];
 }
 

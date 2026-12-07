@@ -3,6 +3,12 @@ import * as path from "node:path";
 import { CHECKPOINT_MAX_WORKTREES } from "../core/checkpoint_progress.js";
 import { resolveLibraryRoot } from "../library_root.js";
 import {
+	CheckpointChartError,
+	type CheckpointChartInput,
+	readCheckpointChartInput,
+	writeCheckpointBenchmarkCharts,
+} from "./benchmark_checkpoint_charts.js";
+import {
 	type CheckpointBenchmarkEnvironment,
 	checkpointBenchmarkEnvironment,
 } from "./benchmark_checkpoint_environment.js";
@@ -25,6 +31,11 @@ import {
 } from "./benchmark_checkpoint_hooks.js";
 import { renderCheckpointBenchmarkMarkdown } from "./benchmark_checkpoint_markdown.js";
 import {
+	CHECKPOINT_BENCHMARK_JSON_FILE,
+	CHECKPOINT_BENCHMARK_MARKDOWN_FILE,
+	CHECKPOINT_BENCHMARK_OUTPUT_DIR,
+} from "./benchmark_checkpoint_paths.js";
+import {
 	type CheckpointSimulationModel,
 	type CheckpointSimulationResult,
 	runCheckpointSimulation,
@@ -32,8 +43,7 @@ import {
 
 export const CHECKPOINT_BENCHMARK_SCHEMA_VERSION =
 	"anamnesis.checkpoint_benchmark.v1";
-export const CHECKPOINT_BENCHMARK_OUTPUT_DIR =
-	"docs/benchmark-evidence/checkpoint";
+export { CHECKPOINT_BENCHMARK_OUTPUT_DIR } from "./benchmark_checkpoint_paths.js";
 export const CHECKPOINT_BENCHMARK_DEFAULT_RUNS = 20;
 export const CHECKPOINT_BENCHMARK_DEFAULT_ROUNDS = 3;
 export const CHECKPOINT_BENCHMARK_DEFAULT_FINGERPRINT_FILES = 10_000;
@@ -50,7 +60,12 @@ export interface CheckpointBenchmarkResult {
 	tokenEstimate: CheckpointTokenEstimate;
 	externalBaseline: typeof EXTERNAL_MANUAL_CHECKPOINT_BASELINE;
 	ok: boolean;
-	artifacts: { outputDir?: string; json?: string; markdown?: string };
+	artifacts: {
+		outputDir?: string;
+		json?: string;
+		markdown?: string;
+		charts?: string[];
+	};
 }
 
 export interface CheckpointBenchmarkOptions {
@@ -162,8 +177,8 @@ function writeArtifacts(
 		outputPath ?? CHECKPOINT_BENCHMARK_OUTPUT_DIR,
 	);
 	fs.mkdirSync(outputDir, { recursive: true });
-	const jsonPath = path.join(outputDir, "checkpoint.json");
-	const markdownPath = path.join(outputDir, "checkpoint.md");
+	const jsonPath = path.join(outputDir, CHECKPOINT_BENCHMARK_JSON_FILE);
+	const markdownPath = path.join(outputDir, CHECKPOINT_BENCHMARK_MARKDOWN_FILE);
 	const { artifacts: _artifacts, ...stored } = result;
 	fs.writeFileSync(jsonPath, `${JSON.stringify(stored, null, 2)}\n`, "utf8");
 	fs.writeFileSync(
@@ -171,11 +186,40 @@ function writeArtifacts(
 		renderCheckpointBenchmarkMarkdown(result),
 		"utf8",
 	);
+	const charts = writeCheckpointBenchmarkCharts(outputDir, result);
 	result.artifacts = {
 		outputDir: displayPath(projectRoot, outputDir),
 		json: displayPath(projectRoot, jsonPath),
 		markdown: displayPath(projectRoot, markdownPath),
+		charts: charts.map((chart) => displayPath(projectRoot, chart)),
 	};
+}
+
+export interface CheckpointChartsFromJsonOptions {
+	projectRoot: string;
+	jsonPath: string;
+	outputPath?: string;
+}
+
+export function checkpointChartsFromJson(
+	opts: CheckpointChartsFromJsonOptions,
+): string[] {
+	const jsonPath = path.resolve(opts.projectRoot, opts.jsonPath);
+	const outputDir = opts.outputPath
+		? path.resolve(opts.projectRoot, opts.outputPath)
+		: path.dirname(jsonPath);
+	let input: CheckpointChartInput;
+	try {
+		input = readCheckpointChartInput(jsonPath);
+	} catch (error) {
+		if (error instanceof CheckpointChartError) {
+			throw new CheckpointBenchmarkError(error.message);
+		}
+		throw error;
+	}
+	return writeCheckpointBenchmarkCharts(outputDir, input).map((chart) =>
+		displayPath(opts.projectRoot, chart),
+	);
 }
 
 function displayPath(projectRoot: string, target: string): string {

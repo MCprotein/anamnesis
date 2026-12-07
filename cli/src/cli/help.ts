@@ -570,8 +570,11 @@ Flags (benchmark checkpoint):
   --fingerprint-worktrees <n>   Linked worktrees in the largest shape
                                   (default and maximum: 16)
   --json                        Print structured JSON
-  --write                       Write JSON and markdown under
+  --write                       Write JSON, markdown, and SVG charts under
                                   docs/benchmark-evidence/checkpoint
+  --charts-from <path>          Only render the SVG charts from an existing
+                                  checkpoint.json (no measurement); writes
+                                  next to the JSON unless --output is set
   --output <path>               Override artifact output directory
 
 Flags (context policy configure):

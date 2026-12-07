@@ -1,4 +1,9 @@
 import type { CheckpointBenchmarkResult } from "./benchmark_checkpoint.js";
+import { CheckpointChartFile } from "./benchmark_checkpoint_charts.js";
+import {
+	CHECKPOINT_BENCHMARK_JSON_FILE,
+	CHECKPOINT_BENCHMARK_OUTPUT_DIR,
+} from "./benchmark_checkpoint_paths.js";
 import {
 	type CheckpointScenarioResult,
 	SimEventKind,
@@ -30,6 +35,7 @@ export function renderCheckpointBenchmarkMarkdown(
 		"This benchmark makes no model calls. Hook timings come from real hook processes.",
 		"Scenario counts come from the real checkpoint hook and wait code with a simulated clock.",
 		"",
+		...chartSection(),
 		...environmentSection(result),
 		...hookSection(result),
 		...latencySection(result),
@@ -59,7 +65,24 @@ export function renderCheckpointBenchmarkMarkdown(
 		"",
 		"`npm run benchmark:checkpoint` runs both steps with the default values.",
 		"",
+		"Render only the SVG charts from this JSON (no measurement):",
+		"",
+		"```bash",
+		`npx tsx cli/src/index.ts benchmark checkpoint --charts-from ${CHECKPOINT_BENCHMARK_OUTPUT_DIR}/${CHECKPOINT_BENCHMARK_JSON_FILE}`,
+		"```",
+		"",
 	].join("\n");
+}
+
+function chartSection(): string[] {
+	return [
+		"## Charts",
+		"",
+		`![Hook p50 and p95 per case; only the cases that launch the CLI are far above the Node floor](${CheckpointChartFile.HookCost})`,
+		"",
+		`![Simulated scenarios: wakes continue while teammates make progress; they stop by themselves when no progress is seen (teammates quiet or git slow), stop after checkpoint pause, and never start when the lead ends with a question](${CheckpointChartFile.ScenarioTimeline})`,
+		"",
+	];
 }
 
 function environmentSection(result: CheckpointBenchmarkResult): string[] {

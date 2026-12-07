@@ -15,6 +15,7 @@ import {
 import {
 	checkpointBenchmark,
 	CheckpointBenchmarkError,
+	checkpointChartsFromJson,
 } from "../commands/benchmark_checkpoint.js";
 import {
 	benchmarkGallery,
@@ -93,6 +94,16 @@ import {
 } from "../report/benchmark.js";
 import { reportCheckpointBenchmark } from "../report/benchmark_checkpoint.js";
 import { reportUserPainBenchmark } from "../report/benchmark_user_pain.js";
+
+const CHARTS_FROM_CONFLICTING_FLAGS: readonly string[] = [
+  "write",
+  "json",
+  "runs",
+  "rounds",
+  "fingerprint-files",
+  "fingerprint-runs",
+  "fingerprint-worktrees",
+];
 
 export async function runBenchmark({ positional, flags }: ParsedArgs): Promise<number> {
   const sub = positional[0];
@@ -199,6 +210,30 @@ console.error(
     }
 
     if (sub === "checkpoint") {
+      const chartsFrom = flags["charts-from"];
+      if (chartsFrom === true || chartsFrom === "") {
+        throw new CheckpointBenchmarkError(
+          "--charts-from requires a checkpoint.json path",
+        );
+      }
+      if (typeof chartsFrom === "string") {
+        const conflicts = CHARTS_FROM_CONFLICTING_FLAGS.filter(
+          (name) => flags[name] !== undefined,
+        );
+        if (conflicts.length > 0) {
+          throw new CheckpointBenchmarkError(
+            `--charts-from only renders charts; remove ${conflicts.map((name) => `--${name}`).join(", ")}`,
+          );
+        }
+        const charts = checkpointChartsFromJson({
+          projectRoot:
+            (flags["project-root"] as string | undefined) ?? process.cwd(),
+          jsonPath: chartsFrom,
+          outputPath: flags["output"] as string | undefined,
+        });
+        for (const chart of charts) console.log(`artifact: ${chart}`);
+        return 0;
+      }
       const result = await checkpointBenchmark({
         projectRoot:
           (flags["project-root"] as string | undefined) ?? process.cwd(),
