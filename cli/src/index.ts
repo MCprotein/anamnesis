@@ -4,6 +4,7 @@
 // v0.1 implements `init`. `update` and `promote` land in subsequent rounds.
 
 import { parseArgs } from "./cli/args.js";
+import { FlagUsageError, validateCommandFlags } from "./cli/flag_spec.js";
 import {
 	printGettingStartedGuide,
 	printHelp,
@@ -46,6 +47,21 @@ async function main(argv: string[]): Promise<number> {
   if (!command) {
     printGettingStartedGuide();
     return 0;
+  }
+
+  try {
+    for (const warning of validateCommandFlags(
+      command,
+      flags,
+      args.positional[0],
+    )) {
+      console.error(`warning: ${warning}`);
+    }
+  } catch (error) {
+    if (!(error instanceof FlagUsageError)) throw error;
+    console.error(`error: ${error.message}`);
+    console.error(`run 'anamnesis ${command} --help' for usage.`);
+    return 2;
   }
 
   switch (command) {
