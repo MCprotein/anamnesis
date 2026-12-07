@@ -93,6 +93,19 @@ describe("checkpoint progress fingerprint", () => {
 		expect(fingerprint()).not.toBe(start);
 	});
 
+	it("reads the whole repository when the project root is a subfolder", () => {
+		const { main } = repoWithWorktree();
+		const sub = path.join(main, "pkg");
+		fs.mkdirSync(path.join(sub, ".anamnesis"), { recursive: true });
+		const fingerprint = (): string =>
+			checkpointProgress({ project_root: sub, ledger_head: null }).fingerprint;
+		const start = fingerprint();
+		fs.writeFileSync(path.join(sub, ".anamnesis", "state.json"), "{}");
+		expect(fingerprint()).toBe(start);
+		fs.writeFileSync(path.join(main, "outside.txt"), "x\n");
+		expect(fingerprint()).not.toBe(start);
+	});
+
 	it("changes when a teammate edits or commits in a linked worktree", () => {
 		const { main, teammate } = repoWithWorktree();
 		const fingerprint = (): string =>

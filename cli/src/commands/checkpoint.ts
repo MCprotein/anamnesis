@@ -192,12 +192,14 @@ export function pauseCheckpoint(
 	return {
 		session_id: target.session_id,
 		paused: true,
-		stopped_wait_pid: stopped?.pid ?? null,
+		stopped_wait_pid: stopped?.signaled ? stopped.pid : null,
 		output: [
 			`anamnesis checkpoint: paused ${sessionLabel(target.session_id)}.`,
-			stopped
+			stopped?.signaled
 				? `Stopped the running wait timer (pid ${stopped.pid}).`
-				: "No running wait timer.",
+				: stopped
+					? `Removed the wait lock of pid ${stopped.pid} without a signal, because the process could not be confirmed as a checkpoint wait. That wait can wake once more; it then sees the pause and prints nothing.`
+					: "No running wait timer.",
 			"Run `anamnesis checkpoint resume` to start again.",
 		].join("\n"),
 	};

@@ -141,7 +141,12 @@ export interface StopWaitLockInput {
 	signal?: (pid: number) => void;
 }
 
-export function stopWaitLock(input: StopWaitLockInput): WaitLock | null {
+export interface StoppedWaitLock {
+	pid: number;
+	signaled: boolean;
+}
+
+export function stopWaitLock(input: StopWaitLockInput): StoppedWaitLock | null {
 	const isAlive = input.is_alive ?? processIsAlive;
 	const holder = readWaitLock(input.lock_path);
 	if (!holder || holder.session_id !== input.session_id) return null;
@@ -149,8 +154,8 @@ export function stopWaitLock(input: StopWaitLockInput): WaitLock | null {
 	if (waitLockIsStale(holder, input.now_ms, isAlive)) return null;
 	// comment: an unconfirmed process gets no signal; the paused state makes that wait end without output.
 	if (!(input.is_wait_process ?? processIsCheckpointWait)(holder.pid)) {
-		return null;
+		return { pid: holder.pid, signaled: false };
 	}
 	(input.signal ?? ((pid: number) => process.kill(pid, "SIGTERM")))(holder.pid);
-	return holder;
+	return { pid: holder.pid, signaled: true };
 }

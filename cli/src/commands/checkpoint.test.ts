@@ -508,6 +508,8 @@ describe("checkpoint pause and resume", () => {
 		const result = pauseCheckpoint({ ...base, is_wait_process: () => false });
 		expect(signaled).toEqual([]);
 		expect(result.stopped_wait_pid).toBeNull();
+		expect(result.output).toContain("That wait can wake once more");
+		expect(result.output).not.toContain("No running wait timer.");
 		expect(fs.existsSync(lockPath)).toBe(false);
 	});
 

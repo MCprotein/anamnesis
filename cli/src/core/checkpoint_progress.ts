@@ -40,9 +40,9 @@ function worktreeState(root: string): GitRead {
 		"--porcelain=v1",
 		"--untracked-files=all",
 		"--",
-		".",
+		":(top)",
 		// comment: hooks write anamnesis state on every turn, so those files would look like progress.
-		":(exclude,glob)**/.anamnesis/**",
+		":(top,exclude,glob)**/.anamnesis/**",
 	]);
 	return {
 		output: `${head.output.trim()}:${sha256(status.output)}`,
