@@ -12,6 +12,8 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+## [1.27.1] — 2026-12-07
+
 - Fix: the checkpoint `Stop` hook now runs the full check (the prompt text) at most once per interval. Before, it held every stop with a new progress fingerprint, so a lead whose team kept working got the prompt on each stop, and the stop right after a `checkpoint wait` wake got a second check. PostToolBatch injections, `checkpoint wait` wakes, and full `Stop` checks now share the session's `last_checkpoint_at`. Within the interval, `Stop` holds only with the one-line `checkpoint wait` re-arm reason (when `wake_timer` is on, no live wait lock exists, and wakes are not paused), and otherwise allows the stop with the new reason `within_interval`. The re-arm hold runs at most once after each checkpoint (new optional state field `last_rearm_at`; older state files still load), no longer moves the last checkpoint time, and counts toward `max_unproductive` only when the fingerprint is the same as at the last full check. All earlier stop limits stay.
 
 ## [1.27.0] — 2026-12-07
