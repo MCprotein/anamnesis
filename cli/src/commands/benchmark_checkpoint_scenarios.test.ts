@@ -11,6 +11,8 @@ const SMALL_MODEL = {
 	session_minutes: 5 * 60,
 	night_session_minutes: 6 * 60,
 	batch_every_minutes: 5,
+	wake_turn_minutes: 5,
+	block_turn_minutes: 5,
 };
 
 describe("checkpoint scenario simulation", () => {
@@ -32,7 +34,10 @@ describe("checkpoint scenario simulation", () => {
 		expect(quiet?.events.at(-2)?.detail).toBe("woke_idle_paused");
 		expect(partial?.wakes).toBe(result.policy.max_idle_wakes);
 		expect(paused?.wakes_after_event).toBe(0);
-		expect(paused?.events.at(-1)?.kind).toBe(SimEventKind.WokeSilent);
+		expect(
+			paused?.events.some((event) => event.kind === SimEventKind.Paused),
+		).toBe(true);
+		expect(paused?.stop_blocks_after_event).toBe(0);
 		expect(asks?.wakes).toBe(0);
 		expect(asks?.stop_blocks).toBe(0);
 		expect(nightBusy?.session_minutes).toBe(6 * 60);
