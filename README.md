@@ -161,17 +161,23 @@ each other; other machines give other absolute values.
 
 | Hook case | CLI launches | p50 / p95 ms |
 | --- | ---: | ---: |
-| Work briefing, Work off / CLI launched (reference) | 0/60 / 60/60 | 36 / 40, 166 / 181 |
-| PostToolBatch, checkpoint off | 0/60 | 33 / 37 |
-| PostToolBatch, on, before the interval | 0/60 | 43 / 48 |
-| PostToolBatch, interval passed (injects) | 60/60 | 168 / 182 |
-| Stop, checkpoint off / last paragraph asks | 0/60 | 21 / 23, 22 / 24 |
-| Stop, held once | 60/60 | 174 / 189 |
-| Added delay in 8 h (assumed 480 tool batches, 24 injections, 20 held Stops) | | 10.8 s in total |
+| Empty Node process (floor) | 0/60 | 19 / 22 |
+| Work briefing, Work off (reference) | 0/60 | 37 / 42 |
+| Work briefing, CLI launched (reference) | 60/60 | 174 / 182 |
+| PostToolBatch, no checkpoint setting | 0/60 | 35 / 37 |
+| PostToolBatch, on, before the interval | 0/60 | 43 / 45 |
+| PostToolBatch, interval passed (injects) | 60/60 | 179 / 184 |
+| Stop, no checkpoint setting | 0/60 | 23 / 24 |
+| Stop, on, `stop_continue: false` | 0/60 | 23 / 25 |
+| Stop, on, last paragraph asks a question | 0/60 | 23 / 24 |
+| Stop, held once | 60/60 | 178 / 191 |
+| Added delay in 8 h: 456 batches before the interval, 24 injections (upper bound), 20 held Stops | | 10.1 s in total |
 
-Round-to-round p50 spread was at most 6.8 ms. A held Stop and a wake also
-compute a git progress fingerprint. With 10,000 files and 16 linked worktrees
-it took 502 ms (p50), and none of 10 runs reached the 5-second budget.
+Round-to-round p50 spread was at most 9.3 ms. The added delay was measured in
+a one-commit repository. A held Stop and a wake also compute a git progress
+fingerprint; with 10,000 files and 16 linked worktrees it took 523 ms (p50),
+which a large repository adds to each of them. None of 10 runs reached the
+5-second fingerprint budget.
 
 Seven scenarios ran through the real hook and `checkpoint wait` code with a
 simulated clock (interval 20 min, defaults `max_idle_wakes: 6`,
@@ -201,7 +207,8 @@ hand-typed check prompts in 178 h, median gap 20 min, and one gap of about
 cache reads) and 2.8k output tokens. Pricing each wake and held Stop at that
 median gives a rough 33M input tokens for the busy 8 h scenario and 51M for
 the busy 12 h night. A quiet night stops after 7 new turns (about 6M), however
-long it lasts. A busy 44 h gap would reach about 187M by linear projection.
+long it lasts. A busy 44 h gap would reach about 187M (the 12 h night
+scenario scaled linearly).
 Injections ride on a running turn and are counted separately in the evidence.
 
 Limits: real model compliance is not measured; whether Claude Code gives a

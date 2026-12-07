@@ -1,6 +1,6 @@
 # Checkpoint benchmark
 
-Generated: 2026-12-07T04:18:53.276Z
+Generated: 2026-12-07T04:25:38.479Z
 Schema: `anamnesis.checkpoint_benchmark.v1`
 Status: all hook checks and wake bounds pass
 
@@ -9,7 +9,7 @@ Scenario counts come from the real checkpoint hook and wait code with a simulate
 
 ## Environment
 
-- Commit: `31b7302d560bfac199cebafd9aa1382817b3f990`
+- Commit: `95681f61a32ca597b7fd11fd0c0c64236f2e1875`
 - git version 2.50.1 (Apple Git-155); Node v26.12.1
 - darwin/arm64 25.5.0; Apple M5 Pro, 18 CPUs, 64 GiB
 
@@ -20,27 +20,27 @@ A shim on `PATH` counts CLI launches. Time is the wall time of the whole hook pr
 
 | Case | Hook | CLI launches | p50 ms | p95 ms | Round p50 spread ms | Check |
 |---|---|---:|---:|---:|---:|---|
-| Empty Node process (floor) | `node -e ""` | 0/60 | 18.7 | 21.5 | 1.3 | pass |
-| Work briefing, Work off (fast path) | `work-briefing.sh` | 0/60 | 35.6 | 39.6 | 2.1 | pass |
-| Work briefing, Work on (CLI launched) | `work-briefing.sh` | 60/60 | 165.5 | 180.7 | 6.8 | pass |
-| PostToolBatch, no checkpoint setting | `work-post-tool-batch.mjs` | 0/60 | 33.4 | 36.6 | 3 | pass |
-| PostToolBatch, on, before the interval | `work-post-tool-batch.mjs` | 0/60 | 42.8 | 47.8 | 3.1 | pass |
-| PostToolBatch, interval passed (injects) | `work-post-tool-batch.mjs` | 60/60 | 168 | 182.2 | 5.4 | pass |
-| Stop, no checkpoint setting | `work-checkpoint-stop.mjs` | 0/60 | 21.4 | 22.9 | 0.7 | pass |
-| Stop, checkpoint on, stop_continue false | `work-checkpoint-stop.mjs` | 0/60 | 21.5 | 23.6 | 1.1 | pass |
-| Stop, on, last paragraph asks a question | `work-checkpoint-stop.mjs` | 0/60 | 21.8 | 24 | 1.1 | pass |
-| Stop, on, held once (blocks) | `work-checkpoint-stop.mjs` | 60/60 | 174.2 | 189 | 1.5 | pass |
+| Empty Node process (floor) | `node -e ""` | 0/60 | 18.9 | 22.3 | 0.7 | pass |
+| Work briefing, Work off (fast path) | `work-briefing.sh` | 0/60 | 37.1 | 41.5 | 4.1 | pass |
+| Work briefing, Work on (CLI launched) | `work-briefing.sh` | 60/60 | 173.9 | 182.4 | 7.5 | pass |
+| PostToolBatch, no checkpoint setting | `work-post-tool-batch.mjs` | 0/60 | 35 | 36.9 | 0.3 | pass |
+| PostToolBatch, on, before the interval | `work-post-tool-batch.mjs` | 0/60 | 42.8 | 45.4 | 1.2 | pass |
+| PostToolBatch, interval passed (injects) | `work-post-tool-batch.mjs` | 60/60 | 179.2 | 184.2 | 7.3 | pass |
+| Stop, no checkpoint setting | `work-checkpoint-stop.mjs` | 0/60 | 22.8 | 23.9 | 0.5 | pass |
+| Stop, checkpoint on, stop_continue false | `work-checkpoint-stop.mjs` | 0/60 | 23.4 | 25.4 | 1.1 | pass |
+| Stop, on, last paragraph asks a question | `work-checkpoint-stop.mjs` | 0/60 | 22.6 | 24.4 | 1.6 | pass |
+| Stop, on, held once (blocks) | `work-checkpoint-stop.mjs` | 60/60 | 177.6 | 191.4 | 9.3 | pass |
 
 ## Cumulative hook delay
 
-Assumption: 60 tool batches per hour for 8 h (one per minute, a busy lead), at most one injection per interval, and the largest held-Stop count of the 8-hour scenarios. Extra time is the p50 difference from the same hook with checkpoint off.
+Assumption: 60 tool batches per hour for 8 h (one per minute, a busy lead). One injection per interval is an upper bound; the simulation injected once. The held-Stop count is the largest of the 8-hour scenarios. Extra time is the p50 difference from the same hook without a checkpoint setting, measured in a one-commit repository; a large repository adds the fingerprint time (see below) to every held Stop and wake.
 
 | Source | Count | Extra ms each | Extra seconds |
 |---|---:|---:|---:|
-| PostToolBatch, on, before the interval | 480 | 9.4 | 4.5 |
-| PostToolBatch, interval passed | 24 | 134.6 | 3.2 |
-| Stop, held once | 20 | 152.8 | 3.1 |
-| Total over 8 h | | | 10.8 |
+| PostToolBatch, on, before the interval | 456 | 7.8 | 3.6 |
+| PostToolBatch, interval passed | 24 | 144.2 | 3.5 |
+| Stop, held once | 20 | 154.8 | 3.1 |
+| Total over 8 h | | | 10.1 |
 
 ## Progress fingerprint cost
 
@@ -48,9 +48,9 @@ The held-Stop and wait paths compute a progress fingerprint with git (`HEAD` and
 
 | Repository shape | Runs | p50 ms | p95 ms | max ms | Partial (budget reached or git timeout) |
 |---|---:|---:|---:|---:|---:|
-| 1 file, no linked worktree | 10 | 22.7 | 23.9 | 24 | 0/10 |
-| 10000 files, no linked worktree | 10 | 41.2 | 43.8 | 44.4 | 0/10 |
-| 10000 files, 16 linked worktrees | 10 | 501.6 | 510.7 | 511.1 | 0/10 |
+| 1 file, no linked worktree | 10 | 23.5 | 25.8 | 25.9 | 0/10 |
+| 10000 files, no linked worktree | 10 | 38.6 | 41.8 | 43.2 | 0/10 |
+| 10000 files, 16 linked worktrees | 10 | 523.4 | 550.4 | 560.6 | 0/10 |
 
 ## Scenario simulation
 

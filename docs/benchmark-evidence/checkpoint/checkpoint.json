@@ -1,6 +1,6 @@
 {
   "schemaVersion": "anamnesis.checkpoint_benchmark.v1",
-  "generatedAt": "2026-12-07T04:18:53.276Z",
+  "generatedAt": "2026-12-07T04:25:38.479Z",
   "environment": {
     "node": "v26.12.1",
     "platform": "darwin",
@@ -10,7 +10,7 @@
     "cpu_count": 18,
     "memory_gib": 64,
     "git_version": "git version 2.50.1 (Apple Git-155)",
-    "commit": "31b7302d560bfac199cebafd9aa1382817b3f990",
+    "commit": "95681f61a32ca597b7fd11fd0c0c64236f2e1875",
     "worktree_dirty": false
   },
   "hookCost": {
@@ -29,17 +29,17 @@
         "cli_launches": 0,
         "output_mismatches": 0,
         "ok": true,
-        "p50_ms": 18.7,
-        "p95_ms": 21.5,
-        "mean_ms": 19,
+        "p50_ms": 18.9,
+        "p95_ms": 22.3,
+        "mean_ms": 19.4,
         "min_ms": 17.4,
-        "max_ms": 22.7,
+        "max_ms": 24.6,
         "round_p50_ms": [
-          18.2,
-          19.5,
-          18.9
+          18.4,
+          19.1,
+          19.1
         ],
-        "round_p50_spread_ms": 1.3
+        "round_p50_spread_ms": 0.7
       },
       {
         "id": "work_briefing_fast_path",
@@ -52,17 +52,17 @@
         "cli_launches": 0,
         "output_mismatches": 0,
         "ok": true,
-        "p50_ms": 35.6,
-        "p95_ms": 39.6,
-        "mean_ms": 36.3,
-        "min_ms": 33.7,
-        "max_ms": 42,
+        "p50_ms": 37.1,
+        "p95_ms": 41.5,
+        "mean_ms": 37.6,
+        "min_ms": 34.6,
+        "max_ms": 43.4,
         "round_p50_ms": [
-          35.4,
-          37.3,
-          35.2
+          35.6,
+          36.9,
+          39.7
         ],
-        "round_p50_spread_ms": 2.1
+        "round_p50_spread_ms": 4.1
       },
       {
         "id": "work_briefing_cli",
@@ -75,17 +75,17 @@
         "cli_launches": 60,
         "output_mismatches": 0,
         "ok": true,
-        "p50_ms": 165.5,
-        "p95_ms": 180.7,
-        "mean_ms": 167.6,
-        "min_ms": 158.7,
-        "max_ms": 189.7,
+        "p50_ms": 173.9,
+        "p95_ms": 182.4,
+        "mean_ms": 174.1,
+        "min_ms": 161.3,
+        "max_ms": 186.3,
         "round_p50_ms": [
-          164.1,
-          170.9,
-          165.7
+          175.7,
+          168.8,
+          176.3
         ],
-        "round_p50_spread_ms": 6.8
+        "round_p50_spread_ms": 7.5
       },
       {
         "id": "batch_no_checkpoint",
@@ -98,17 +98,17 @@
         "cli_launches": 0,
         "output_mismatches": 0,
         "ok": true,
-        "p50_ms": 33.4,
-        "p95_ms": 36.6,
-        "mean_ms": 33.7,
-        "min_ms": 31,
-        "max_ms": 37.7,
+        "p50_ms": 35,
+        "p95_ms": 36.9,
+        "mean_ms": 35,
+        "min_ms": 32.7,
+        "max_ms": 38.6,
         "round_p50_ms": [
-          32.5,
-          33,
-          35.5
+          35.1,
+          34.9,
+          34.8
         ],
-        "round_p50_spread_ms": 3
+        "round_p50_spread_ms": 0.3
       },
       {
         "id": "batch_enabled_not_due",
@@ -122,16 +122,16 @@
         "output_mismatches": 0,
         "ok": true,
         "p50_ms": 42.8,
-        "p95_ms": 47.8,
-        "mean_ms": 42.8,
-        "min_ms": 38.7,
-        "max_ms": 52.4,
+        "p95_ms": 45.4,
+        "mean_ms": 43.1,
+        "min_ms": 40.2,
+        "max_ms": 46.7,
         "round_p50_ms": [
-          40.4,
-          42.2,
-          43.5
+          42,
+          42.7,
+          43.2
         ],
-        "round_p50_spread_ms": 3.1
+        "round_p50_spread_ms": 1.2
       },
       {
         "id": "batch_due_injects",
@@ -144,17 +144,17 @@
         "cli_launches": 60,
         "output_mismatches": 0,
         "ok": true,
-        "p50_ms": 168,
-        "p95_ms": 182.2,
-        "mean_ms": 170.8,
-        "min_ms": 162.2,
-        "max_ms": 187.8,
+        "p50_ms": 179.2,
+        "p95_ms": 184.2,
+        "mean_ms": 178.2,
+        "min_ms": 166.4,
+        "max_ms": 193.9,
         "round_p50_ms": [
-          167.2,
-          168.2,
-          172.6
+          173.6,
+          180.9,
+          180.2
         ],
-        "round_p50_spread_ms": 5.4
+        "round_p50_spread_ms": 7.3
       },
       {
         "id": "stop_no_checkpoint",
@@ -167,17 +167,17 @@
         "cli_launches": 0,
         "output_mismatches": 0,
         "ok": true,
-        "p50_ms": 21.4,
-        "p95_ms": 22.9,
-        "mean_ms": 21.6,
-        "min_ms": 20.3,
-        "max_ms": 24.7,
+        "p50_ms": 22.8,
+        "p95_ms": 23.9,
+        "mean_ms": 22.8,
+        "min_ms": 20.9,
+        "max_ms": 26,
         "round_p50_ms": [
-          21.4,
-          21.3,
-          22
+          23,
+          23.1,
+          22.6
         ],
-        "round_p50_spread_ms": 0.7
+        "round_p50_spread_ms": 0.5
       },
       {
         "id": "stop_continue_off",
@@ -190,15 +190,15 @@
         "cli_launches": 0,
         "output_mismatches": 0,
         "ok": true,
-        "p50_ms": 21.5,
-        "p95_ms": 23.6,
-        "mean_ms": 21.8,
-        "min_ms": 20.3,
-        "max_ms": 24.5,
+        "p50_ms": 23.4,
+        "p95_ms": 25.4,
+        "mean_ms": 23.4,
+        "min_ms": 21.3,
+        "max_ms": 29.2,
         "round_p50_ms": [
-          21.3,
-          21.3,
-          22.4
+          23.4,
+          23.7,
+          22.6
         ],
         "round_p50_spread_ms": 1.1
       },
@@ -213,17 +213,17 @@
         "cli_launches": 0,
         "output_mismatches": 0,
         "ok": true,
-        "p50_ms": 21.8,
-        "p95_ms": 24,
-        "mean_ms": 22,
-        "min_ms": 20.1,
-        "max_ms": 26.6,
+        "p50_ms": 22.6,
+        "p95_ms": 24.4,
+        "mean_ms": 22.7,
+        "min_ms": 20.5,
+        "max_ms": 25.5,
         "round_p50_ms": [
-          22.2,
-          21.9,
-          21.1
+          22.4,
+          23.5,
+          21.9
         ],
-        "round_p50_spread_ms": 1.1
+        "round_p50_spread_ms": 1.6
       },
       {
         "id": "stop_blocks",
@@ -236,33 +236,33 @@
         "cli_launches": 60,
         "output_mismatches": 0,
         "ok": true,
-        "p50_ms": 174.2,
-        "p95_ms": 189,
-        "mean_ms": 176.2,
-        "min_ms": 168.4,
-        "max_ms": 204.9,
+        "p50_ms": 177.6,
+        "p95_ms": 191.4,
+        "mean_ms": 179.4,
+        "min_ms": 170.8,
+        "max_ms": 198.5,
         "round_p50_ms": [
-          174.8,
-          173.3,
-          174.2
+          175.3,
+          184.6,
+          176.1
         ],
-        "round_p50_spread_ms": 1.5
+        "round_p50_spread_ms": 9.3
       }
     ]
   },
   "cumulativeLatency": {
-    "assumption": "60 tool batches per hour for 8 h (one per minute, a busy lead), at most one injection per interval, and the largest held-Stop count of the 8-hour scenarios. Extra time is the p50 difference from the same hook with checkpoint off.",
+    "assumption": "60 tool batches per hour for 8 h (one per minute, a busy lead). One injection per interval is an upper bound; the simulation injected once. The held-Stop count is the largest of the 8-hour scenarios. Extra time is the p50 difference from the same hook without a checkpoint setting, measured in a one-commit repository; a large repository adds the fingerprint time (see below) to every held Stop and wake.",
     "session_hours": 8,
-    "tool_batches": 480,
-    "not_due_extra_ms_per_batch": 9.4,
-    "not_due_extra_seconds": 4.5,
-    "due_extra_ms_per_injection": 134.6,
+    "tool_batches": 456,
+    "not_due_extra_ms_per_batch": 7.8,
+    "not_due_extra_seconds": 3.6,
+    "due_extra_ms_per_injection": 144.2,
     "max_injections": 24,
-    "due_extra_seconds": 3.2,
-    "held_stop_extra_ms": 152.8,
+    "due_extra_seconds": 3.5,
+    "held_stop_extra_ms": 154.8,
     "held_stops": 20,
     "held_stop_extra_seconds": 3.1,
-    "total_extra_seconds": 10.8
+    "total_extra_seconds": 10.1
   },
   "fingerprintCost": {
     "budget_ms": 5000,
@@ -275,9 +275,9 @@
         "dirty_files": 0,
         "linked_worktrees": 0,
         "runs": 10,
-        "p50_ms": 22.7,
-        "p95_ms": 23.9,
-        "max_ms": 24,
+        "p50_ms": 23.5,
+        "p95_ms": 25.8,
+        "max_ms": 25.9,
         "partial_runs": 0
       },
       {
@@ -287,9 +287,9 @@
         "dirty_files": 100,
         "linked_worktrees": 0,
         "runs": 10,
-        "p50_ms": 41.2,
-        "p95_ms": 43.8,
-        "max_ms": 44.4,
+        "p50_ms": 38.6,
+        "p95_ms": 41.8,
+        "max_ms": 43.2,
         "partial_runs": 0
       },
       {
@@ -299,9 +299,9 @@
         "dirty_files": 100,
         "linked_worktrees": 16,
         "runs": 10,
-        "p50_ms": 501.6,
-        "p95_ms": 510.7,
-        "max_ms": 511.1,
+        "p50_ms": 523.4,
+        "p95_ms": 550.4,
+        "max_ms": 560.6,
         "partial_runs": 0
       }
     ]
