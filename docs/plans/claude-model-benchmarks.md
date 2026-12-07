@@ -105,7 +105,18 @@ Codex `high`와 Claude `high`는 같은 뜻이 아니다. 결과에 적용 값�
 1. 주 지표는 total이다. 같은 모델 안에서 조건 A/B의 쌍별 log 비율로 본다.
    - 이유: total은 토큰이 cache write로 잡히든 cache read로 잡히든 한 번만 센다. 그래서 캐시 상태의 잡음이 작다.
    - Codex total도 cached input을 포함한다. 그래서 효과의 방향은 Codex와 비교할 수 있다.
-2. cost는 핵심 보조 지표다. cost는 cache write 단가(5분 1.25배, 1시간 2배)와 read 단가(0.1배)를 반영한다. 그래서 캐시 상태에 따라 흔들린다. 강한 주장에는 total과 cost의 방향이 같아야 한다.
+2. cost는 핵심 보조 지표다. cost는 cache write 단가와 read 단가를 반영한다. 그래서 캐시 상태에 따라 흔들린다. 강한 주장에는 total과 cost의 방향이 같아야 한다.
+   - 단가는 아래 표와 같다(1M 토큰당 달러). 파일럿 run 27개의 `model_usage`를 `cost_usd`에 최소제곱으로 맞추었다. 그 결과가 공개 단가와 정확히 같았다.
+
+     | 모델 | uncached input | cache write(1시간, 2배) | cache read | output |
+     | --- | ---: | ---: | ---: | ---: |
+     | `claude-haiku-5-5` | 0.10 | 0.20 | 0.01(0.1배) | 0.50 |
+     | `claude-sonnet-5-5` | 2.00 | 4.00 | 0.10(0.05배) | 10.00 |
+     | `claude-opus-5-5` | 4.00 | 8.00 | 0.20(0.05배) | 20.00 |
+
+   - haiku는 sonnet보다 단가가 20배 낮다. 그래서 haiku의 실행당 total이 더 커도 비용은 약 14배 낮다.
+   - cache read 배수는 모델마다 다르다(haiku 0.1배, sonnet·opus 0.05배). 그래서 같은 쌍 비율이라도 cost 비율은 모델마다 다르게 나온다.
+   - 주의: haiku는 prompt가 100K 토큰을 넘으면 단가가 $0.50/$2.50으로 오른다. 파일럿 호출은 모두 100K 아래였다. 전체 측정에서 큰 시나리오가 이 경계를 넘는지 기록한다.
 3. fresh input(uncached + cache write)은 진단에만 쓴다. 캐시 TTL과 순서의 영향이 크다.
 4. 쌍별 절대 차이(Δtotal)와 `num_turns`를 같은 모델 안에서 함께 보고한다.
    - 이유: tool round마다 전체 context를 다시 읽는다. StructuredOutput 호출도 round를 하나 더 쓴다.
