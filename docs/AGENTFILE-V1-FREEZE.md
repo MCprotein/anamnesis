@@ -122,7 +122,9 @@ Agentfile v1 rejects unknown keys in:
 - `overrides.files[]`
 
 `params` remains open-ended by design. Fragment-specific param validation is a
-library-aware diagnostic, not a parser-level check.
+library-aware diagnostic, not a parser-level check. That diagnostic is not
+implemented yet: `fragment.yaml` has no params declaration, and renderers
+receive empty params.
 
 ## Migration Impact
 

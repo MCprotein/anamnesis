@@ -160,6 +160,12 @@ fragment capability 가 Cursor 렌더러를 지원하지 않으면 출력되지 
 끄면 이후 `update`/`doctor` 렌더 계획에서 제외되고, 기존 산출물 정리는 별도
 repair/migration 단계에서 다룬다.
 
+`params` 는 아직 렌더링에 쓰지 않는다. parser 는 `params` 값이 객체인지만
+검사한다. `init`, `update`, `status` 의 렌더 계획은 렌더러에 빈 `params` 를
+넘긴다. fragment manifest(`fragment.yaml`)에는
+params 를 선언하는 필드가 없다. 그래서 위 예시의 `params` 값은 현재
+출력에 영향을 주지 않는다.
+
 **순서** — 선언 순서를 기본으로 하되 `requires` 의존 fragment 를 먼저 렌더링하도록 위상 정렬한다. 선언된 `conflicts`, 누락된 의존성, 최소 버전 미달, 의존성 cycle 은 오류이며 단순한 뒤 항목 우선 덮어쓰기로 해결하지 않는다.
 
 ### 4.5 `Declined`
@@ -257,8 +263,6 @@ manifest, filesystem 상태가 필요한 검증은 `status`, `doctor`, `init`,
 - 존재하지 않는 `fragments[].id`
 - pinned fragment archive 누락 또는 archive 내부 version 불일치
 - 설치된 fragment 의 버전이 라이브러리의 최신보다 낮음
-- 라이브러리가 선언하지 않은 `params` 키
-- 필수 파라미터 누락 (fragment 가 `required` 로 선언한 경우)
 - `scopes[].path` 가 실제로 존재하지 않음
 - `declined` 에 있는데 현재 rulebook 과 매칭되지 않는 stale declined
   entry
@@ -266,6 +270,11 @@ manifest, filesystem 상태가 필요한 검증은 `status`, `doctor`, `init`,
 
 `status` 는 가능한 한 drift / update / stale 상태를 구조적으로
 보고하고, `doctor` 는 사용자가 실행할 수 있는 repair guidance 를 붙인다.
+
+`params` 진단은 구현하지 않았다. fragment manifest 에 params 선언이
+없으므로, 라이브러리가 선언하지 않은 `params` 키와 필수 파라미터
+누락을 command 레이어가 판단할 수 없다. params 선언 schema 를 추가할
+때 이 두 진단을 함께 추가한다.
 
 ---
 
@@ -399,5 +408,5 @@ overrides:
 - Agentfile parser: `cli/src/core/agentfile.ts`
 - 의존성 정렬과 검증: `cli/src/core/fragments.ts`
 - scope 상속과 추가/제거: `cli/src/core/scope.ts`, [MONOREPO.md](../docs/MONOREPO.md)
-- fragment params 선언과 진단: [FRAGMENT-AUTHORING.md](../docs/FRAGMENT-AUTHORING.md)
+- fragment params: parser schema 는 `cli/src/core/agentfile.ts`, 렌더러에 넘기는 곳은 `cli/src/commands/init.ts`, `cli/src/commands/update.ts`, `cli/src/commands/render_plan.ts`. 선언 schema 와 진단은 없다(§4.4, §5.2).
 - schema migration: `cli/src/commands/migrate.ts`
