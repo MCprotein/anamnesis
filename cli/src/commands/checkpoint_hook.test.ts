@@ -57,7 +57,7 @@ function fixture(checkpoint: Record<string, unknown> | null): {
 	);
 	if (checkpoint) {
 		fs.writeFileSync(
-			path.join(home, "policy.yaml"),
+			path.join(home, "settings.yaml"),
 			YAML.stringify({ checkpoint }),
 		);
 	}
@@ -304,7 +304,7 @@ describe("checkpoint Stop", () => {
 				project: { name: "checkpoint-hook-test" },
 				tools: ["claude-code"],
 				fragments: [],
-				settings: { work_policy: { checkpoint: { stop_continue: true } } },
+				settings: { checkpoint: { stop_continue: true } },
 			}),
 		);
 		expect(stop(root, env).reason).toBe(CheckpointStopReason.StopContinueOff);

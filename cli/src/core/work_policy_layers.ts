@@ -1,4 +1,5 @@
 import { findAgentfile, readAgentfile } from "./agentfile.js";
+import type { CheckpointConfig } from "./checkpoint_config.js";
 import { readUserWorkPolicy, userWorkPolicyLayer } from "./user_work_policy.js";
 import {
 	hashWorkPolicyValue,
@@ -8,10 +9,6 @@ import {
 	type WorkPolicyLayer,
 	type WorkPolicyLayerKind,
 } from "./work_policy.js";
-import {
-	type WorkPolicyDocument,
-	workSectionsOf,
-} from "./work_policy_document.js";
 
 export const WorkPolicySection = {
 	Reconciliation: "reconciliation",
@@ -60,18 +57,20 @@ export function matchingInitWorkPolicyDefault(
 	);
 }
 
-export function projectWorkPolicyDocument(
+export function projectWorkPolicyConfig(
 	projectRoot: string,
-): WorkPolicyDocument | undefined {
+): WorkPolicyConfig | undefined {
 	if (!findAgentfile(projectRoot)) return undefined;
 	const agentfile = readAgentfile(projectRoot);
 	return agentfile.version === 2 ? agentfile.settings?.work_policy : undefined;
 }
 
-export function projectWorkPolicyConfig(
+export function projectCheckpointConfig(
 	projectRoot: string,
-): WorkPolicyConfig | undefined {
-	return workSectionsOf(projectWorkPolicyDocument(projectRoot));
+): CheckpointConfig | undefined {
+	if (!findAgentfile(projectRoot)) return undefined;
+	const agentfile = readAgentfile(projectRoot);
+	return agentfile.version === 2 ? agentfile.settings?.checkpoint : undefined;
 }
 
 export function collectWorkPolicyLayers(

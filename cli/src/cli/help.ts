@@ -124,8 +124,9 @@ Commands:
   context audit-instructions    Read-only instruction ownership and duplication audit.
   context diagnose              Report stale handoff pointers, ontology
                                   conflicts, and missing evidence artifacts
-  context policy configure      Write the user Work policy file
-                                  (ANAMNESIS_HOME/policy.yaml, default ~/.anamnesis)
+  context policy configure      Write work_policy and checkpoint in the user
+                                  settings file (ANAMNESIS_HOME/settings.yaml,
+                                  default ~/.anamnesis)
   context resume                Print a compact resume bundle for current
                                   handoff, touched files, evidence, warnings
   context subagent-preamble     Print launcher-wrapper preamble for external
@@ -181,6 +182,7 @@ Commands:
   migrate agentfile            Plan or apply Agentfile schema migrations
   migrate policy                Remove Agentfile work_policy blocks equal to an
                                   old init default so the user policy applies
+  migrate settings              Move policy.yaml into settings.yaml work_policy
   promote <source>              Lift a project file into the library as a fragment
   ontology bootstrap            Generate .anamnesis/ontology/<id>.bootstrap.yaml
                                   from project files (Layer A — deterministic)
@@ -222,7 +224,7 @@ Flags (init):
   --enhance-docs                Add/refresh managed context-review regions in
                                   existing README/docs files
   --project-policy              Write work_policy into the Agentfile even when
-                                  a user policy.yaml exists (copies its values)
+                                  a user work policy exists (copies its values)
 
 Flags (apply / deprecated update):
   --project-root <path>         Target directory (default: cwd)
@@ -555,7 +557,7 @@ Flags (context policy configure):
   --scope user                  Write the user layer (required)
   --preset recommended          Policy bundle (default: recommended)
   --dry-run                     Show the file without writing
-  --force                       Replace a policy.yaml that has other values
+  --force                       Replace other work_policy/checkpoint values
   --json                        Print structured JSON
 
 Flags (checkpoint wait):
@@ -567,6 +569,10 @@ Flags (migrate policy):
   --project-root <path>         Target directory (default: cwd)
   --all                         Visit every registered project
   --dry-run                     Show outcomes without writing
+  --json                        Print structured JSON
+
+Flags (migrate settings):
+  --dry-run                     Show the settings.yaml without writing
   --json                        Print structured JSON
 
 Flags (migrate agentfile):

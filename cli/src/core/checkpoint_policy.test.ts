@@ -13,6 +13,7 @@ import {
 	resolveCheckpointPolicy,
 } from "./checkpoint_policy.js";
 import {
+	parseUserSettings,
 	parseUserWorkPolicy,
 	readUserWorkPolicy,
 	UserWorkPolicyError,
@@ -34,11 +35,11 @@ function tempDir(): string {
 }
 
 function writeUserPolicy(home: string, content: string): NodeJS.ProcessEnv {
-	fs.writeFileSync(path.join(home, "policy.yaml"), content, "utf8");
+	fs.writeFileSync(path.join(home, "settings.yaml"), content, "utf8");
 	return { ANAMNESIS_HOME: home };
 }
 
-function writeAgentfile(root: string, workPolicy: unknown): void {
+function writeAgentfile(root: string, settings: Record<string, unknown>): void {
 	fs.writeFileSync(
 		path.join(root, "Agentfile"),
 		YAML.stringify({
@@ -46,12 +47,23 @@ function writeAgentfile(root: string, workPolicy: unknown): void {
 			project: { name: "checkpoint-policy-test" },
 			tools: ["claude-code"],
 			fragments: [],
-			settings: { work_policy: workPolicy },
+			settings,
 		}),
 	);
 }
 
 describe("checkpoint policy", () => {
+	it("rejects checkpoint inside an Agentfile work_policy and in a legacy policy.yaml", () => {
+		const root = tempDir();
+		writeAgentfile(root, { work_policy: { checkpoint: { prompt: "x" } } });
+		expect(() =>
+			resolveCheckpointPolicy(root, { ANAMNESIS_HOME: tempDir() }),
+		).toThrow();
+		expect(() =>
+			parseUserWorkPolicy("checkpoint:\n  prompt: x\n", "policy.yaml"),
+		).toThrow(UserWorkPolicyError);
+	});
+
 	it("is off by default and reports product sources", () => {
 		const resolved = resolveCheckpointPolicy(tempDir(), {
 			ANAMNESIS_HOME: tempDir(),
@@ -138,7 +150,7 @@ describe("checkpoint policy", () => {
 		expect(projectOff.sources.stop_continue).toBe(CheckpointSource.Project);
 	});
 
-	it("adds no user Work policy layer when policy.yaml has only checkpoint", () => {
+	it("adds no user Work policy layer when settings.yaml has only checkpoint", () => {
 		const env = writeUserPolicy(tempDir(), "checkpoint:\n  prompt: Check now.\n");
 		expect(readUserWorkPolicy(env)?.has_work_policy).toBe(false);
 		expect(collectWorkPolicyLayers(tempDir(), env)).toEqual([]);
@@ -159,14 +171,14 @@ describe("checkpoint policy", () => {
 			"checkpoint:\n  interval: 20m\n",
 			"checkpoint:\n  cadence: PT20M\n",
 		]) {
-			expect(() => parseUserWorkPolicy(body, "policy.yaml")).toThrow(
+			expect(() => parseUserSettings(body, "settings.yaml")).toThrow(
 				UserWorkPolicyError,
 			);
 		}
 	});
 
 	it("leaves Work policy hashes and snapshots unchanged", () => {
-		const base = "review:\n  preset: advisory\n";
+		const base = "work_policy:\n  review:\n    preset: advisory\n";
 		const plain = readUserWorkPolicy(writeUserPolicy(tempDir(), base));
 		const withCheckpoint = readUserWorkPolicy(
 			writeUserPolicy(tempDir(), `${base}checkpoint:\n  prompt: Check now.\n`),
@@ -176,7 +188,7 @@ describe("checkpoint policy", () => {
 
 		const root = tempDir();
 		writeAgentfile(root, {
-			review: { preset: "advisory" },
+			work_policy: { review: { preset: "advisory" } },
 			checkpoint: { prompt: "Project prompt." },
 		});
 		const home = { ANAMNESIS_HOME: tempDir() };
@@ -185,7 +197,7 @@ describe("checkpoint policy", () => {
 		expect(Object.keys(resolveWorkPolicy(layers))).not.toContain("checkpoint");
 	});
 
-	it("adds no project layer when the Agentfile policy has only checkpoint", () => {
+	it("adds no project layer when the Agentfile settings have only checkpoint", () => {
 		const root = tempDir();
 		writeAgentfile(root, { checkpoint: { prompt: "Project prompt." } });
 		expect(collectWorkPolicyLayers(root, { ANAMNESIS_HOME: tempDir() })).toEqual(

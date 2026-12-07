@@ -292,7 +292,7 @@ function workChecks(result: WorkStatusResult, verbose: boolean): Finding[] {
 		findings.push({
 			chip: CHIP.warn,
 			topic: "policy drift",
-			detail: "unknown: user policy.yaml is invalid; run anamnesis doctor",
+			detail: "unknown: user settings are invalid; run anamnesis doctor",
 		});
 	return findings;
 }

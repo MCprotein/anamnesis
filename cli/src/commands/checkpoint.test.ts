@@ -42,7 +42,7 @@ function setup(policy: string | null): {
 } {
 	const home = tempDir();
 	if (policy !== null) {
-		fs.writeFileSync(path.join(home, "policy.yaml"), policy, "utf8");
+		fs.writeFileSync(path.join(home, "settings.yaml"), policy, "utf8");
 	}
 	return { root: tempDir(), env: { ANAMNESIS_HOME: home } };
 }
@@ -224,7 +224,7 @@ describe("checkpoint wait", () => {
 			env,
 			sleep: async () => {
 				fs.writeFileSync(
-					path.join(env.ANAMNESIS_HOME ?? "", "policy.yaml"),
+					path.join(env.ANAMNESIS_HOME ?? "", "settings.yaml"),
 					"checkpoint:\n  enabled: false\n",
 				);
 			},

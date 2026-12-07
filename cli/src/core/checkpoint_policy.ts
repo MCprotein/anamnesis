@@ -6,7 +6,7 @@ import {
 	PRODUCT_CHECKPOINT_POLICY,
 } from "./checkpoint_config.js";
 import { readUserWorkPolicy } from "./user_work_policy.js";
-import { projectWorkPolicyDocument } from "./work_policy_layers.js";
+import { projectCheckpointConfig } from "./work_policy_layers.js";
 
 export const CheckpointSource = {
 	Product: "product",
@@ -77,7 +77,7 @@ export function resolveCheckpointPolicy(
 		{ source: CheckpointSource.User, config: readUserWorkPolicy(env)?.checkpoint },
 		{
 			source: CheckpointSource.Project,
-			config: projectWorkPolicyDocument(projectRoot)?.checkpoint,
+			config: projectCheckpointConfig(projectRoot),
 		},
 	]);
 }

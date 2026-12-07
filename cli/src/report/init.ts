@@ -230,9 +230,9 @@ const WORK_POLICY_NOTE_DETAIL: Record<InitWorkPolicyPlacement, string> = {
 	[InitWorkPolicyPlacement.ProjectDefault]:
 		"Agentfile init default; set a user policy with anamnesis context policy configure --scope user --preset recommended",
 	[InitWorkPolicyPlacement.ProjectFromUser]:
-		"Agentfile copy of the user policy.yaml (--project-policy)",
+		"Agentfile copy of the user work_policy (--project-policy)",
 	[InitWorkPolicyPlacement.UserLayer]:
-		"user policy.yaml; Agentfile has no work_policy (add --project-policy to keep one in the project)",
+		"user settings.yaml work_policy; Agentfile has no work_policy (add --project-policy to keep one in the project)",
 };
 
 function workPolicyNote(placement: InitWorkPolicyPlacement): Finding {

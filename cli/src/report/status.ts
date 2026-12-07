@@ -352,6 +352,12 @@ function statusNotes(result: StatusResult): Finding[] {
 			topic: "evidence",
 			detail: staleEvidence(result),
 		});
+	if (result.userSettingsNotice)
+		notes.push({
+			chip: CHIP.warn,
+			topic: "user settings",
+			detail: result.userSettingsNotice,
+		});
 	return notes;
 }
 

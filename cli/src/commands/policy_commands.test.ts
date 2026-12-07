@@ -3,7 +3,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readAgentfile } from "../core/agentfile.js";
-import { userPolicyPath } from "../core/anamnesis_home.js";
+import { userPolicyPath, userSettingsPath } from "../core/anamnesis_home.js";
 import { registerProject } from "../core/project_registry.js";
 import { WorkPolicyBundlePreset } from "../core/user_work_policy.js";
 import {
@@ -15,6 +15,7 @@ import { WorkPolicyDoctorCode, workPolicyDoctorIssues } from "./doctor_work_poli
 import { init, InitError } from "./init.js";
 import { InitWorkPolicyPlacement } from "./init_work_policy.js";
 import { migratePolicy, PolicyMigrationOutcome } from "./migrate_policy.js";
+import { migrateSettings, SettingsMigrationOutcome } from "./migrate_settings.js";
 
 const LIBRARY_ROOT = path.resolve(import.meta.dirname, "../../..");
 
@@ -54,6 +55,16 @@ const INIT_DEFAULT_BLOCK = `    reconciliation:
       parallelism: auto
 `;
 
+function writeLegacyPolicy(content: string): void {
+	fs.mkdirSync(path.dirname(userPolicyPath(env)), { recursive: true });
+	fs.writeFileSync(userPolicyPath(env), content);
+}
+
+function writeSettings(content: string): void {
+	fs.mkdirSync(path.dirname(userSettingsPath(env)), { recursive: true });
+	fs.writeFileSync(userSettingsPath(env), content);
+}
+
 function makeProject(name: string, workPolicy?: string): string {
 	const project = path.join(root, name);
 	fs.mkdirSync(project, { recursive: true });
@@ -65,27 +76,42 @@ function makeProject(name: string, workPolicy?: string): string {
 }
 
 describe("context policy configure", () => {
-	it("creates policy.yaml under ANAMNESIS_HOME and is idempotent", () => {
+	it("creates settings.yaml under ANAMNESIS_HOME and is idempotent", () => {
 		const dry = configure({ dryRun: true });
 		expect(dry.status).toBe(PolicyWriteStatus.Created);
 		expect(dry.written).toBe(false);
-		expect(fs.existsSync(userPolicyPath(env))).toBe(false);
+		expect(fs.existsSync(userSettingsPath(env))).toBe(false);
 
 		const created = configure();
 		expect(created.status).toBe(PolicyWriteStatus.Created);
-		expect(created.path).toBe(userPolicyPath(env));
-		expect(fs.readFileSync(userPolicyPath(env), "utf8")).toContain(
-			"before_work_close",
-		);
+		expect(created.path).toBe(userSettingsPath(env));
+		const written = fs.readFileSync(userSettingsPath(env), "utf8");
+		expect(written).toMatch(/^work_policy:\n/);
+		expect(written).toContain("before_work_close");
+		expect(written).toContain("\ncheckpoint:\n");
+		expect(written).toContain("stop_continue: false");
 		expect(configure().status).toBe(PolicyWriteStatus.Unchanged);
 	});
 
-	it("does not replace a different policy.yaml without --force", () => {
-		fs.mkdirSync(path.dirname(userPolicyPath(env)), { recursive: true });
-		fs.writeFileSync(userPolicyPath(env), "review:\n  preset: strict\n");
+	it("points to migrate settings while a legacy policy.yaml exists", () => {
+		writeLegacyPolicy("review:\n  preset: advisory\n");
 		const blocked = configure();
 		expect(blocked.status).toBe(PolicyWriteStatus.Blocked);
-		expect(fs.readFileSync(userPolicyPath(env), "utf8")).toContain("strict");
+		expect(blocked.reason).toContain("anamnesis migrate settings");
+		expect(fs.existsSync(userSettingsPath(env))).toBe(false);
+	});
+
+	it("adds the bundle to a settings.yaml that has neither section", () => {
+		writeSettings("{}\n");
+		expect(configure().status).toBe(PolicyWriteStatus.Updated);
+		expect(fs.readFileSync(userSettingsPath(env), "utf8")).toContain("work_policy:");
+	});
+
+	it("does not replace a different work_policy without --force", () => {
+		writeSettings("work_policy:\n  review:\n    preset: strict\n");
+		const blocked = configure();
+		expect(blocked.status).toBe(PolicyWriteStatus.Blocked);
+		expect(fs.readFileSync(userSettingsPath(env), "utf8")).toContain("strict");
 		const forced = configurePolicy({
 			scope: PolicyScope.User,
 			preset: WorkPolicyBundlePreset.Recommended,
@@ -96,10 +122,12 @@ describe("context policy configure", () => {
 		});
 		expect(forced.status).toBe(PolicyWriteStatus.Updated);
 		expect(forced.backupPath).toBe(
-			path.join(env.ANAMNESIS_HOME!, "backups", "2026-11-24T01-02-03-004Z", "policy.yaml"),
+			path.join(env.ANAMNESIS_HOME!, "backups", "2026-11-24T01-02-03-004Z", "settings.yaml"),
 		);
-		expect(fs.readFileSync(forced.backupPath!, "utf8")).toBe("review:\n  preset: strict\n");
-		expect(fs.readFileSync(userPolicyPath(env), "utf8")).toContain("advisory");
+		expect(fs.readFileSync(forced.backupPath!, "utf8")).toBe(
+			"work_policy:\n  review:\n    preset: strict\n",
+		);
+		expect(fs.readFileSync(userSettingsPath(env), "utf8")).toContain("advisory");
 		expect(configure().backupPath).toBeNull();
 	});
 });
@@ -138,14 +166,13 @@ describe("migrate policy", () => {
 		expect(after).not.toContain("work_policy");
 	});
 
-	it("keeps the block when policy.yaml does not cover every section", () => {
-		fs.mkdirSync(path.dirname(userPolicyPath(env)), { recursive: true });
-		fs.writeFileSync(userPolicyPath(env), "review:\n  preset: advisory\n");
+	it("keeps the block when the user work_policy does not cover every section", () => {
+		writeLegacyPolicy("review:\n  preset: advisory\n");
 		const project = makeProject("alpha", INIT_DEFAULT_BLOCK);
 		const result = migratePolicy({ projectRoot: project, all: false, dryRun: false, env });
 		expect(result.projects[0]).toMatchObject({
 			outcome: PolicyMigrationOutcome.KeptUserPolicyIncomplete,
-			reason: "policy.yaml has no reconciliation, delegation",
+			reason: "user work_policy has no reconciliation, delegation",
 		});
 		expect(fs.readFileSync(path.join(project, "Agentfile"), "utf8")).toContain("work_policy");
 	});
@@ -154,21 +181,15 @@ describe("migrate policy", () => {
 		configure();
 		const project = makeProject(
 			"checkpointed",
-			`${INIT_DEFAULT_BLOCK}    checkpoint:\n      prompt: Project check.\n`,
+			`${INIT_DEFAULT_BLOCK}  checkpoint:\n    prompt: Project check.\n`,
 		);
 		const result = migratePolicy({ projectRoot: project, all: false, dryRun: false, env });
 		expect(result.projects[0]?.outcome).toBe(PolicyMigrationOutcome.Removed);
 		const agentfile = readAgentfile(project);
-		expect(agentfile.version === 2 && agentfile.settings?.work_policy).toEqual({
-			checkpoint: { prompt: "Project check." },
+		expect(agentfile.version === 2 && agentfile.settings?.work_policy).toBeUndefined();
+		expect(agentfile.version === 2 && agentfile.settings?.checkpoint).toEqual({
+			prompt: "Project check.",
 		});
-	});
-
-	it("writes the recommended checkpoint section with stop_continue off", () => {
-		configure();
-		const written = fs.readFileSync(userPolicyPath(env), "utf8");
-		expect(written).toContain("checkpoint:");
-		expect(written).toContain("stop_continue: false");
 	});
 
 	it("keeps a customized block and reports it", () => {
@@ -207,6 +228,40 @@ describe("migrate policy", () => {
 			["alpha", PolicyMigrationOutcome.WouldRemove],
 			["beta", PolicyMigrationOutcome.NoProjectPolicy],
 		]);
+	});
+});
+
+describe("migrate settings", () => {
+	it("moves policy.yaml into settings.yaml work_policy with a backup", () => {
+		writeLegacyPolicy("# mine\nreview:\n  preset: strict\n");
+		writeSettings("# keep\ncheckpoint:\n  prompt: Check now.\n");
+		const dry = migrateSettings({ dryRun: true, env });
+		expect(dry.outcome).toBe(SettingsMigrationOutcome.WouldMigrate);
+		expect(fs.existsSync(userPolicyPath(env))).toBe(true);
+		const done = migrateSettings({
+			dryRun: false,
+			env,
+			now: new Date("2026-12-07T00:00:00.000Z"),
+		});
+		expect(done.outcome).toBe(SettingsMigrationOutcome.Migrated);
+		expect(fs.existsSync(userPolicyPath(env))).toBe(false);
+		expect(fs.readFileSync(done.backupPath!, "utf8")).toContain("strict");
+		const settings = fs.readFileSync(userSettingsPath(env), "utf8");
+		expect(settings).toContain("# keep");
+		expect(settings).toContain("prompt: Check now.");
+		expect(settings).toContain("work_policy:\n  review:\n    preset: strict");
+		expect(migrateSettings({ dryRun: false, env }).outcome).toBe(
+			SettingsMigrationOutcome.NoLegacyPolicy,
+		);
+	});
+
+	it("refuses when settings.yaml already has work_policy", () => {
+		writeLegacyPolicy("review:\n  preset: strict\n");
+		writeSettings("work_policy:\n  review:\n    preset: advisory\n");
+		const result = migrateSettings({ dryRun: false, env });
+		expect(result.outcome).toBe(SettingsMigrationOutcome.Refused);
+		expect(fs.existsSync(userPolicyPath(env))).toBe(true);
+		expect(fs.readFileSync(userSettingsPath(env), "utf8")).toContain("advisory");
 	});
 });
 
@@ -260,9 +315,31 @@ describe("doctor work policy findings", () => {
 		);
 	});
 
+	it("warns about a deprecated policy.yaml and an ignored one", () => {
+		writeLegacyPolicy("review:\n  preset: advisory\n");
+		expect(workPolicyDoctorIssues(makeProject("eps"), env)).toContainEqual(
+			expect.objectContaining({
+				severity: "warning",
+				code: WorkPolicyDoctorCode.UserPolicyDeprecated,
+				repair: "anamnesis migrate settings",
+			}),
+		);
+		writeSettings("work_policy:\n  review:\n    preset: advisory\n");
+		const issues = workPolicyDoctorIssues(makeProject("zeta"), env);
+		expect(issues).toContainEqual(
+			expect.objectContaining({
+				severity: "warning",
+				code: WorkPolicyDoctorCode.UserPolicyIgnored,
+				target: userPolicyPath(env),
+			}),
+		);
+		expect(issues.map((issue) => issue.code)).not.toContain(
+			WorkPolicyDoctorCode.UserPolicyDeprecated,
+		);
+	});
+
 	it("reports an invalid policy.yaml as an error", () => {
-		fs.mkdirSync(path.dirname(userPolicyPath(env)), { recursive: true });
-		fs.writeFileSync(userPolicyPath(env), "review: { preset: loud }\n");
+		writeLegacyPolicy("review: { preset: loud }\n");
 		const issues = workPolicyDoctorIssues(makeProject("gamma"), env);
 		expect(issues).toEqual([
 			expect.objectContaining({

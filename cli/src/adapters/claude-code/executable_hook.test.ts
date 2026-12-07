@@ -310,7 +310,7 @@ describe("executableHookRenderer (claude-code)", () => {
   it("routes a read-only Claude batch to the checkpoint CLI when a policy names checkpoint", () => {
     const projectRoot = tmpDir();
     const home = tmpDir();
-    fs.writeFileSync(path.join(home, "policy.yaml"), "checkpoint:\n  prompt: Check now.\n");
+    fs.writeFileSync(path.join(home, "settings.yaml"), "checkpoint:\n  prompt: Check now.\n");
     const shimPath = path.join(projectRoot, "anamnesis-shim.mjs");
     fs.writeFileSync(
       shimPath,
@@ -359,7 +359,7 @@ describe("executableHookRenderer (claude-code)", () => {
   it("skips the checkpoint CLI while the session's next probe is in the future", () => {
     const projectRoot = tmpDir();
     const home = tmpDir();
-    fs.writeFileSync(path.join(home, "policy.yaml"), "checkpoint:\n  prompt: Check now.\n");
+    fs.writeFileSync(path.join(home, "settings.yaml"), "checkpoint:\n  prompt: Check now.\n");
     const binDir = path.join(projectRoot, "bin");
     const marker = path.join(projectRoot, "unexpected-cli-call");
     fs.mkdirSync(binDir);
@@ -1451,7 +1451,7 @@ describe("work-checkpoint-stop.mjs (claude-code)", () => {
   } {
     const projectRoot = tmpDir();
     const home = tmpDir();
-    if (policy !== null) fs.writeFileSync(path.join(home, "policy.yaml"), policy);
+    if (policy !== null) fs.writeFileSync(path.join(home, "settings.yaml"), policy);
     const marker = path.join(projectRoot, "cli-called");
     const shimPath = path.join(projectRoot, "anamnesis-shim.mjs");
     fs.writeFileSync(

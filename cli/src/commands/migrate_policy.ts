@@ -2,11 +2,10 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { parseDocument } from "yaml";
 import { findAgentfile, parseAgentfile } from "../core/agentfile.js";
-import { userPolicyPath } from "../core/anamnesis_home.js";
+import { userSettingsPath } from "../core/anamnesis_home.js";
 import { readProjectRegistry } from "../core/project_registry.js";
 import { readUserWorkPolicy } from "../core/user_work_policy.js";
 import type { WorkPolicyConfig } from "../core/work_policy.js";
-import { workSectionsOf } from "../core/work_policy_document.js";
 import {
 	matchingInitWorkPolicyDefault,
 	WORK_POLICY_SECTIONS,
@@ -53,7 +52,8 @@ export interface MigratePolicyResult {
 
 export function migratePolicy(opts: MigratePolicyOptions): MigratePolicyResult {
 	const env = opts.env ?? process.env;
-	const userConfig = readUserWorkPolicy(env)?.config ?? null;
+	const user = readUserWorkPolicy(env);
+	const userConfig = user?.has_work_policy ? user.config : null;
 	const userPolicyPresent = userConfig !== null;
 	const roots = opts.all
 		? readProjectRegistry({ registryPath: opts.registryPath }).projects.map(
@@ -62,7 +62,7 @@ export function migratePolicy(opts: MigratePolicyOptions): MigratePolicyResult {
 		: [path.resolve(opts.projectRoot)];
 	const now = opts.now ?? new Date();
 	return {
-		userPolicyPath: userPolicyPath(env),
+		userPolicyPath: user?.path ?? userSettingsPath(env),
 		userPolicyPresent,
 		dryRun: opts.dryRun,
 		projects: roots.map((projectRoot) =>
@@ -118,9 +118,8 @@ export function migrateProjectPolicy(
 	if (!agentfilePath) return result(PolicyMigrationOutcome.NoAgentfile);
 	const content = fs.readFileSync(agentfilePath, "utf8");
 	const agentfile = parseAgentfile(content);
-	const document =
+	const config =
 		agentfile.version === 2 ? agentfile.settings?.work_policy : undefined;
-	const config = workSectionsOf(document);
 	if (!config) return result(PolicyMigrationOutcome.NoProjectPolicy);
 	const matched = matchingInitWorkPolicyDefault(config);
 	if (!matched) return result(PolicyMigrationOutcome.KeptCustomized);
@@ -136,14 +135,11 @@ export function migrateProjectPolicy(
 	if (missing.length > 0)
 		return result(PolicyMigrationOutcome.KeptUserPolicyIncomplete, {
 			matchedDefaultSince,
-			reason: `policy.yaml has no ${missing.join(", ")}`,
+			reason: `user work_policy has no ${missing.join(", ")}`,
 		});
 	if (input.dryRun)
 		return result(PolicyMigrationOutcome.WouldRemove, { matchedDefaultSince });
-	const nextContent = withoutProjectWorkPolicy(
-		content,
-		document?.checkpoint !== undefined,
-	);
+	const nextContent = withoutProjectWorkPolicy(content);
 	parseAgentfile(nextContent);
 	const backupPath = writeAgentfileBackup({
 		projectRoot: input.projectRoot,
@@ -158,17 +154,8 @@ export function migrateProjectPolicy(
 	});
 }
 
-function withoutProjectWorkPolicy(
-	content: string,
-	keepCheckpoint: boolean,
-): string {
+function withoutProjectWorkPolicy(content: string): string {
 	const document = parseDocument(content);
-	if (!keepCheckpoint) {
-		document.deleteIn(["settings", "work_policy"]);
-		return String(document);
-	}
-	for (const section of WORK_POLICY_SECTIONS) {
-		document.deleteIn(["settings", "work_policy", section]);
-	}
+	document.deleteIn(["settings", "work_policy"]);
 	return String(document);
 }

@@ -85,7 +85,7 @@ function stopContinueConfigured() {
     ? resolve(process.env.ANAMNESIS_HOME)
     : join(homedir(), ".anamnesis");
   try {
-    return STOP_CONTINUE_ON.test(readFileSync(join(home, "policy.yaml"), "utf8"));
+    return STOP_CONTINUE_ON.test(readFileSync(join(home, "settings.yaml"), "utf8"));
   } catch {
     return false;
   }

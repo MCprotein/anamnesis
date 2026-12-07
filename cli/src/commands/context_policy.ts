@@ -1,9 +1,14 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { anamnesisHome, userPolicyPath } from "../core/anamnesis_home.js";
 import {
-	parseUserPolicyDocument,
-	stringifyUserWorkPolicy,
+	anamnesisHome,
+	userPolicyPath,
+	userSettingsPath,
+} from "../core/anamnesis_home.js";
+import {
+	parseUserSettings,
+	stringifyUserSettings,
+	type UserSettings,
 	UserWorkPolicyError,
 	type WorkPolicyBundlePreset,
 	workPolicyBundle,
@@ -56,9 +61,11 @@ export interface ConfigurePolicyResult {
 export function configurePolicy(
 	opts: ConfigurePolicyOptions,
 ): ConfigurePolicyResult {
-	const filePath = userPolicyPath(opts.env);
-	const config = workPolicyBundle(opts.preset);
-	const content = stringifyUserWorkPolicy(config);
+	const filePath = userSettingsPath(opts.env);
+	const bundle = workPolicyBundle(opts.preset);
+	const current = currentSettings(filePath);
+	const config: UserSettings = { ...(current ?? {}), ...bundle };
+	const content = stringifyUserSettings(config);
 	const base = {
 		scope: opts.scope,
 		preset: opts.preset,
@@ -66,19 +73,29 @@ export function configurePolicy(
 		content,
 		backupPath: null,
 	};
-	const status = plannedStatus(filePath, hashWorkPolicyValue(config), opts.force);
+	if (fs.existsSync(userPolicyPath(opts.env)) && !opts.force) {
+		return {
+			...base,
+			status: PolicyWriteStatus.Blocked,
+			written: false,
+			reason:
+				"policy.yaml is deprecated; run anamnesis migrate settings first, or re-run with --force",
+		};
+	}
+	const status = plannedStatus(filePath, current, bundle, opts.force);
 	if (status === PolicyWriteStatus.Blocked) {
 		return {
 			...base,
 			status,
 			written: false,
-			reason: "policy.yaml has different values; re-run with --force to replace it",
+			reason:
+				"settings.yaml has different work_policy or checkpoint values; re-run with --force to replace them",
 		};
 	}
 	const shouldWrite = !opts.dryRun && status !== PolicyWriteStatus.Unchanged;
 	const backupPath =
 		shouldWrite && status === PolicyWriteStatus.Updated
-			? backupUserPolicy(filePath, opts.env, opts.now ?? new Date())
+			? backupUserFile(filePath, opts.env, opts.now ?? new Date())
 			: null;
 	if (shouldWrite) {
 		fs.mkdirSync(path.dirname(filePath), { recursive: true });
@@ -87,7 +104,7 @@ export function configurePolicy(
 	return { ...base, status, written: shouldWrite, backupPath };
 }
 
-function backupUserPolicy(
+export function backupUserFile(
 	filePath: string,
 	env: NodeJS.ProcessEnv | undefined,
 	now: Date,
@@ -103,20 +120,36 @@ function backupUserPolicy(
 	return backupPath;
 }
 
+function currentSettings(filePath: string): UserSettings | null {
+	if (!fs.existsSync(filePath)) return null;
+	try {
+		return parseUserSettings(fs.readFileSync(filePath, "utf8"), filePath);
+	} catch (error) {
+		if (!(error instanceof UserWorkPolicyError)) throw error;
+		return null;
+	}
+}
+
 function plannedStatus(
 	filePath: string,
-	nextHash: string,
+	current: UserSettings | null,
+	bundle: UserSettings,
 	force: boolean,
 ): PolicyWriteStatus {
 	if (!fs.existsSync(filePath)) return PolicyWriteStatus.Created;
-	let currentHash: string | null = null;
-	try {
-		currentHash = hashWorkPolicyValue(
-			parseUserPolicyDocument(fs.readFileSync(filePath, "utf8"), filePath),
-		);
-	} catch (error) {
-		if (!(error instanceof UserWorkPolicyError)) throw error;
+	const keys = Object.keys(bundle) as (keyof UserSettings)[];
+	if (
+		current &&
+		keys.every(
+			(key) =>
+				hashWorkPolicyValue(current[key] ?? null) ===
+				hashWorkPolicyValue(bundle[key] ?? null),
+		)
+	) {
+		return PolicyWriteStatus.Unchanged;
 	}
-	if (currentHash === nextHash) return PolicyWriteStatus.Unchanged;
+	if (current && keys.every((key) => current[key] === undefined)) {
+		return PolicyWriteStatus.Updated;
+	}
 	return force ? PolicyWriteStatus.Updated : PolicyWriteStatus.Blocked;
 }

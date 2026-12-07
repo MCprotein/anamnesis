@@ -357,8 +357,8 @@
       "path": ".claude/hooks/work-post-tool-batch.mjs",
       "fragment_id": "base",
       "fragment_version": 33,
-      "last_applied_hash": "sha256:26e9a57704fe852e8553cb75a061085a0a428c3d6ebb0d00d615697f0a1585c0",
-      "current_user_hash": "sha256:26e9a57704fe852e8553cb75a061085a0a428c3d6ebb0d00d615697f0a1585c0"
+      "last_applied_hash": "sha256:06b23a4601fcb4e40429a1da0863533702cc078194ff06bb8370cbb0daf351a7",
+      "current_user_hash": "sha256:06b23a4601fcb4e40429a1da0863533702cc078194ff06bb8370cbb0daf351a7"
     },
     {
       "path": ".anamnesis/codex-native-hooks/work-post-tool-use.mjs",
@@ -448,8 +448,8 @@
       "path": ".claude/hooks/work-checkpoint-stop.mjs",
       "fragment_id": "base",
       "fragment_version": 33,
-      "last_applied_hash": "sha256:95aa0ca4eaabc9fb11b5da0a3e0435c605268b70d084a4893cb8eed16c0d7c22",
-      "current_user_hash": "sha256:95aa0ca4eaabc9fb11b5da0a3e0435c605268b70d084a4893cb8eed16c0d7c22"
+      "last_applied_hash": "sha256:88210ce6544ac83508d06c5554235849825e6b779e13c865aa073b2f65ff28aa",
+      "current_user_hash": "sha256:88210ce6544ac83508d06c5554235849825e6b779e13c865aa073b2f65ff28aa"
     }
   ]
 }

@@ -135,7 +135,7 @@ function policyFiles(projectRoot) {
     ? resolve(process.env.ANAMNESIS_HOME)
     : join(homedir(), ".anamnesis");
   return [
-    join(home, "policy.yaml"),
+    join(home, "settings.yaml"),
     ...AGENTFILE_NAMES.map((name) => join(projectRoot, name)),
   ];
 }

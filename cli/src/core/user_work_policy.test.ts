@@ -6,12 +6,16 @@ import {
 	anamnesisHome,
 	isUserHomeProjectRoot,
 	userPolicyPath,
+	userSettingsPath,
 } from "./anamnesis_home.js";
 import {
 	parseWorkPolicyBundlePreset,
 	readUserWorkPolicy,
-	stringifyUserWorkPolicy,
+	stringifyUserSettings,
 	USER_POLICY_SOURCE,
+	USER_SETTINGS_SOURCE,
+	UserSettingsOrigin,
+	userSettingsNotice,
 	userWorkPolicyLayer,
 	UserWorkPolicyError,
 	WorkPolicyBundlePreset,
@@ -19,7 +23,6 @@ import {
 } from "./user_work_policy.js";
 import { DEFAULT_CHECKPOINT_PROMPT } from "./checkpoint_config.js";
 import { resolveWorkPolicy } from "./work_policy.js";
-import { workSectionsOf } from "./work_policy_document.js";
 
 let root: string;
 let env: NodeJS.ProcessEnv;
@@ -40,6 +43,11 @@ afterEach(() => {
 function writePolicy(content: string): void {
 	fs.mkdirSync(anamnesisHome(env), { recursive: true });
 	fs.writeFileSync(userPolicyPath(env), content);
+}
+
+function writeSettings(content: string): void {
+	fs.mkdirSync(anamnesisHome(env), { recursive: true });
+	fs.writeFileSync(userSettingsPath(env), content);
 }
 
 describe("anamnesis home", () => {
@@ -85,17 +93,19 @@ describe("user work policy", () => {
 
 	it("writes the recommended bundle from the plan", () => {
 		expect(workPolicyBundle(WorkPolicyBundlePreset.Recommended)).toEqual({
-			reconciliation: {
-				preset: "custom",
-				triggers: [
-					"work_resume",
-					"compaction_resume",
-					"contract_revision",
-					"before_work_close",
-				],
+			work_policy: {
+				reconciliation: {
+					preset: "custom",
+					triggers: [
+						"work_resume",
+						"compaction_resume",
+						"contract_revision",
+						"before_work_close",
+					],
+				},
+				review: { preset: "advisory" },
+				delegation: { parallelism: "auto", max_agents: 4 },
 			},
-			review: { preset: "advisory" },
-			delegation: { parallelism: "auto", max_agents: 4 },
 			checkpoint: {
 				enabled: true,
 				interval: "PT20M",
@@ -106,9 +116,8 @@ describe("user work policy", () => {
 		const resolved = resolveWorkPolicy([
 			{
 				kind: "user",
-				config: workSectionsOf(
-					workPolicyBundle(WorkPolicyBundlePreset.Recommended),
-				),
+				config: workPolicyBundle(WorkPolicyBundlePreset.Recommended)
+					.work_policy,
 				source_refs: [],
 			},
 		]);
@@ -134,20 +143,38 @@ describe("user work policy", () => {
 		);
 	});
 
-	it("reads policy.yaml and records only a source name and a content hash", () => {
-		writePolicy(
-			stringifyUserWorkPolicy(
+	it("reads settings.yaml and records only a source name and a content hash", () => {
+		writeSettings(
+			stringifyUserSettings(
 				workPolicyBundle(WorkPolicyBundlePreset.Recommended),
 			),
 		);
 		const policy = readUserWorkPolicy(env);
-		expect(policy).not.toBeNull();
+		expect(policy?.origin).toBe(UserSettingsOrigin.Settings);
+		expect(userSettingsNotice(policy)).toBeNull();
 		const layer = userWorkPolicyLayer(policy!);
 		expect(layer.kind).toBe("user");
 		expect(layer.source_refs).toEqual([
-			{ source: USER_POLICY_SOURCE, ref: expect.stringMatching(/^sha256:/) },
+			{ source: USER_SETTINGS_SOURCE, ref: expect.stringMatching(/^sha256:/) },
 		]);
 		expect(JSON.stringify(layer.source_refs)).not.toContain(root);
+	});
+
+	it("keeps reading a legacy policy.yaml with its old source and a deprecation notice", () => {
+		writePolicy("review:\n  preset: advisory\n");
+		const policy = readUserWorkPolicy(env);
+		expect(policy?.origin).toBe(UserSettingsOrigin.LegacyPolicy);
+		expect(userWorkPolicyLayer(policy!).source_refs[0]?.source).toBe(
+			USER_POLICY_SOURCE,
+		);
+		expect(userSettingsNotice(policy)).toContain("anamnesis migrate settings");
+		const legacyHash = policy?.content_hash;
+		writeSettings("work_policy:\n  review:\n    preset: advisory\n");
+		const current = readUserWorkPolicy(env);
+		expect(current?.origin).toBe(UserSettingsOrigin.Settings);
+		expect(current?.content_hash).toBe(legacyHash);
+		expect(current?.ignored_legacy_path).toBe(userPolicyPath(env));
+		expect(userSettingsNotice(current)).toContain("is ignored because");
 	});
 
 	it("keeps the same hash when only formatting changes", () => {
