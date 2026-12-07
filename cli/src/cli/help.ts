@@ -167,6 +167,8 @@ Commands:
   benchmark work-parallel-agent-ab
                                 Run a real two-child parallel Luna Work A/B
                                   diagnostic with reviewer and leader integration
+  benchmark agent-exec         Run one isolated Claude Code call and print
+                                  Codex-compatible JSONL for benchmark harnesses
   benchmark task               Record a model-dependent agent task benchmark
                                   separately from deterministic scorecards
   benchmark task-compare       Compare paired full/compact agent task
@@ -491,7 +493,9 @@ Flags (benchmark work-continuity):
 Flags (benchmark work-agent-ab):
   --project-root <path>         Target directory (default: cwd)
   --runs <n>                    Repetitions per scenario (minimum/default: 3)
-  --model <id>                  Codex model (default: gpt-5.6-luna)
+  --agent <name>                codex (default) or claude
+  --model <id>                  Model (Codex default: gpt-5.6-luna; required
+                                  for claude)
   --scenarios <ids>             Diagnostic subset (comma-separated; incompatible
                                   with --strict)
   --strict                      Require >=9 pairs, per-scenario correction
@@ -507,11 +511,24 @@ Flags (benchmark work-parallel-agent-ab):
   --protocol <name>             validate (free, default), shadow (3 pairs), or
                                   final (9 held-out pairs; claim eligible)
   --runs <n>                    Deprecated v2 single-scenario diagnostic mode
-  --model <id>                  Codex model (default: gpt-5.6-luna)
+  --agent <name>                codex (default) or claude (writes v10-claude)
+  --model <id>                  Model (Codex default: gpt-5.6-luna; required
+                                  for claude)
   --json                        Print structured JSON
   --write                       Write aggregate-only JSON and markdown under
                                   docs/benchmark-evidence/work-parallel-agent-ab
   --output <path>               Override artifact output directory
+
+Flags (benchmark agent-exec):
+  --agent <name>                claude (required)
+  --model <id>                  Claude model id (required)
+  --cwd <path>                  Fixture directory (required)
+  --output-schema <path>        JSON schema for the final structured answer
+  --effort <level>              Claude effort level
+  --tools <profile>             read-only (default) or workspace-write
+  --timeout-ms <n>              Kill the process group after n milliseconds
+  --summary-file <path>         Write Claude init, usage, and cost summary
+  --raw-stream-file <path>      Keep the raw Claude stream-json for audit
 
 Flags (benchmark task):
   --project-root <path>         Target directory (default: cwd)

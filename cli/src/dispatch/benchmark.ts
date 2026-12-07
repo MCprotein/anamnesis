@@ -13,6 +13,11 @@ import {
 	benchmarkReport,
 } from "../commands/benchmark.js";
 import {
+	benchmarkAgentLabel,
+	parseBenchmarkAgent,
+} from "../commands/benchmark_agent.js";
+import { benchmarkAgentExec } from "../commands/benchmark_agent_exec.js";
+import {
 	checkpointBenchmark,
 	CheckpointBenchmarkError,
 	checkpointChartsFromJson,
@@ -120,6 +125,7 @@ export async function runBenchmark({ positional, flags }: ParsedArgs): Promise<n
     sub !== "work-continuity" &&
 sub !== "work-agent-ab" &&
 sub !== "work-parallel-agent-ab" &&
+sub !== "agent-exec" &&
     sub !== "task" &&
     sub !== "task-compare" &&
     sub !== "task-series" &&
@@ -152,10 +158,13 @@ sub !== "work-parallel-agent-ab" &&
       `       anamnesis benchmark work-continuity [--json] [--write] [--append] [--runs=<n>] [--requirements=<n>] [--compact-window=<n>] [--output=<dir>]`,
     );
 console.error(
-	`       anamnesis benchmark work-agent-ab [--json] [--write] [--runs=<n>] [--model=<id>] [--output=<dir>]`,
+	`       anamnesis benchmark work-agent-ab [--json] [--write] [--runs=<n>] [--agent=codex|claude] [--model=<id>] [--output=<dir>]`,
 );
 console.error(
-	`       anamnesis benchmark work-parallel-agent-ab [--protocol=validate|shadow|final] [--json] [--write] [--model=<id>] [--output=<dir>]`,
+	`       anamnesis benchmark work-parallel-agent-ab [--protocol=validate|shadow|final] [--json] [--write] [--agent=codex|claude] [--model=<id>] [--output=<dir>]`,
+);
+console.error(
+	`       anamnesis benchmark agent-exec --agent=claude --model=<id> --cwd=<dir> [--output-schema=<file>] [--effort=<level>] [--tools=read-only|workspace-write] [--timeout-ms=<n>] [--summary-file=<file>] [--raw-stream-file=<file>] < prompt`,
 );
     console.error(
       `       anamnesis benchmark task --input <path> [--json] [--append] [--output=<path>]`,
@@ -473,10 +482,12 @@ if (sub === "work-continuity") {
 }
 
 if (sub === "work-agent-ab") {
+	const agent = parseBenchmarkAgent(flags["agent"]);
 	const result = workAgentBenchmark({
 		projectRoot:
 			(flags["project-root"] as string | undefined) ?? process.cwd(),
 		runs: parseWorkContinuityBenchmarkFlag(flags["runs"], "--runs"),
+		agent,
 		model: flags["model"] as string | undefined,
 		strict: flags["strict"] === true,
 		scenarios: optionalRequiredCommaListFlag(flags, "scenarios") as
@@ -487,7 +498,7 @@ if (sub === "work-agent-ab") {
 		onPlan: ({ runs, scenarios, invocations }) => {
 			if (flags["json"] !== true) {
 				console.error(
-					`planning ${invocations} Codex invocations (${scenarios} scenarios x ${runs} runs x 2 conditions)`,
+					`planning ${invocations} ${benchmarkAgentLabel(agent)} invocations (${scenarios} scenarios x ${runs} runs x 2 conditions)`,
 				);
 			}
 		},
@@ -514,9 +525,11 @@ if (sub === "work-parallel-agent-ab") {
 	) {
 		throw new Error("--protocol must be validate, shadow, or final");
 	}
+	const parallelAgent = parseBenchmarkAgent(flags["agent"]);
 	const result = await workParallelAgentBenchmark({
 		projectRoot:
 			(flags["project-root"] as string | undefined) ?? process.cwd(),
+		agent: parallelAgent,
 		protocol: protocolValue as ParallelProtocol,
 		runs:
 			protocolValue === "legacy"
@@ -528,7 +541,7 @@ if (sub === "work-parallel-agent-ab") {
 		onPlan: ({ runs, invocations }) => {
 			if (flags["json"] !== true) {
 				console.error(
-					`planning ${invocations} ${protocolValue === "validate" ? "local fake-runner" : "Codex"} invocations (${runs} ${protocolValue === "legacy" ? "pairs" : "pairs/family x 3 families"} x 2 conditions x 4 model stages; 2 deterministic stages excluded)`,
+					`planning ${invocations} ${protocolValue === "validate" ? "local fake-runner" : benchmarkAgentLabel(parallelAgent)} invocations (${runs} ${protocolValue === "legacy" ? "pairs" : "pairs/family x 3 families"} x 2 conditions x 4 model stages; 2 deterministic stages excluded)`,
 				);
 			}
 		},
@@ -540,6 +553,37 @@ if (sub === "work-parallel-agent-ab") {
 	}
 	return result.ok ? 0 : 1;
 }
+
+	if (sub === "agent-exec") {
+		const controller = new AbortController();
+		const abort = (): void => controller.abort();
+		process.once("SIGTERM", abort);
+		process.once("SIGINT", abort);
+		try {
+			const result = await benchmarkAgentExec({
+				agent: flags["agent"],
+				model: flags["model"],
+				cwd: flags["cwd"],
+				outputSchema: flags["output-schema"],
+				effort: flags["effort"],
+				tools: flags["tools"],
+				timeoutMs: parseOptionalPositiveIntegerFlag(
+					flags["timeout-ms"],
+					"--timeout-ms",
+				),
+				summaryFile: flags["summary-file"],
+				rawStreamFile: flags["raw-stream-file"],
+				prompt: await readAllStdin(),
+				signal: controller.signal,
+			});
+			process.stdout.write(result.stdout);
+			if (result.stderr.length > 0) process.stderr.write(result.stderr);
+			return result.exitCode;
+		} finally {
+			process.off("SIGTERM", abort);
+			process.off("SIGINT", abort);
+		}
+	}
 
     if (sub === "gallery") {
       const result = benchmarkGallery({
@@ -622,4 +666,12 @@ if (sub === "work-parallel-agent-ab") {
     }
     throw e;
   }
+}
+
+async function readAllStdin(): Promise<string> {
+	const chunks: Buffer[] = [];
+	for await (const chunk of process.stdin) {
+		chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
+	}
+	return Buffer.concat(chunks).toString("utf8");
 }

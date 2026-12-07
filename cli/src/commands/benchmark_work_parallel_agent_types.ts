@@ -1,4 +1,6 @@
 import * as fs from "node:fs";
+import { BenchmarkAgent, type BenchmarkAgentId } from "./benchmark_agent.js";
+import type { ClaudeStreamSummary } from "./benchmark_claude_stream.js";
 import type { WorkAgentTokenUsage } from "./benchmark_work_agent.js";
 
 export const WORK_PARALLEL_AGENT_SCHEMA_VERSION =
@@ -8,6 +10,10 @@ export const WORK_PARALLEL_AGENT_OUTPUT_DIR =
 export const WORK_PARALLEL_AGENT_ATTEMPT_LEDGER =
 	"docs/benchmark-evidence/work-parallel-agent-ab/v10-attempts.jsonl";
 export const DEFAULT_WORK_PARALLEL_AGENT_MODEL = "gpt-5.6-luna";
+export const WORK_PARALLEL_AGENT_CLAUDE_OUTPUT_DIR =
+	"docs/benchmark-evidence/work-parallel-agent-ab/v10-claude";
+export const WORK_PARALLEL_AGENT_CLAUDE_ATTEMPT_LEDGER =
+	"docs/benchmark-evidence/work-parallel-agent-ab/v10-claude-attempts.jsonl";
 
 export type ParallelCondition = "disabled" | "enabled";
 export type ParallelProtocol = "validate" | "shadow" | "final" | "legacy";
@@ -62,6 +68,7 @@ export interface ParallelRunnerResponse {
 	stdout: string;
 	stderr: string;
 	elapsedMs: number;
+	claude?: ClaudeStreamSummary;
 }
 
 export type ParallelRunner = (
@@ -95,6 +102,7 @@ export interface ParallelStageRecord {
 	input_bytes_complete: boolean;
 	input_contract_ok?: boolean;
 	tokens: WorkAgentTokenUsage;
+	agent_run?: ClaudeStreamSummary;
 	requirement_accuracy_pct?: number;
 	expected_requirements?: number;
 	exact_requirements?: number;
@@ -168,6 +176,7 @@ export interface ParallelBenchmarkResult {
 	schema_version: typeof WORK_PARALLEL_AGENT_SCHEMA_VERSION;
 	generated_at: string;
 	project_root: string;
+	agent?: BenchmarkAgentId;
 	model: string;
 	reasoning_effort: "high";
 	protocol: ParallelProtocol;
@@ -186,6 +195,7 @@ export interface ParallelBenchmarkResult {
 		package_version: string;
 		git_sha: string;
 		codex_cli_version: string;
+		agent_cli_version?: string;
 	};
 	runs: ParallelPairRun[];
 	summary: {
@@ -276,6 +286,7 @@ export interface ParallelBenchmarkOptions {
 	protocol?: ParallelProtocol;
 	scenarioFamilies?: ParallelScenarioFamily[];
 	implementationSha?: string;
+	agent?: BenchmarkAgentId;
 	model?: string;
 	write?: boolean;
 	outputPath?: string;
@@ -306,3 +317,17 @@ export const STAGES: ParallelStage[] = [
 	"review-audit",
 	"leader-integrate",
 ];
+
+export function parallelOutputDir(agent: BenchmarkAgentId | undefined): string {
+	return agent === BenchmarkAgent.Claude
+		? WORK_PARALLEL_AGENT_CLAUDE_OUTPUT_DIR
+		: WORK_PARALLEL_AGENT_OUTPUT_DIR;
+}
+
+export function parallelAttemptLedger(
+	agent: BenchmarkAgentId | undefined,
+): string {
+	return agent === BenchmarkAgent.Claude
+		? WORK_PARALLEL_AGENT_CLAUDE_ATTEMPT_LEDGER
+		: WORK_PARALLEL_AGENT_ATTEMPT_LEDGER;
+}

@@ -4,6 +4,9 @@ import * as path from "node:path";
 import { performance } from "node:perf_hooks";
 import { spawnSync } from "node:child_process";
 import YAML from "yaml";
+import { BenchmarkAgent, type BenchmarkAgentId } from "./benchmark_agent.js";
+import { claudeWorkAgentRunner } from "./benchmark_claude_runners.js";
+import type { ClaudeStreamSummary } from "./benchmark_claude_stream.js";
 import { renderWorkBriefingContext } from "./work_hook.js";
 import { briefWork, createWork, transitionWork } from "./work.js";
 
@@ -53,6 +56,7 @@ export interface WorkAgentRunnerResponse {
 	stdout: string;
 	stderr: string;
 	elapsedMs: number;
+	claude?: ClaudeStreamSummary;
 }
 
 export type WorkAgentRunner = (
@@ -101,6 +105,7 @@ export interface WorkAgentConditionRun {
 	summaries_correct: number;
 	summary_recall_pct: number;
 	error?: string;
+	agent_runs?: ClaudeStreamSummary[];
 }
 
 export interface WorkAgentScenarioRun {
@@ -187,6 +192,7 @@ export interface WorkAgentBenchmarkResult {
 	schema_version: typeof WORK_AGENT_AB_BENCHMARK_SCHEMA_VERSION;
 	generated_at: string;
 	project_root: string;
+	agent?: BenchmarkAgentId;
 	model: string;
 	runs_per_scenario: number;
 	scenarios: WorkAgentScenarioId[];
@@ -227,6 +233,7 @@ export interface WorkAgentBenchmarkResult {
 export interface WorkAgentBenchmarkOptions {
 	projectRoot: string;
 	runs?: number;
+	agent?: BenchmarkAgentId;
 	model?: string;
 	write?: boolean;
 	outputPath?: string;
@@ -305,8 +312,19 @@ export function workAgentBenchmark(
 	if (opts.strict === true && runsPerScenario < 9) {
 		throw new WorkAgentBenchmarkError("--strict requires at least 9 runs");
 	}
+	const agent = opts.agent ?? BenchmarkAgent.Codex;
+	const claude = agent === BenchmarkAgent.Claude;
+	if (claude && opts.model === undefined) {
+		throw new WorkAgentBenchmarkError("--agent=claude requires --model");
+	}
+	if (claude && opts.write === true && opts.outputPath === undefined) {
+		throw new WorkAgentBenchmarkError(
+			"--agent=claude --write requires --output so Codex evidence is not overwritten",
+		);
+	}
 	const model = nonempty(opts.model ?? DEFAULT_WORK_AGENT_AB_MODEL, "--model");
-	const runner = opts.runner ?? runCodexExec;
+	const runner =
+		opts.runner ?? (claude ? claudeWorkAgentRunner() : runCodexExec);
 	const tempRoot = fs.mkdtempSync(
 		path.join(os.tmpdir(), "anamnesis-work-agent-ab-"),
 	);
@@ -400,6 +418,7 @@ export function workAgentBenchmark(
 		schema_version: WORK_AGENT_AB_BENCHMARK_SCHEMA_VERSION,
 		generated_at: (opts.now ?? (() => new Date()))().toISOString(),
 		project_root: projectRoot,
+		...(claude ? { agent } : {}),
 		model,
 		runs_per_scenario: runsPerScenario,
 		scenarios: scenarios.map((scenario) => scenario.id),
@@ -766,7 +785,22 @@ export function evaluateWorkAgentContract(
 	return { ok: checks.every((item) => item.ok), checks, limits };
 }
 
-function executeCondition(input: {
+type ConditionInput = Parameters<typeof executeConditionCalls>[0];
+
+function executeCondition(input: ConditionInput): WorkAgentConditionRun {
+	const agentRuns: ClaudeStreamSummary[] = [];
+	const result = executeConditionCalls({
+		...input,
+		runner: (request) => {
+			const response = input.runner(request);
+			if (response.claude !== undefined) agentRuns.push(response.claude);
+			return response;
+		},
+	});
+	return agentRuns.length > 0 ? { ...result, agent_runs: agentRuns } : result;
+}
+
+function executeConditionCalls(input: {
 	condition: WorkAgentCondition;
 	fixtureDir: string;
 	model: string;

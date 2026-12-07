@@ -1,8 +1,9 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import type { BenchmarkAgentId } from "./benchmark_agent.js";
 import {
 	type ParallelBenchmarkResult,
-	WORK_PARALLEL_AGENT_ATTEMPT_LEDGER,
+	parallelAttemptLedger,
 } from "./benchmark_work_parallel_agent_types.js";
 import {
 	assertNoSymlinkPath,
@@ -17,11 +18,11 @@ interface FinalAttemptRecord {
 	[key: string]: unknown;
 }
 
-export function parallelPaidAttemptIndexPath(projectRoot: string): string {
-	const indexPath = path.resolve(
-		projectRoot,
-		WORK_PARALLEL_AGENT_ATTEMPT_LEDGER,
-	);
+export function parallelPaidAttemptIndexPath(
+	projectRoot: string,
+	agent?: BenchmarkAgentId,
+): string {
+	const indexPath = path.resolve(projectRoot, parallelAttemptLedger(agent));
 	if (
 		indexPath === projectRoot ||
 		!indexPath.startsWith(`${path.resolve(projectRoot)}${path.sep}`)
@@ -37,9 +38,10 @@ export function recordPaidAttempt(
 	result: ParallelBenchmarkResult,
 	phase: "evaluated" | "published",
 ): void {
-	const indexPath = parallelPaidAttemptIndexPath(projectRoot);
+	const indexPath = parallelPaidAttemptIndexPath(projectRoot, result.agent);
 	appendParallelPaidAttemptLocked(indexPath, {
 		schema_version: "anamnesis.work_parallel_agent_attempt.v1",
+		...(result.agent !== undefined ? { agent: result.agent } : {}),
 		protocol: result.protocol,
 		phase,
 		generated_at: result.generated_at,

@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { BenchmarkAgent } from "./benchmark_agent.js";
 import {
 	aggregateWorkAgentRuns,
 	analyzePairedRuns,
@@ -109,6 +110,22 @@ function fakeRunner(
 		};
 	};
 }
+
+describe("Work agent A/B benchmark with Claude", () => {
+	it("requires an explicit model and a separate output path", () => {
+		expect(() =>
+			workAgentBenchmark({ projectRoot: root(), agent: BenchmarkAgent.Claude }),
+		).toThrow(/--agent=claude requires --model/u);
+		expect(() =>
+			workAgentBenchmark({
+				projectRoot: root(),
+				agent: BenchmarkAgent.Claude,
+				model: "claude-x",
+				write: true,
+			}),
+		).toThrow(/requires --output/u);
+	});
+});
 
 describe("Work agent A/B benchmark", () => {
 	it("parses the final answer and turn.completed token usage", () => {

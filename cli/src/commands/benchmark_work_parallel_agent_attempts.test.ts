@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { describe, expect, it } from "vitest";
+import { BenchmarkAgent } from "./benchmark_agent.js";
 import {
 	appendParallelPaidAttemptLocked,
 	parallelPaidAttemptIndexPath,
@@ -128,6 +129,40 @@ describe("real parallel-agent benchmark", () => {
 				write: true,
 			}),
 		).rejects.toThrow(/requires a Git commit/iu);
+		fs.rmSync(root, { recursive: true, force: true });
+	});
+
+	it("keeps Claude attempts and model requirements separate from Codex", async () => {
+		const root = tempRoot();
+		expect(parallelPaidAttemptIndexPath(root, BenchmarkAgent.Claude)).toBe(
+			path.join(
+				root,
+				"docs/benchmark-evidence/work-parallel-agent-ab/v10-claude-attempts.jsonl",
+			),
+		);
+		await expect(
+			workParallelAgentBenchmark({
+				projectRoot: root,
+				protocol: "shadow",
+				agent: BenchmarkAgent.Claude,
+				write: true,
+			}),
+		).rejects.toThrow(/--agent=claude requires --model/iu);
+		const token = process.env.CLAUDE_CODE_OAUTH_TOKEN;
+		delete process.env.CLAUDE_CODE_OAUTH_TOKEN;
+		try {
+			await expect(
+				workParallelAgentBenchmark({
+					projectRoot: root,
+					protocol: "shadow",
+					agent: BenchmarkAgent.Claude,
+					model: "claude-x",
+					write: true,
+				}),
+			).rejects.toThrow(/requires CLAUDE_CODE_OAUTH_TOKEN/iu);
+		} finally {
+			if (token !== undefined) process.env.CLAUDE_CODE_OAUTH_TOKEN = token;
+		}
 		fs.rmSync(root, { recursive: true, force: true });
 	});
 });

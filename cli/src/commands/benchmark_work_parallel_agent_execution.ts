@@ -3,6 +3,9 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { performance } from "node:perf_hooks";
+import { BenchmarkAgent, type BenchmarkAgentId } from "./benchmark_agent.js";
+import { claudeBinary } from "./benchmark_claude_exec.js";
+import { claudeParallelRunner } from "./benchmark_claude_runners.js";
 import {
 	appendParallelPaidAttemptLocked,
 	parallelPaidAttemptIndexPath,
@@ -75,6 +78,7 @@ import {
 	STAGES,
 	TOPOLOGY,
 	WORK_PARALLEL_AGENT_SCHEMA_VERSION,
+	parallelOutputDir,
 } from "./benchmark_work_parallel_agent_types.js";
 import { digest } from "./benchmark_work_parallel_agent_util.js";
 
@@ -114,13 +118,31 @@ export async function workParallelAgentBenchmark(
 				"review-gate-recovery",
 			])
 		: (options.scenarioFamilies ?? ["clean-partition"]);
+	const agent = options.agent ?? BenchmarkAgent.Codex;
+	const claude = agent === BenchmarkAgent.Claude;
+	if (claude && !options.model?.trim()) {
+		throw new Error("--agent=claude requires --model");
+	}
+	if (
+		claude &&
+		(protocol === "shadow" || protocol === "final") &&
+		options.runner === undefined &&
+		process.env.CLAUDE_CODE_OAUTH_TOKEN === undefined
+	) {
+		throw new Error(
+			`${protocol} protocol with --agent=claude requires CLAUDE_CODE_OAUTH_TOKEN so concurrent calls use separate config dirs`,
+		);
+	}
 	const model = options.model?.trim() || DEFAULT_WORK_PARALLEL_AGENT_MODEL;
 	const runner =
 		protocol === "validate"
 			? validationRunner
-			: (options.runner ?? runCodexExec);
+			: (options.runner ??
+				(claude
+					? claudeParallelRunner({ effort: REASONING_EFFORT })
+					: runCodexExec));
 	const requirements = options.requirements ?? defaultRequirements();
-	const reproducibility = collectReproducibility(projectRoot);
+	const reproducibility = collectReproducibility(projectRoot, agent);
 	if (
 		(protocol === "shadow" || protocol === "final") &&
 		options.implementationSha !== undefined &&
@@ -133,10 +155,12 @@ export async function workParallelAgentBenchmark(
 		protocol,
 		options.write === true,
 		reproducibility.git_sha,
+		agent,
 	);
 	const implementationSha =
 		options.implementationSha ?? reproducibility.git_sha;
 	const harnessHash = digest({
+		...(claude ? { agent } : {}),
 		schema: WORK_PARALLEL_AGENT_SCHEMA_VERSION,
 		topology: TOPOLOGY,
 		stages: STAGES,
@@ -677,6 +701,7 @@ export async function workParallelAgentBenchmark(
 		schema_version: WORK_PARALLEL_AGENT_SCHEMA_VERSION,
 		generated_at: (options.now ?? (() => new Date()))().toISOString(),
 		project_root: projectRoot,
+		...(claude ? { agent } : {}),
 		model,
 		reasoning_effort: REASONING_EFFORT,
 		claim_eligible: protocol === "final",
@@ -769,7 +794,7 @@ export async function workParallelAgentBenchmark(
 		}
 		result.artifacts = publishParallelArtifacts(
 			result,
-			options.outputPath,
+			options.outputPath ?? parallelOutputDir(agent),
 			options.artifactOperations,
 		);
 		if (protocol === "shadow" || protocol === "final") {
@@ -837,6 +862,8 @@ async function executeCondition(input: {
 		}
 		const ended = performance.now();
 		const parsed = parseStageJsonl(response.stdout, stage);
+		const errorPrefix =
+			response.claude !== undefined ? BenchmarkAgent.Claude : BenchmarkAgent.Codex;
 		const measuredInput = measureInputBytes(prompt, inputPaths);
 		const processSucceeded = response.status === 0 && !parsed.runnerFailed;
 		const record: ParallelStageRecord = {
@@ -854,14 +881,15 @@ async function executeCondition(input: {
 			input_bytes: measuredInput.bytes,
 			input_bytes_complete: measuredInput.complete && inputComplete,
 			tokens: parsed.usage ?? { ...EMPTY_USAGE },
+			...(response.claude !== undefined ? { agent_run: response.claude } : {}),
 			...(response.status !== 0
-				? { error: "codex-process-failed" }
+				? { error: `${errorPrefix}-process-failed` }
 				: parsed.runnerFailed
-					? { error: "codex-runner-reported-failure" }
+					? { error: `${errorPrefix}-runner-reported-failure` }
 					: !parsed.protocolValid
-						? { error: "codex-runner-protocol-invalid" }
+						? { error: `${errorPrefix}-runner-protocol-invalid` }
 						: !parsed.outputSchemaValid
-							? { error: "codex-output-invalid" }
+							? { error: `${errorPrefix}-output-invalid` }
 							: {}),
 		};
 		records.push(record);
@@ -1112,11 +1140,10 @@ async function executeCondition(input: {
 	};
 }
 
-function collectReproducibility(projectRoot: string): {
-	package_version: string;
-	git_sha: string;
-	codex_cli_version: string;
-} {
+function collectReproducibility(
+	projectRoot: string,
+	agent: BenchmarkAgentId,
+): ParallelBenchmarkResult["reproducibility"] {
 	let packageVersion = "unknown";
 	try {
 		const parsed = JSON.parse(
@@ -1130,6 +1157,15 @@ function collectReproducibility(projectRoot: string): {
 		package_version: packageVersion,
 		git_sha: commandOutput("git", ["rev-parse", "HEAD"], projectRoot),
 		codex_cli_version: commandOutput("codex", ["--version"], projectRoot),
+		...(agent === BenchmarkAgent.Claude
+			? {
+					agent_cli_version: commandOutput(
+						claudeBinary({}),
+						["--version"],
+						projectRoot,
+					),
+				}
+			: {}),
 	};
 }
 
@@ -1138,6 +1174,7 @@ function prepareFinalProtocol(
 	protocol: ParallelProtocol | undefined,
 	write: boolean,
 	gitSha: string,
+	agent: BenchmarkAgentId,
 ): { attemptsBefore: number } {
 	if (protocol !== "shadow" && protocol !== "final") {
 		return { attemptsBefore: 0 };
@@ -1157,7 +1194,7 @@ function prepareFinalProtocol(
 	if (status.status !== 0 || status.stdout.trim() !== "") {
 		throw new Error(`${protocol} protocol requires a clean worktree`);
 	}
-	const indexPath = parallelPaidAttemptIndexPath(projectRoot);
+	const indexPath = parallelPaidAttemptIndexPath(projectRoot, agent);
 	fs.mkdirSync(path.dirname(indexPath), { recursive: true });
 	const attemptsBefore = appendParallelPaidAttemptLocked(
 		indexPath,
