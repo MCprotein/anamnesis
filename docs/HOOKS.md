@@ -237,6 +237,50 @@ Three points use the setting:
      ends the pause.
    - When the linked Work is closed or waits for the user, the wake prints no
      next command.
+   - A wait that starts while the idle pause lasts does not sleep. It prints
+     only the "paused" line.
+   - Without `--session`, the wait uses the session that a hook recorded most
+     recently in the project (or a project state when there is none). It
+     stores its counts there, so the idle limit also stops this chain.
+   - When a git call times out or the 5-second budget ends before all
+     worktrees are read, the fingerprint is partial. A partial fingerprint
+     does not change the idle and unproductive counts, so a slow git call is
+     not reported as progress.
+4. `anamnesis checkpoint pause [--session <id>]` and
+   `anamnesis checkpoint resume [--session <id>]`: turn the checkpoint off for
+   one session without a change to any yaml file.
+   - Pause records `paused` in the session state. While paused, PostToolBatch
+     injects nothing, `Stop` holds no stop (normal and timer re-arm), and
+     `checkpoint wait` prints no prompt and no next command. When a live wait
+     lock of that session exists and its process is a `checkpoint wait`, pause
+     sends it `SIGTERM` and deletes the lock.
+   - Resume clears `paused` and sets the idle and unproductive counts to 0.
+     When `wake_timer` is on, the last line is the exact command that starts
+     the next wait.
+   - Without `--session`, both commands use the session that a hook recorded
+     most recently in the project, and the output names that session.
+   - `anamnesis checkpoint show [--session <id>]` adds the session state:
+     paused, next wake time, idle wakes and limit, unproductive stops and
+     limit.
+
+### Example: turn off the timer and Stop holds for a short time
+
+The user writes "체크포인트 멈춰" ("stop the checkpoint") in the conversation.
+The lead runs:
+
+```bash
+anamnesis checkpoint pause
+```
+
+The output names the paused session and the stopped wait timer. To start
+again, the user asks for it and the lead runs:
+
+```bash
+anamnesis checkpoint resume
+```
+
+Then the lead runs the wait command from the last output line in the
+background.
 
 Each injection (PostToolBatch, Stop reason, wait output) has the line "Re-check
 the current state with tools. Do not repeat your previous answer." after its
