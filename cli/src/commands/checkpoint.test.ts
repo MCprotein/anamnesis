@@ -5,8 +5,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import { checkpointProgressFingerprint } from "../core/checkpoint_progress.js";
 import {
 	checkpointSessionKey,
+	idleWakesPaused,
 	newCheckpointSessionState,
 	readCheckpointSessionState,
+	recordWake,
 	writeCheckpointSessionState,
 } from "../core/checkpoint_state.js";
 import {
@@ -172,6 +174,52 @@ describe("checkpoint wait", () => {
 		expect(readCheckpointSessionState(stateRoot, key)?.unproductive_count).toBe(
 			1,
 		);
+	});
+
+	it("pauses the timer chain after max_idle_wakes wakes without progress", async () => {
+		const { root, env } = setup(
+			"checkpoint:\n  prompt: Check now.\n  max_idle_wakes: 2\n",
+		);
+		const wake = () =>
+			waitCheckpoint({
+				project_root: root,
+				session_id: "session-1",
+				for_duration: null,
+				env,
+				sleep: async () => {},
+			});
+		const first = await wake();
+		expect(first.status).toBe(CheckpointWaitStatus.Woke);
+		expect(first.output).toContain("To wait again");
+		const second = await wake();
+		expect(second.status).toBe(CheckpointWaitStatus.WokeIdlePaused);
+		expect(second.output).toContain("Check now.");
+		expect(second.output).not.toContain("To wait again");
+		expect(second.output?.split("\n").at(-1)).toBe(
+			"anamnesis checkpoint: paused: no progress for 2 wakes; no next timer.",
+		);
+	});
+
+	it("resets the idle wake count when progress changes", () => {
+		const base = {
+			...newCheckpointSessionState("2026-12-01T00:00:00.000Z"),
+			wake_progress: "a",
+			idle_wakes: 5,
+		};
+		const input = { now: "2026-12-01T01:00:00.000Z", prompt_hash: "h" };
+		expect(
+			recordWake(base, { ...input, progress: "a", start_progress: "a" }).idle_wakes,
+		).toBe(6);
+		const moved = recordWake(base, { ...input, progress: "b", start_progress: "b" });
+		expect(moved.idle_wakes).toBe(0);
+		expect(idleWakesPaused(moved, "b", 1)).toBe(false);
+		expect(
+			recordWake(newCheckpointSessionState(input.now), {
+				...input,
+				progress: "x",
+				start_progress: "x",
+			}).idle_wakes,
+		).toBe(1);
 	});
 
 	it("runs one timer per session and reports a running one", async () => {

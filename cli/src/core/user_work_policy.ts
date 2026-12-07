@@ -179,32 +179,36 @@ export function readUserWorkPolicy(
 ): UserWorkPolicy | null {
 	const legacyPath = userPolicyPath(env);
 	const settings = readUserSettingsFile(env);
-	if (settings) {
-		const config = settings.settings.work_policy ?? {};
-		return {
-			path: settings.path,
-			origin: UserSettingsOrigin.Settings,
-			source: USER_SETTINGS_SOURCE,
-			config,
-			has_work_policy: settings.settings.work_policy !== undefined,
-			content_hash: hashWorkPolicyValue(config),
-			...(settings.settings.checkpoint
-				? { checkpoint: settings.settings.checkpoint }
-				: {}),
-			ignored_legacy_path: fs.existsSync(legacyPath) ? legacyPath : null,
-		};
+	if (settings?.settings.work_policy === undefined) {
+		const content = readOptional(legacyPath);
+		if (content !== null) {
+			const config = parseUserWorkPolicy(content, legacyPath);
+			const checkpoint = settings?.settings.checkpoint;
+			return {
+				path: legacyPath,
+				origin: UserSettingsOrigin.LegacyPolicy,
+				source: USER_POLICY_SOURCE,
+				config,
+				has_work_policy: true,
+				content_hash: hashWorkPolicyValue(config),
+				...(checkpoint ? { checkpoint } : {}),
+				ignored_legacy_path: null,
+			};
+		}
 	}
-	const content = readOptional(legacyPath);
-	if (content === null) return null;
-	const config = parseUserWorkPolicy(content, legacyPath);
+	if (!settings) return null;
+	const config = settings.settings.work_policy ?? {};
 	return {
-		path: legacyPath,
-		origin: UserSettingsOrigin.LegacyPolicy,
-		source: USER_POLICY_SOURCE,
+		path: settings.path,
+		origin: UserSettingsOrigin.Settings,
+		source: USER_SETTINGS_SOURCE,
 		config,
-		has_work_policy: true,
+		has_work_policy: settings.settings.work_policy !== undefined,
 		content_hash: hashWorkPolicyValue(config),
-		ignored_legacy_path: null,
+		...(settings.settings.checkpoint
+			? { checkpoint: settings.settings.checkpoint }
+			: {}),
+		ignored_legacy_path: fs.existsSync(legacyPath) ? legacyPath : null,
 	};
 }
 

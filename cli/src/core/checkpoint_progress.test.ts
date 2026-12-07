@@ -47,9 +47,25 @@ function repoWithWorktree(): { main: string; teammate: string } {
 }
 
 describe("checkpoint progress fingerprint", () => {
-	it("lists linked worktrees", () => {
+	it("lists the other worktrees without the project itself", () => {
 		const { main, teammate } = repoWithWorktree();
-		expect(checkpointWorktreeRoots(main)).toEqual([main, teammate]);
+		expect(checkpointWorktreeRoots(main)).toEqual([teammate]);
+		expect(checkpointWorktreeRoots(teammate)).toEqual([main]);
+	});
+
+	it("stops reading worktrees when the time budget runs out", () => {
+		const { main, teammate } = repoWithWorktree();
+		const fingerprint = (): string =>
+			checkpointProgressFingerprint({
+				project_root: main,
+				ledger_head: null,
+				budget_ms: 0,
+			});
+		const start = fingerprint();
+		fs.writeFileSync(path.join(teammate, "b.txt"), "b\n");
+		expect(fingerprint()).toBe(start);
+		fs.writeFileSync(path.join(main, "c.txt"), "c\n");
+		expect(fingerprint()).not.toBe(start);
 	});
 
 	it("changes when a teammate edits or commits in a linked worktree", () => {

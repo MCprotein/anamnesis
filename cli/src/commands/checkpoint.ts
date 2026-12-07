@@ -14,7 +14,8 @@ import {
 	ensureCheckpointStateDir,
 	newCheckpointSessionState,
 	readCheckpointSessionState,
-	recordCheckpoint,
+	idleWakesPaused,
+	recordWake,
 	unproductiveCount,
 	writeCheckpointSessionState,
 } from "../core/checkpoint_state.js";
@@ -33,7 +34,7 @@ import {
 	CHECKPOINT_CLIENT_KEY,
 	CHECKPOINT_RECHECK_LINE,
 	checkpointWaitCommand,
-	sessionLedgerHead,
+	sessionWorkState,
 } from "./checkpoint_hook.js";
 
 export interface CheckpointShowResult {
@@ -81,6 +82,8 @@ export const CheckpointWaitStatus = {
 	AlreadyRunning: "already_running",
 	Woke: "woke",
 	DisabledAfterWake: "disabled_after_wake",
+	WokeIdlePaused: "woke_idle_paused",
+	WokeWorkWaiting: "woke_work_waiting",
 } as const;
 export type CheckpointWaitStatus =
 	(typeof CheckpointWaitStatus)[keyof typeof CheckpointWaitStatus];
@@ -137,21 +140,23 @@ export async function waitCheckpoint(
 	const session = key
 		? readCheckpointSessionState(state.state_root, key)
 		: null;
+	const progressNow = (): string =>
+		checkpointProgressFingerprint({
+			project_root: input.project_root,
+			ledger_head: input.session_id
+				? sessionWorkState(
+						{
+							project_root: input.project_root,
+							state_root: input.state_root,
+							client: "claude-code",
+						},
+						input.session_id,
+					).ledger_head
+				: null,
+		});
+	const startProgress = progressNow();
 	if (input.session_id && session) {
-		const count = unproductiveCount(
-			session,
-			checkpointProgressFingerprint({
-				project_root: input.project_root,
-				ledger_head: sessionLedgerHead(
-					{
-						project_root: input.project_root,
-						state_root: input.state_root,
-						client: "claude-code",
-					},
-					input.session_id,
-				),
-			}),
-		);
+		const count = unproductiveCount(session, startProgress);
 		if (count >= before.max_unproductive) {
 			return {
 				status: CheckpointWaitStatus.Paused,
@@ -194,15 +199,18 @@ export async function waitCheckpoint(
 			lock_path: lockPath,
 		};
 	}
-	if (input.session_id && key) {
-		const now = new Date(clock()).toISOString();
-		const current =
-			readCheckpointSessionState(state.state_root, key) ??
-			newCheckpointSessionState(now);
-		const next = recordCheckpoint(current, {
-			now,
-			prompt_hash: sha256(after.prompt),
-		});
+	const now = new Date(clock()).toISOString();
+	const progress = progressNow();
+	const current =
+		(key ? readCheckpointSessionState(state.state_root, key) : null) ??
+		newCheckpointSessionState(now);
+	const next = recordWake(current, {
+		now,
+		prompt_hash: sha256(after.prompt),
+		progress,
+		start_progress: startProgress,
+	});
+	if (key) {
 		writeCheckpointSessionState(state.state_root, key, {
 			...next,
 			checked_at: now,
@@ -211,13 +219,35 @@ export async function waitCheckpoint(
 			).toISOString(),
 		});
 	}
+	const workStop = input.session_id
+		? sessionWorkState(
+				{
+					project_root: input.project_root,
+					state_root: input.state_root,
+					client: "claude-code",
+				},
+				input.session_id,
+			).stop_reason
+		: null;
+	const idle = idleWakesPaused(next, progress, after.max_idle_wakes);
+	const status = workStop
+		? CheckpointWaitStatus.WokeWorkWaiting
+		: idle
+			? CheckpointWaitStatus.WokeIdlePaused
+			: CheckpointWaitStatus.Woke;
+	const lastLine =
+		status === CheckpointWaitStatus.WokeWorkWaiting
+			? "anamnesis checkpoint: the linked Work is closed or waits for the user; no next timer."
+			: status === CheckpointWaitStatus.WokeIdlePaused
+				? `anamnesis checkpoint: paused: no progress for ${next.idle_wakes} wakes; no next timer.`
+				: `To wait again, run \`${checkpointWaitCommand(input.session_id, input.for_duration)}\` in the background and stop.`;
 	return {
-		status: CheckpointWaitStatus.Woke,
+		status,
 		output: [
 			`anamnesis checkpoint (wake timer, ${input.for_duration ?? after.interval}): run this check now, then continue or wait again.`,
 			CHECKPOINT_RECHECK_LINE,
 			after.prompt.trimEnd(),
-			`To wait again, run \`${checkpointWaitCommand(input.session_id, input.for_duration)}\` in the background and stop.`,
+			lastLine,
 		].join("\n"),
 		lock_path: lockPath,
 	};

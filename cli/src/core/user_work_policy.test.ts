@@ -177,6 +177,19 @@ describe("user work policy", () => {
 		expect(userSettingsNotice(current)).toContain("is ignored because");
 	});
 
+	it("keeps reading policy.yaml while settings.yaml has no work_policy", () => {
+		writePolicy("review:\n  preset: strict\n");
+		writeSettings("checkpoint:\n  prompt: Check now.\n");
+		const policy = readUserWorkPolicy(env);
+		expect(policy?.origin).toBe(UserSettingsOrigin.LegacyPolicy);
+		expect(policy?.config).toEqual({ review: { preset: "strict" } });
+		expect(policy?.checkpoint).toEqual({ prompt: "Check now." });
+		expect(userWorkPolicyLayer(policy!).source_refs[0]?.source).toBe(
+			USER_POLICY_SOURCE,
+		);
+		expect(userSettingsNotice(policy)).toContain("anamnesis migrate settings");
+	});
+
 	it("keeps the same hash when only formatting changes", () => {
 		writePolicy("review:\n  preset: advisory\n");
 		const first = readUserWorkPolicy(env)!.content_hash;

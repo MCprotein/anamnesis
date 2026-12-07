@@ -85,7 +85,11 @@ function stopContinueConfigured() {
     ? resolve(process.env.ANAMNESIS_HOME)
     : join(homedir(), ".anamnesis");
   try {
-    return STOP_CONTINUE_ON.test(readFileSync(join(home, "settings.yaml"), "utf8"));
+    const text = readFileSync(join(home, "settings.yaml"), "utf8")
+      .split("\n")
+      .filter((line) => !/^\s*#/u.test(line))
+      .join("\n");
+    return STOP_CONTINUE_ON.test(text);
   } catch {
     return false;
   }

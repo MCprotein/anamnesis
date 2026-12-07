@@ -19,6 +19,8 @@ const checkpointSessionStateSchema = z
 		last_block_turn: z.string().nullable(),
 		last_block_progress: z.string().nullable(),
 		prompt_hash: z.string().nullable(),
+		wake_progress: z.string().nullable().default(null),
+		idle_wakes: z.number().int().nonnegative().default(0),
 	})
 	.strict();
 
@@ -58,6 +60,8 @@ export function newCheckpointSessionState(now: string): CheckpointSessionState {
 		last_block_turn: null,
 		last_block_progress: null,
 		prompt_hash: null,
+		wake_progress: null,
+		idle_wakes: 0,
 	};
 }
 
@@ -104,6 +108,26 @@ export function recordCheckpoint(
 		last_checkpoint_at: input.now,
 		prompt_hash: input.prompt_hash,
 	};
+}
+
+export function recordWake(
+	state: CheckpointSessionState,
+	input: { now: string; prompt_hash: string; progress: string; start_progress: string },
+): CheckpointSessionState {
+	const previous = state.wake_progress ?? input.start_progress;
+	return {
+		...recordCheckpoint(state, input),
+		wake_progress: input.progress,
+		idle_wakes: previous === input.progress ? state.idle_wakes + 1 : 0,
+	};
+}
+
+export function idleWakesPaused(
+	state: CheckpointSessionState,
+	progress: string,
+	maxIdleWakes: number,
+): boolean {
+	return state.wake_progress === progress && state.idle_wakes >= maxIdleWakes;
 }
 
 export function unproductiveCount(

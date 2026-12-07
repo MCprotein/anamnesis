@@ -7,6 +7,7 @@ import {
 	checkpointSessionKey,
 	ensureCheckpointStateDir,
 	readCheckpointSessionState,
+	writeCheckpointSessionState,
 } from "../core/checkpoint_state.js";
 import { waitLockPath } from "../core/checkpoint_wait_lock.js";
 import { newWorkCursor, writeWorkCursorAtomic } from "../core/work_cursor.js";
@@ -24,6 +25,7 @@ import {
 	transitionWork,
 	type WorkMutationInput,
 } from "./work.js";
+import { CheckpointWaitStatus, waitCheckpoint } from "./checkpoint.js";
 import { deriveWorkHookCursorId } from "./work_hook.js";
 
 const roots: string[] = [];
@@ -271,6 +273,23 @@ describe("checkpoint Stop", () => {
 		);
 	});
 
+	it("does not re-arm while wakes are paused for no progress", () => {
+		const { root, env } = fixture(stopOn);
+		expect(stop(root, env).reason).toBe(CheckpointStopReason.Blocked);
+		const stateRoot = resolveWorkStateRoot(root).state_root;
+		const key = checkpointSessionKey("claude", "session-1");
+		const state = readCheckpointSessionState(stateRoot, key);
+		if (!state) throw new Error("missing state");
+		writeCheckpointSessionState(stateRoot, key, {
+			...state,
+			wake_progress: state.last_block_progress,
+			idle_wakes: 6,
+		});
+		expect(stop(root, env, { prompt_id: "prompt-2" }).reason).toBe(
+			CheckpointStopReason.SameProgress,
+		);
+	});
+
 	it("holds a same-progress stop to re-arm the timer until max_unproductive", () => {
 		const { root, env } = fixture(stopOn);
 		expect(stop(root, env).reason).toBe(CheckpointStopReason.Blocked);
@@ -415,6 +434,19 @@ describe("checkpoint Stop", () => {
 		expect(stop(root, env, { prompt_id: "prompt-2" }).reason).toBe(
 			CheckpointStopReason.WorkNotOpen,
 		);
+		return waitCheckpoint({
+			project_root: root,
+			session_id: "session-1",
+			for_duration: null,
+			env,
+			sleep: async () => {},
+		}).then((woke) => {
+			expect(woke.status).toBe(CheckpointWaitStatus.WokeWorkWaiting);
+			expect(woke.output).not.toContain("To wait again");
+			expect(woke.output?.split("\n").at(-1)).toBe(
+				"anamnesis checkpoint: the linked Work is closed or waits for the user; no next timer.",
+			);
+		});
 	});
 
 	it("counts only held stops toward max_unproductive and resets on progress", () => {

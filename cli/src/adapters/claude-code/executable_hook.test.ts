@@ -1529,7 +1529,11 @@ describe("work-checkpoint-stop.mjs (claude-code)", () => {
       expect(result.stdout).toBe("");
       expect(fs.existsSync(configured.marker)).toBe(false);
     }
-    for (const policy of [null, "checkpoint:\n  prompt: Check now.\n"]) {
+    for (const policy of [
+      null,
+      "checkpoint:\n  prompt: Check now.\n",
+      "checkpoint:\n  # stop_continue: true\n  prompt: Check now.\n",
+    ]) {
       const off = setup(policy);
       expect(run(off, {}).stdout).toBe("");
       expect(fs.existsSync(off.marker)).toBe(false);

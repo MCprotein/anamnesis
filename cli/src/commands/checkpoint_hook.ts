@@ -11,6 +11,7 @@ import {
 	newCheckpointSessionState,
 	readCheckpointSessionState,
 	recordCheckpoint,
+	idleWakesPaused,
 	recordStopBlock,
 	unproductiveCount,
 	writeCheckpointSessionState,
@@ -227,7 +228,9 @@ export function handleCheckpointStop(
 		const rearm = current.last_block_progress === progress;
 		if (
 			rearm &&
-			!(policy.wake_timer && !sessionWaitLockLive(session, now, policy))
+			(!policy.wake_timer ||
+				sessionWaitLockLive(session, now, policy) ||
+				idleWakesPaused(current, progress, policy.max_idle_wakes))
 		) {
 			return allow(CheckpointStopReason.SameProgress);
 		}
@@ -374,18 +377,24 @@ function linkedWorkProjection(
 	return projection.work_id === read.cursor.work_id ? projection : null;
 }
 
-export function sessionLedgerHead(
+export interface SessionWorkState {
+	ledger_head: string | null;
+	stop_reason: CheckpointStopReason | null;
+}
+
+export function sessionWorkState(
 	input: Pick<CheckpointHookInput, "project_root" | "state_root" | "client">,
 	sessionId: string,
-): string | null {
+): SessionWorkState {
 	try {
 		const session = sessionContext({ ...input, payload: null }, sessionId);
-		return (
-			linkedWorkProjection({ ...input, payload: null }, session)?.ledger_head ??
-			null
-		);
+		const projection = linkedWorkProjection({ ...input, payload: null }, session);
+		return {
+			ledger_head: projection?.ledger_head ?? null,
+			stop_reason: projection ? stopWorkReason(projection) : null,
+		};
 	} catch {
-		return null;
+		return { ledger_head: null, stop_reason: null };
 	}
 }
 
