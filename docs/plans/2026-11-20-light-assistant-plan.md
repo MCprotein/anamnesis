@@ -281,7 +281,8 @@ checkpoint:
 2. 마지막 assistant 글의 마지막 문단에 `?`가 있으면 막지 않는다. 물음표 없는 요청형 질문은 찾지 못한다.
 3. 한 턴에 1회만 막는다.
 4. 같은 진행 fingerprint에서는 다시 막지 않는다. fingerprint는 Work ledger head와, 프로젝트와 연결된 각 git worktree(최대 16개)의 HEAD와 `git status --porcelain` hash다. 이유: 팀원은 `.claude/worktrees/agent-*`에서 편집하고 커밋한다.
-5. 예외: 같은 fingerprint라도 `wake_timer`가 켜져 있고 이 세션의 살아 있는 wait lock이 없으면 1회 막는다. 이유 글은 prompt 없이 wait 재설정 명령 한 줄이다. 이유: 팀원만 일하는 동안 lead를 깨우는 타이머 체인이 끊기지 않게 한다.
+4a. Stop 전체 점검(prompt 원문)은 `interval`마다 한 번만 한다. PostToolBatch 주입, `checkpoint wait` 깨어남, Stop 전체 점검은 세션 상태의 "마지막 점검 시각" 하나를 함께 갱신한다. 마지막 점검 뒤 `interval`이 지나지 않았으면 fingerprint가 바뀌어도 Stop은 prompt를 넣지 않는다. 이유: 팀이 계속 진행하면 lead가 멈출 때마다 점검이 들어가고, wait 깨어남 직후 Stop이 점검을 한 번 더 한다(8시간·`PT20M` 시험에서 기대 24회 대신 40회).
+5. 예외: 같은 fingerprint이거나 `interval` 안이라도 `wake_timer`가 켜져 있고 이 세션의 살아 있는 wait lock이 없고 idle 정지가 아니면 1회 막는다. 이유 글은 prompt 없이 wait 재설정 명령 한 줄이다. 이 막기는 마지막 점검 뒤 한 번만 한다(`last_rearm_at`). 이 막기는 마지막 점검 시각을 바꾸지 않는다. 이 막기는 fingerprint가 마지막 전체 점검과 같을 때만 무진행으로 센다. 이유: 간격 안의 새 진행을 무진행으로 세면 간격이 지나도 `max_unproductive`로 전체 점검을 건너뛴다. 그 밖의 `interval` 안 Stop은 허용한다(`within_interval`). 이유: 팀원만 일하는 동안 lead를 깨우는 타이머 체인이 끊기지 않게 한다.
 6. 진행 없는 Stop 막기가 `max_unproductive`번 이어지면 막기와 타이머를 멈춘다. 진행이 바뀌면 횟수를 0으로 돌린다. PostToolBatch 주입과 `checkpoint wait` 깨어남은 세지 않는다.
 6a. `checkpoint wait` 깨어남은 따로 센다. 직전 깨어남과 진행 fingerprint가 같으면 idle 횟수를 1 올린다. `max_idle_wakes`(기본 6)에 닿으면 다음 wait 명령 대신 "paused: no progress for N wakes"를 쓰고, Stop의 타이머 재설정 막기도 멈춘다. 진행이 생기면 풀린다. 연결된 Work가 닫혔거나 사용자 결정을 기다리면 다음 wait 명령을 쓰지 않는다. 이유: 진행이 없으면 깨어남 체인이 하루 약 72턴 돈다.
 7. 연결된 Work가 닫혔거나 사용자 결정을 기다리면(막힘, 충돌, review·delegation `ask`) 막지 않는다.

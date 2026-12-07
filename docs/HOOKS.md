@@ -211,10 +211,24 @@ Three points use the setting:
      change resets this count. A PostToolBatch injection or a wake from
      `checkpoint wait` does not count.
 
-   With the same fingerprint, `wake_timer` on, and no live wait lock, the hook
-   holds the stop with a one-line reason: the exact `checkpoint wait` command
-   that re-arms the timer, without the prompt. This keeps the lead waking while
-   only teammates work.
+   The full check (the prompt text) runs at most once per interval. The three
+   points (PostToolBatch, `checkpoint wait` wake, Stop full check) share one
+   "last checkpoint" time in the session state. When the interval has not
+   passed since that time, `Stop` does not send the prompt, also when the
+   fingerprint changed. A wake from `checkpoint wait` thus resets the interval,
+   and the stop right after the wake gets no second full check.
+
+   With the same fingerprint or within the interval, `wake_timer` on, and no
+   live wait lock, the hook holds the stop with a one-line reason: the exact
+   `checkpoint wait` command that re-arms the timer, without the prompt. This
+   keeps the lead waking while only teammates work. This hold happens at most
+   once after each checkpoint (`last_rearm_at` in the session state). It does
+   not change the last checkpoint time. It counts toward `max_unproductive`
+   only when the fingerprint is the same as at the last full check. Within the
+   interval, when `wake_timer` is off, a live wait lock exists, wakes are
+   paused for no progress, or the re-arm hold was already used, the hook allows
+   the stop (reason `within_interval`, or `same_progress` for the same
+   fingerprint).
 
    Limit: a request for a user answer without a question mark (for example
    "Tell me which option to use.") is not detected. End such a message with a

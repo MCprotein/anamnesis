@@ -24,6 +24,7 @@ const checkpointSessionStateSchema = z
 		idle_wakes: z.number().int().nonnegative().default(0),
 		paused: z.boolean().default(false),
 		session_id: z.string().nullable().default(null),
+		last_rearm_at: z.string().nullable().default(null),
 	})
 	.strict();
 
@@ -70,6 +71,7 @@ export function newCheckpointSessionState(now: string): CheckpointSessionState {
 		idle_wakes: 0,
 		paused: false,
 		session_id: null,
+		last_rearm_at: null,
 	};
 }
 
@@ -207,12 +209,14 @@ export function recordStopBlock(
 		progress: CheckpointProgress;
 		prompt_hash: string;
 		turn: string | null;
+		full: boolean;
 	},
 ): CheckpointSessionState {
-	const checked = {
-		...recordCheckpoint(state, input),
-		last_block_turn: input.turn,
-	};
+	const checked = input.full
+		? { ...recordCheckpoint(state, input), last_block_turn: input.turn }
+		: { ...state, last_block_turn: input.turn, last_rearm_at: input.now };
+	// comment: a re-arm hold within the interval after progress is not a check without progress, so it must not reach max_unproductive.
+	if (!input.full && !sameBlockProgress(state, input.progress)) return checked;
 	if (input.progress.partial) {
 		return { ...checked, unproductive_count: state.unproductive_count + 1 };
 	}
@@ -222,6 +226,23 @@ export function recordStopBlock(
 		unproductive_count: unproductiveCount(state, input.progress) + 1,
 		last_block_progress: input.progress.fingerprint,
 	};
+}
+
+export function rearmUsed(state: CheckpointSessionState): boolean {
+	if (state.last_rearm_at === null) return false;
+	if (state.last_checkpoint_at === null) return true;
+	return (
+		Date.parse(state.last_rearm_at) >= Date.parse(state.last_checkpoint_at)
+	);
+}
+
+export function checkpointDue(
+	state: CheckpointSessionState,
+	now: string,
+	intervalMs: number,
+): boolean {
+	if (state.last_checkpoint_at === null) return true;
+	return Date.parse(now) - Date.parse(state.last_checkpoint_at) >= intervalMs;
 }
 
 export function pausedCheckpointState(
