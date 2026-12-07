@@ -1,5 +1,6 @@
+import type * as childProcess from "node:child_process";
 import * as fs from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
 	auditParallelReviewConsistency,
 	countFinalRequirementDefects,
@@ -11,6 +12,34 @@ import {
 	runner,
 	tempRoot,
 } from "./benchmark_work_parallel_agent.test-support.js";
+
+// comment: temp roots are not Git repos and CI has no codex, so these probes always fail; skipping the process launch removes the cost that grows most under load.
+vi.mock("node:child_process", async (importOriginal) => {
+	const actual = await importOriginal<typeof childProcess>();
+	const probes = new Set(["git", "codex"]);
+	const spawnSync = ((command: string, ...rest: unknown[]): unknown =>
+		probes.has(command)
+			? {
+					pid: 0,
+					output: [],
+					stdout: "",
+					stderr: "",
+					status: 1,
+					signal: null,
+				}
+			: (actual.spawnSync as (...args: unknown[]) => unknown)(
+					command,
+					...rest,
+				)) as typeof actual.spawnSync;
+	const execFileSync = ((command: string, ...rest: unknown[]): unknown => {
+		if (probes.has(command)) throw new Error(`${command} probe failed`);
+		return (actual.execFileSync as (...args: unknown[]) => unknown)(
+			command,
+			...rest,
+		);
+	}) as typeof actual.execFileSync;
+	return { ...actual, spawnSync, execFileSync };
+});
 
 describe("parallel review audit", () => {
 	const cleanChildA = REQUIREMENTS.slice(0, 2);

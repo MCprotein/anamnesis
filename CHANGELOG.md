@@ -12,6 +12,8 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+- Fix: the parallel-agent scoring tests no longer start `git` and `codex` processes for every benchmark run. Each test ran the whole benchmark with five probe processes (`git rev-parse`, `codex --version`, and one Git worktree probe per enabled fixture), and under the load of the full parallel test run one test went over its 10-second limit. The test file now makes these probes fail without a process launch; in the temporary roots and on CI they always failed, so every scored result stays the same. The command's behavior does not change.
+
 ## [1.27.2] — 2026-12-07
 
 - `anamnesis benchmark checkpoint [--runs <n>] [--rounds <n>] [--fingerprint-files <n>] [--fingerprint-runs <n>] [--fingerprint-worktrees <n>] [--write] [--output <dir>] [--json]` measures the checkpoint hooks without model calls. It times the real `PostToolBatch` and `Stop` wrappers (and the Work briefing hook as a reference) in temporary git projects over several rounds, counts CLI launches with a `PATH` shim, adds up the extra hook delay of an 8-hour session, and times the git progress fingerprint in a large repository with 16 linked worktrees. It then runs seven scenarios (8-hour day and 12-hour unattended night) through the real checkpoint hook and `checkpoint wait` code with a simulated clock and checks each wake count against the limit that the code sets. The evidence records the commit, git version, and machine. `--write` stores JSON and markdown under `docs/benchmark-evidence/checkpoint/`. The command needs a built CLI (`npm run build`); `npm run benchmark:checkpoint` runs both steps.
