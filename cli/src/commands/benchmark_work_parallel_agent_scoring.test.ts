@@ -69,7 +69,7 @@ vi.mock(
 	},
 );
 
-// comment: the cold Work ledger run cost most of the first benchmark test under CI load, so it runs once here outside the per-test limit.
+// comment: the cold Work ledger run cost most of the first benchmark test under CI load, so it runs once here under the hook limit instead of inside each test.
 beforeAll(() => {
 	const root = tempRoot();
 	try {
