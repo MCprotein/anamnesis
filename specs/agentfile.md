@@ -146,7 +146,7 @@ overrides:
 |---|---|---|---|
 | `id` | `string` | ✅ | 라이브러리의 fragment id (예: `prisma`) |
 | `version` | `int` | ✅ | 설치된 fragment 버전. `update` 가 참조 |
-| `params` | `object` | ⛔ | fragment 가 선언한 파라미터에 대한 값 |
+| `params` | `object` | ⛔ | fragment 파라미터 값. 현재 렌더링에 쓰지 않는다(아래 참고) |
 | `adapters` | partial `object<tool, bool>` | ⛔ | 어댑터별 활성/비활성 오버라이드. 필요한 도구만 적는다. 기본: `tools` 전부 활성 |
 | `pinned` | `bool` | ⛔ | `true` 면 `update` 가 자동 bump 하지 않고 `fragments/<id>/.versions/<version>/`(base 는 `base/.versions/<version>/`) 에서 해당 버전을 렌더링. `update --bump-pinned` 로만 명시적 bump |
 
@@ -161,8 +161,8 @@ fragment capability 가 Cursor 렌더러를 지원하지 않으면 출력되지 
 repair/migration 단계에서 다룬다.
 
 `params` 는 아직 렌더링에 쓰지 않는다. parser 는 `params` 값이 객체인지만
-검사한다. `init`, `update`, `status` 의 렌더 계획은 렌더러에 빈 `params` 를
-넘긴다. fragment manifest(`fragment.yaml`)에는
+검사한다. `init`, `update`, `status`, `doctor` 의 렌더 계획은 렌더러에 빈
+`params` 를 넘긴다. fragment manifest(`fragment.yaml`)에는
 params 를 선언하는 필드가 없다. 그래서 위 예시의 `params` 값은 현재
 출력에 영향을 주지 않는다.
 
