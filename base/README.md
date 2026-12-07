@@ -20,7 +20,8 @@ base/
     │   ├── inject-handoff.sh     # SessionStart: active.md + warm active archive pointers
     │   ├── handoff-reminder.sh   # Stop: deduped dirty-work handoff reminder
     │   ├── work-briefing.sh      # UserPromptSubmit: policy-controlled capture + due briefing
-    │   ├── work-post-tool-batch.mjs # PostToolBatch: same-turn Work cadence
+    │   ├── work-post-tool-batch.mjs # PostToolBatch: same-turn Work cadence + checkpoint prompt
+    │   ├── work-checkpoint-stop.mjs # Stop: opt-in checkpoint hold for open Work
     │   └── remind-uncommitted.sh # PostToolUse:Edit: nags on dirty git tree
     ├── commands/
     │   ├── load-context.md      # /load-context slash command
@@ -75,6 +76,7 @@ When `anamnesis init` runs with `--allow-exec-adapters` against a fresh project:
 | `adapters/claude-code/hooks/handoff-reminder.sh` | `.claude/hooks/handoff-reminder.sh` (mode 0o755) |
 | `adapters/claude-code/hooks/work-briefing.sh` | `.claude/hooks/work-briefing.sh` (mode 0o755) + `.claude/settings.json` `UserPromptSubmit` registration |
 | `adapters/claude-code/hooks/work-post-tool-batch.mjs` | `.claude/hooks/work-post-tool-batch.mjs` (mode 0o755) + matcherless `.claude/settings.json` `PostToolBatch` registration |
+| `adapters/claude-code/hooks/work-checkpoint-stop.mjs` | `.claude/hooks/work-checkpoint-stop.mjs` (mode 0o755) + `.claude/settings.json` `Stop` registration |
 | `adapters/claude-code/commands/load-context.md` | `.claude/commands/load-context.md` |
 | `adapters/claude-code/commands/handoff-prepare.md` | `.claude/commands/handoff-prepare.md` |
 | `adapters/claude-code/skills/load-context/SKILL.md` | `.claude/skills/load-context/SKILL.md` |

@@ -152,6 +152,14 @@ describe("cross-agent context continuity acceptance", () => {
     );
     expect(workBoundary.mode).toBe(0o755);
     expect(workBoundary.settingsHook).toEqual({ event: "PostToolBatch" });
+
+    const checkpointStop = fileByPath(
+      actions,
+      ".claude/hooks/work-checkpoint-stop.mjs",
+    );
+    expect(checkpointStop.mode).toBe(0o755);
+    expect(checkpointStop.settingsHook).toEqual({ event: "Stop" });
+    expect(checkpointStop.content).toContain('"checkpoint", "hook-stop"');
     expect(workBoundary.content).not.toContain("tmux");
     // Names may be normalized; the wrapper must not invoke an agent itself.
     expect(workBoundary.content).not.toMatch(/\bspawn_agent\s*\(/);

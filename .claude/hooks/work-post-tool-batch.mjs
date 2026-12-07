@@ -13,11 +13,20 @@ import {
   existsSync,
   readFileSync,
   realpathSync,
+  statSync,
 } from "node:fs";
+import { homedir } from "node:os";
 import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
 
 const EVENT = "PostToolBatch";
 const MAX_STABLE_ID_LENGTH = 512;
+const AGENTFILE_NAMES = [
+  "Agentfile",
+  "agentfile.yaml",
+  "agentfile.yml",
+  ".anamnesis/agentfile.yaml",
+];
+const CHECKPOINT_KEY = /(^|[\s{,])checkpoint\s*:/m;
 const SUPPORTED_TOOLS = new Set([
   "Bash",
   "Edit",
@@ -114,12 +123,60 @@ function sanitizedEnvelope(payload) {
     if (!validStableId(event.tool_use_id)) return null;
     events.push({ tool_name: toolName, tool_use_id: event.tool_use_id });
   }
-  if (events.length === 0) return null;
   return {
     session_id: payload.session_id,
     prompt_id: payload.prompt_id,
     events,
   };
+}
+
+function policyFiles(projectRoot) {
+  const home = process.env.ANAMNESIS_HOME
+    ? resolve(process.env.ANAMNESIS_HOME)
+    : join(homedir(), ".anamnesis");
+  return [
+    join(home, "policy.yaml"),
+    ...AGENTFILE_NAMES.map((name) => join(projectRoot, name)),
+  ];
+}
+
+// comment: a text match only skips the CLI launch; the CLI parses and validates the policy.
+function checkpointConfigured(projectRoot) {
+  return policyFiles(projectRoot).some((file) => {
+    try {
+      return CHECKPOINT_KEY.test(readFileSync(file, "utf8"));
+    } catch {
+      return false;
+    }
+  });
+}
+
+function checkpointMayBeDue(projectRoot, sessionId) {
+  const stateRoot = canonicalStateRoot(projectRoot);
+  if (!stateRoot) return true;
+  let state;
+  try {
+    state = JSON.parse(
+      readFileSync(
+        join(stateRoot, "checkpoints", `session-${sessionDigest(sessionId)}.json`),
+        "utf8",
+      ),
+    );
+  } catch {
+    return true;
+  }
+  const now = Date.now();
+  const nextProbe = Date.parse(state?.next_probe_at);
+  const checkedAt = Date.parse(state?.checked_at);
+  if (!Number.isFinite(nextProbe) || !Number.isFinite(checkedAt)) return true;
+  if (now >= nextProbe) return true;
+  return policyFiles(projectRoot).some((file) => {
+    try {
+      return statSync(file).mtimeMs > checkedAt;
+    } catch {
+      return false;
+    }
+  });
 }
 
 function findGitMarker(start) {
@@ -160,10 +217,21 @@ function sessionCursorMayExist(projectRoot, sessionId) {
   if (process.env.ANAMNESIS_BIN) return true;
   const stateRoot = canonicalStateRoot(projectRoot);
   if (!stateRoot) return true;
-  const digest = createHash("sha256")
+  return existsSync(
+    join(stateRoot, "work-cursors", `hook_${sessionDigest(sessionId)}.yaml`),
+  );
+}
+
+function sessionDigest(sessionId) {
+  return createHash("sha256")
     .update(`claude\0${sessionId}`, "utf8")
     .digest("hex");
-  return existsSync(join(stateRoot, "work-cursors", `hook_${digest}.yaml`));
+}
+
+function childEnv() {
+  const env = { ...process.env, NO_COLOR: "1" };
+  delete env.FORCE_COLOR;
+  return env;
 }
 
 function writeContext(stdout) {
@@ -190,19 +258,29 @@ async function main() {
       process.env.CODEX_PROJECT_DIR ||
       process.cwd(),
   );
-  if (!sessionCursorMayExist(projectRoot, envelope.session_id)) return;
+  const workNeeded =
+    envelope.events.length > 0 &&
+    sessionCursorMayExist(projectRoot, envelope.session_id);
+  const checkpointNeeded =
+    checkpointConfigured(projectRoot) &&
+    checkpointMayBeDue(projectRoot, envelope.session_id);
+  if (!workNeeded && !checkpointNeeded) return;
   const executable = findExecutable(projectRoot);
   if (!executable) {
     failOpen();
     return;
   }
+  const args = checkpointNeeded
+    ? ["checkpoint", "hook-post-tool-batch", "--client", "claude-code"]
+    : ["work", "hook-post-tool-use", "--client", "claude-code"];
+  const forwarded = workNeeded ? envelope : { ...envelope, events: [] };
   const result = spawnSync(
     executable,
-    ["work", "hook-post-tool-use", "--client", "claude-code"],
+    args,
     {
       cwd: projectRoot,
-      env: process.env,
-      input: Buffer.from(`${JSON.stringify(envelope)}\n`, "utf8"),
+      env: childEnv(),
+      input: Buffer.from(`${JSON.stringify(forwarded)}\n`, "utf8"),
       stdio: ["pipe", "pipe", "pipe"],
       maxBuffer: 8 * 1024 * 1024,
       timeout: 35_000,

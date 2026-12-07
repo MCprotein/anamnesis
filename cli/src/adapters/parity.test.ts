@@ -8,7 +8,10 @@ import {
   ADAPTER_ORDER,
   ADAPTER_PARITY_MATRIX,
   ADAPTER_PARITY_ORDER,
+  CHECKPOINT_ADAPTER_SUPPORT,
+  CheckpointSupport,
   formatAdapterParityMarkdown,
+  formatCheckpointSupportMarkdown,
 } from "./parity.js";
 import { RendererRegistry } from "../core/render.js";
 
@@ -50,5 +53,24 @@ describe("adapter parity matrix", () => {
     ].join("\n");
 
     expect(docs).toContain(expected);
+  });
+
+  it("keeps the checkpoint support table synced and Claude Code native", () => {
+    expect(CHECKPOINT_ADAPTER_SUPPORT["claude-code"]).toEqual({
+      batch_injection: CheckpointSupport.Native,
+      stop_continue: CheckpointSupport.Native,
+      wake_timer: CheckpointSupport.Native,
+    });
+    const docs = fs.readFileSync(
+      path.join(process.cwd(), "docs", "ADAPTER-PARITY.md"),
+      "utf8",
+    );
+    expect(docs).toContain(
+      [
+        "<!-- adapter-parity:checkpoint:start -->",
+        formatCheckpointSupportMarkdown(),
+        "<!-- adapter-parity:checkpoint:end -->",
+      ].join("\n"),
+    );
   });
 });

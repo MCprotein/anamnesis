@@ -171,6 +171,53 @@ export const ADAPTER_PARITY_MATRIX = [
   },
 ] as const satisfies readonly AdapterParityRow[];
 
+export const CheckpointSupport = {
+  Native: "native",
+  Manual: "manual",
+  Unsupported: "unsupported",
+} as const;
+export type CheckpointSupport =
+  (typeof CheckpointSupport)[keyof typeof CheckpointSupport];
+
+export interface CheckpointAdapterSupport {
+  readonly batch_injection: CheckpointSupport;
+  readonly stop_continue: CheckpointSupport;
+  readonly wake_timer: CheckpointSupport;
+}
+
+export const CHECKPOINT_ADAPTER_SUPPORT: Readonly<
+  Record<ToolName, CheckpointAdapterSupport>
+> = {
+  "claude-code": {
+    batch_injection: CheckpointSupport.Native,
+    stop_continue: CheckpointSupport.Native,
+    wake_timer: CheckpointSupport.Native,
+  },
+  codex: {
+    batch_injection: CheckpointSupport.Unsupported,
+    stop_continue: CheckpointSupport.Unsupported,
+    wake_timer: CheckpointSupport.Manual,
+  },
+  cursor: {
+    batch_injection: CheckpointSupport.Unsupported,
+    stop_continue: CheckpointSupport.Unsupported,
+    wake_timer: CheckpointSupport.Manual,
+  },
+};
+
+export function formatCheckpointSupportMarkdown(
+  support: Readonly<Record<ToolName, CheckpointAdapterSupport>> = CHECKPOINT_ADAPTER_SUPPORT,
+): string {
+  return [
+    "| Adapter | Batch injection | Stop continue | Wake timer |",
+    "|---|---|---|---|",
+    ...ADAPTER_ORDER.map((adapter) => {
+      const cell = support[adapter];
+      return `| ${ADAPTER_LABELS[adapter]} | ${cell.batch_injection} | ${cell.stop_continue} | ${cell.wake_timer} |`;
+    }),
+  ].join("\n");
+}
+
 export function formatAdapterParityMarkdown(
   rows: readonly AdapterParityRow[] = ADAPTER_PARITY_MATRIX,
 ): string {
