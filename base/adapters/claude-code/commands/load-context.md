@@ -11,7 +11,7 @@ Invocation contract:
 
 Steps:
 
-1. Read every `*.yaml` under any `.anamnesis/ontology/` directory in the project — including nested ones for monorepo sub-scopes (e.g. `apps/api/.anamnesis/ontology/`). Use `find . -path '*/.anamnesis/ontology/*.yaml' -type f` (or equivalent) to locate them.
+1. Read every `*.yaml` under any `.anamnesis/ontology/` directory in the project — including nested ones for monorepo sub-scopes (e.g. `apps/api/.anamnesis/ontology/`). Use `find . -path '*/.anamnesis/ontology/*.yaml' -type f` (or equivalent) to locate them. Skip linked Git worktrees inside the project (a directory whose `.git` file points into a `.../worktrees/<name>` gitdir that holds a `commondir` file, such as `.claude/worktrees/<name>`; submodules stay included): their ontology is a copy of another checkout.
 2. If `system_graph.yaml` exists at the project root, read it (user-managed; takes precedence over slices).
 3. If the user's orientation question depends on project docs, roadmap entries, prior decisions, or evidence not present in the ontology files, run `anamnesis context query "<terms>"` and read the returned `source_path` / `stable_ref` before summarizing. Treat query snippets as source pointers, not authority.
 4. Summarize concisely, grouping by scope when nested ontology dirs are present:

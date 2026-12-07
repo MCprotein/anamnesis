@@ -1,5 +1,5 @@
 id: base
-version: 33
+version: 34
 description: >
   Always-installed baseline. Provides ontology injection, uncommitted-changes
   reminder, handoff injection/reminders, the load-context slash command/skill,

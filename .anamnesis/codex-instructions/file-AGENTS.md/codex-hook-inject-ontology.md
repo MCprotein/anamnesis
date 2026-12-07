@@ -29,10 +29,47 @@ PROJECT_ROOT="${CLAUDE_PROJECT_DIR:-$(pwd)}"
 USER_ONTOLOGY="$PROJECT_ROOT/system_graph.yaml"
 SESSION_CONTEXT_MODE="${ANAMNESIS_SESSION_CONTEXT_MODE:-compact}"
 
+# comment: a linked worktree (for example .claude/worktrees/<name>) holds another checkout's ontology copy; a submodule gitdir has no commondir and stays included.
+linked_worktree_roots=()
+while IFS= read -r marker; do
+  gitdir=$(sed -n 's/^gitdir:[[:space:]]*//p' "$marker" 2>/dev/null | head -n 1 | tr -d '\r' || true)
+  gitdir="${gitdir%"${gitdir##*[![:space:]]}"}"
+  gitdir="${gitdir%/}"
+  case "$gitdir" in
+    */worktrees/*) ;;
+    *) continue ;;
+  esac
+  [[ "${gitdir##*/worktrees/}" != */* ]] || continue
+  case "$gitdir" in
+    /*) ;;
+    *) gitdir="${marker%/.git}/$gitdir" ;;
+  esac
+  if [[ -f "$gitdir/commondir" ]]; then
+    linked_worktree_roots+=("${marker%/.git}")
+  fi
+done < <(
+  find "$PROJECT_ROOT" -mindepth 2 \
+    \( -type d \( -name node_modules -o -name .git -o -name dist -o -name build \
+       -o -name .next -o -name .venv -o -name venv -o -name __pycache__ \) \) -prune -o \
+    -name .git -type f -size -5k -print 2>/dev/null
+)
+
+in_linked_worktree() {
+  local root=""
+  (( ${#linked_worktree_roots[@]} > 0 )) || return 1
+  for root in "${linked_worktree_roots[@]}"; do
+    case "$1" in
+      "$root"/*) return 0 ;;
+    esac
+  done
+  return 1
+}
+
 # Walk all .anamnesis/ontology/*.yaml at any depth (multi-scope monorepo
 # support), skipping common heavy directories.
 ontology_files=()
 while IFS= read -r f; do
+  in_linked_worktree "$f" && continue
   ontology_files+=("$f")
 done < <(
   find "$PROJECT_ROOT" \

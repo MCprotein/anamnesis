@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { spawnSync } from "node:child_process";
+import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -1436,7 +1436,105 @@ describe("executableHookRenderer (claude-code)", () => {
     expect(codex.stdout).toBe("");
     expect(codex.stderr).toContain("uncommitted changes");
   });
+
+  it("leaves Work ledgers and cursors out of the handoff reminder", () => {
+    if (process.platform === "win32") return;
+
+    const projectRoot = workStateRepo();
+    const hook = path.resolve(
+      "base/adapters/claude-code/hooks/handoff-reminder.sh",
+    );
+    const run = (env: Record<string, string> = {}): SpawnSyncReturns<string> =>
+      spawnSync("bash", [hook], {
+        cwd: projectRoot,
+        env: { ...process.env, CLAUDE_PROJECT_DIR: projectRoot, ...env },
+        encoding: "utf8",
+      });
+
+    writeWorkState(projectRoot, "first");
+    expect(run().stdout).toBe("");
+
+    fs.writeFileSync(path.join(projectRoot, "real.txt"), "dirty\n", "utf8");
+    const first = run();
+    expect(first.status).toBe(0);
+    expect(JSON.parse(first.stdout).systemMessage).toContain(
+      "1 uncommitted change(s) are newer than the latest handoff",
+    );
+
+    writeWorkState(projectRoot, "second");
+    expect(run().stdout).toBe("");
+
+    fs.writeFileSync(path.join(projectRoot, "real.txt"), "dirty again\n", "utf8");
+    const literal = run({ GIT_LITERAL_PATHSPECS: "1" });
+    expect(literal.status).toBe(0);
+    expect(JSON.parse(literal.stdout).systemMessage).toContain(
+      "1 uncommitted change(s) are newer than the latest handoff",
+    );
+  });
+
+  it("leaves Work ledgers and cursors out of the uncommitted count", () => {
+    if (process.platform === "win32") return;
+
+    const projectRoot = workStateRepo();
+    for (let i = 0; i < 9; i += 1) {
+      writeWorkState(projectRoot, `entry-${i}`, `w${i}`);
+    }
+    const hook = path.resolve(
+      "base/adapters/claude-code/hooks/remind-uncommitted.sh",
+    );
+    const run = (): SpawnSyncReturns<string> =>
+      spawnSync("bash", [hook], {
+        cwd: projectRoot,
+        env: {
+          ...process.env,
+          CLAUDE_PROJECT_DIR: projectRoot,
+          GIT_LITERAL_PATHSPECS: "1",
+        },
+        encoding: "utf8",
+      });
+
+    expect(run().stdout).toBe("");
+    for (let i = 0; i < 9; i += 1) {
+      fs.writeFileSync(path.join(projectRoot, `dirty-${i}.txt`), "x\n", "utf8");
+    }
+    expect(JSON.parse(run().stdout).hookSpecificOutput.additionalContext).toBe(
+      "[anamnesis] The working tree has 9 uncommitted changes.",
+    );
+  });
 });
+
+function workStateRepo(): string {
+  const projectRoot = tmpDir();
+  const git = (...args: string[]): void => {
+    expect(
+      spawnSync(
+        "git",
+        ["-c", "user.name=test", "-c", "user.email=test@example.invalid", ...args],
+        { cwd: projectRoot, encoding: "utf8" },
+      ).status,
+    ).toBe(0);
+  };
+  git("init", "-q");
+  writeWorkState(projectRoot, "tracked");
+  fs.writeFileSync(path.join(projectRoot, "README.md"), "readme\n", "utf8");
+  git("add", ".");
+  git("commit", "-q", "-m", "init");
+  return projectRoot;
+}
+
+function writeWorkState(projectRoot: string, line: string, workId = "w1"): void {
+  const files = [
+    `.anamnesis/work-units/${workId}/ledger.jsonl`,
+    `.anamnesis/work-units/${workId}/projection.yaml`,
+    `.anamnesis/work-cursors/${workId}.yaml`,
+    `apps/api/.anamnesis/work-units/${workId}/ledger.jsonl`,
+  ];
+  for (const rel of files) {
+    const abs = path.join(projectRoot, rel);
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    fs.appendFileSync(abs, `${line}\n`, "utf8");
+  }
+}
 
 describe("work-checkpoint-stop.mjs (claude-code)", () => {
   const hook = path.resolve(

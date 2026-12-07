@@ -24,6 +24,7 @@ When invoked, perform only the read-only orientation steps below.
    find . -path '*/.anamnesis/ontology/*.yaml' -type f \
      -not -path '*/node_modules/*' -not -path '*/.git/*'
    ```
+   Skip results inside linked Git worktrees (a directory whose `.git` file points into a `.../worktrees/<name>` gitdir that holds a `commondir` file, such as `.claude/worktrees/<name>`; submodules stay included): their ontology is a copy of another checkout.
 2. Read each found file. These are anamnesis-managed slices written by installed fragments.
 3. If `system_graph.yaml` exists at the project root, read it. This is user-managed and represents the authoritative top-level ontology.
 4. If the user's orientation question depends on project docs, roadmap entries, prior decisions, or evidence not present in the ontology files, run `anamnesis context query "<terms>"` and read the returned `source_path` / `stable_ref`. Treat query snippets as source pointers, not authority.
