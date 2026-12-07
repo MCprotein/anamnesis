@@ -211,7 +211,7 @@ describe("report layout", () => {
 		const project = tempRoot("anamnesis-report-layout-");
 		spawnSync("git", ["init", "-q"], { cwd: project });
 		const env = { COLUMNS: "80", FORCE_COLOR: "1" };
-		const init = runCli(project, ["init", "--dry-run", "--yes"], env);
+		const init = runCli(project, ["init", "--dry-run"], env);
 		expect(init.status, init.stderr).toBe(0);
 		expect(init.stdout).toContain("\x1b[");
 		expect(ambiguousWidthCharacters(init.stdout)).toEqual([]);
@@ -225,7 +225,7 @@ describe("report layout", () => {
 			.filter((command): command is string => Boolean(command));
 		expect(new Set(commands).size).toBe(commands.length);
 
-		const applied = runCli(project, ["init", "--yes"], env);
+		const applied = runCli(project, ["init"], env);
 		expect(applied.status, applied.stderr).toBe(0);
 		fs.rmSync(path.join(project, "CLAUDE.md"));
 		const events = path.join(project, ".anamnesis/evidence/events.jsonl");

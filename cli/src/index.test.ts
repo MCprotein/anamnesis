@@ -216,9 +216,11 @@ describe("CLI entrypoint", () => {
 			},
 		);
 
-		expect(result.status).toBe(1);
+		expect(result.status).toBe(2);
 		expect(result.stdout).toBe("");
-		expect(result.stderr).toContain("--scenarios requires a value");
+		expect(result.stderr).toContain(
+			"option --scenarios for `anamnesis benchmark` requires a value",
+		);
 	});
 
   it("prints context docs JSON from the CLI", () => {
