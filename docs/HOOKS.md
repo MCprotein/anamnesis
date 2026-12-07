@@ -125,8 +125,11 @@ The checkpoint re-sends a check prompt that you write, so a long session
 re-reads its rules and its remaining work at a fixed interval. The model does
 the check each time; anamnesis only decides when to send the text.
 
-Set it in `~/.anamnesis/policy.yaml` (or `ANAMNESIS_HOME/policy.yaml`) for all
-projects. This is the recommended place.
+Set it in the user settings file `~/.anamnesis/settings.yaml` (or
+`ANAMNESIS_HOME/settings.yaml`) for all projects. This is the recommended
+place. The file has the same shape as the Agentfile `settings:` block: the
+top-level `work_policy:` key holds the user Work policy and the top-level
+`checkpoint:` key holds this setting.
 
 ```yaml
 checkpoint:
@@ -144,11 +147,10 @@ One project can also set it in the Agentfile:
 
 ```yaml
 settings:
-  work_policy:
-    checkpoint:
-      interval: PT30M
-      prompt: |
-        Re-check this project's release rules before the next step.
+  checkpoint:
+    interval: PT30M
+    prompt: |
+      Re-check this project's release rules before the next step.
 ```
 
 Merge rules:
@@ -156,9 +158,9 @@ Merge rules:
 1. Each field is merged separately: project over user over product default.
 2. When no layer sets `enabled` and at least one layer has a `checkpoint`
    section, the checkpoint is on.
-3. `enabled: false` in `policy.yaml` always wins. A project Agentfile cannot
-   turn on a checkpoint that you turned off.
-4. `stop_continue` is on only when `policy.yaml` sets it to `true`. A project
+3. `enabled: false` in `settings.yaml` always wins. A project Agentfile
+   cannot turn on a checkpoint that you turned off.
+4. `stop_continue` is on only when `settings.yaml` sets it to `true`. A project
    Agentfile can turn it off but cannot turn it on.
 
 Warning: a project Agentfile `prompt` is text from the repository, and the hook
@@ -167,10 +169,11 @@ instructions into your session when your checkpoint is on. Rules 3 and 4 limit
 this: you can turn the checkpoint off for all projects, and a repository cannot
 hold your stops. Read the project prompt with `anamnesis checkpoint show`.
 
-Compatibility: anamnesis 1.26 and earlier validate Agentfile
-`settings.work_policy` strictly and reject an Agentfile that has `checkpoint`.
-Prefer `policy.yaml` while other users of a shared repository may run an older
-CLI.
+Compatibility: anamnesis 1.26 and earlier validate Agentfile `settings`
+strictly and reject an Agentfile that has `settings.checkpoint`. Prefer
+`settings.yaml` while other users of a shared repository may run an older CLI.
+A `checkpoint` key inside `work_policy` (Agentfile or `settings.yaml`) is a
+schema error.
 
 `anamnesis checkpoint show` prints the values in effect and the layer of each
 value. `anamnesis context policy configure --scope user --preset recommended`
@@ -182,7 +185,7 @@ Three points use the setting:
    the session, the prompt text is added to the same hook output as the Work
    briefing. It works without a linked Work.
 2. `Stop` (`work-checkpoint-stop.mjs`, only with `stop_continue: true` in
-   `policy.yaml`): the hook returns `decision: block` once with the prompt
+   `settings.yaml`): the hook returns `decision: block` once with the prompt
    text, with or without a linked Work. This covers a lead that stops while
    teammates or subagents are idle. It does not hold a stop when:
    - `stop_hook_active` is true;

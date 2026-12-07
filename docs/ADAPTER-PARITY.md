@@ -57,11 +57,11 @@ Known implications:
   lock-scoped cursor mutation and a bounded boundary-ID FIFO make
   concurrent/retried events idempotent. Cursor still has no equivalent native
   lifecycle event.
-- The periodic checkpoint (`checkpoint` in `policy.yaml` or Agentfile
-  `settings.work_policy`) is native on Claude Code only. `PostToolBatch`
+- The periodic checkpoint (`checkpoint` in `settings.yaml` or Agentfile
+  `settings`) is native on Claude Code only. `PostToolBatch`
   injects the configured prompt after the interval, the dedicated `Stop`
-  wrapper holds one stop while the linked Work has unfinished requirements
-  (opt-in `stop_continue`), and `anamnesis checkpoint wait` is the background
+  wrapper holds one stop for a check unless a linked Work is closed or waits
+  for the user (opt-in `stop_continue` in `settings.yaml`), and `anamnesis checkpoint wait` is the background
   wake timer. Codex and Cursor have no equivalent batch boundary or block
   decision wiring yet; there the user or agent can run
   `anamnesis checkpoint wait` by hand. The table below is generated from

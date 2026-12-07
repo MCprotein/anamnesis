@@ -111,7 +111,9 @@ flowchart TD
 
 | 종류 | 위치 | 덮어쓰기 | 이유 |
 |---|---|---|---|
-| 사용자가 쓰는 설정 | `~/.anamnesis/` (`policy.yaml`, `config.yaml`, `corrections.yaml`, `fragments/`) | `ANAMNESIS_HOME` | 사용자가 직접 읽고 고친다. dotfiles로 관리할 수 있다 |
+| 사용자가 쓰는 설정 | `~/.anamnesis/` (`settings.yaml`, `corrections.yaml`, `fragments/`) | `ANAMNESIS_HOME` | 사용자가 직접 읽고 고친다. dotfiles로 관리할 수 있다 |
+| 사용자 설정 파일 | `~/.anamnesis/settings.yaml` 하나. 모양은 Agentfile `settings:` 블록과 같다. 최상위 키: `work_policy:`(W1), `checkpoint:`(W4a), `exec_adapters:`(W3) | `ANAMNESIS_HOME` | 예전 `policy.yaml`과 `config.yaml`을 이 파일 하나로 합친다. 이유: 사용자 설정이 늘 때마다 파일을 새로 만들지 않는다. Agentfile과 같은 키를 쓰므로 옮기기 쉽다 |
+| 예전 `policy.yaml` | `settings.yaml`이 없고 `policy.yaml`이 있으면 `policy.yaml`을 `work_policy`로 읽는다. `status`와 `doctor`가 deprecated를 알린다. 둘 다 있으면 `settings.yaml`만 읽고 `doctor`가 알린다. `anamnesis migrate settings`가 내용을 옮기고 backup 뒤 지운다 | `ANAMNESIS_HOME` | 기존 사용자가 바로 깨지지 않게 한다 |
 | 기계 상태 | 지금 그대로 `ANAMNESIS_STATE_HOME`(macOS 기본 `~/Library/Application Support/anamnesis/`) 아래 `projects.json` | `ANAMNESIS_STATE_HOME` | 사람이 고치지 않는 상태다. 기존 registry를 옮기지 않는다 |
 
 ### 6.2 변경
@@ -119,16 +121,16 @@ flowchart TD
 | 항목 | 내용 |
 |---|---|
 | 문제 | 정책 층 목록에 `user`가 있다(`cli/src/core/work_policy.ts:177`). 채우는 코드가 없다. `resolveCommandPolicy`(`cli/src/commands/work.ts:2049`)는 프로젝트 `Agentfile`(v2)만 읽는다 |
-| 변경 | `resolveCommandPolicy`가 `~/.anamnesis/policy.yaml`을 `user` 층으로 읽는다. 내용은 Agentfile `settings.work_policy`와 같은 schema다 |
-| 생성 | 이미 제안된 `anamnesis context policy configure --scope user`(WORK-UNIT-DESIGN.md "User-configurable review policy")를 구현한다. 이 명령이 `policy.yaml`을 만든다. `--preset recommended`가 6.3절 기본값을 쓴다. `recommended`는 기존 정책별 preset 값이 아니라 세 정책을 한 번에 정하는 묶음 이름이다. WORK-UNIT-DESIGN.md의 제안 명령 절도 함께 갱신한다 |
-| 프로젝트 층과의 관계 | 지금 `init`은 Agentfile에 `work_policy`(adaptive, advisory, auto)를 쓴다(`cli/src/commands/init.ts:209-217`). 정책 병합(`mergeNormalized`, `work_policy.ts:776-790`)은 정책 영역을 통째로 고른다. 그래서 프로젝트 값이 있으면 user 값이 하나도 적용되지 않는다. 대응: (1) `policy.yaml`이 있으면 `init`은 프로젝트 `work_policy`를 쓰지 않는다. 이 동작은 의도한 것이다. 결과: 같은 저장소를 쓰는 다른 기계는 제품 기본값(`off`)으로 해석한다. 프로젝트에 정책을 남기려면 `init --project-policy`를 쓴다. (2) `anamnesis migrate policy`가 예전 `init` 기본값과 의미가 같은 프로젝트 블록만 지운다. 비교 방법: 버전별 `init` 기본값 목록을 두고, 정규화한 정책(`normalizeWorkPolicyConfig` 결과)의 hash를 비교한다. 사용자가 고친 블록은 남기고 보고한다. 적용 범위는 현재 프로젝트이고, `--all`은 registry의 모든 프로젝트다. `--dry-run`과 backup은 7.2절 4항과 같다. (3) `doctor`가 user 층을 가리는 프로젝트 블록을 finding으로 보인다 |
-| 처음 실행 | `init`과 `upgrade`는 `policy.yaml`이 없으면 만들지 묻지 않고 안내만 한다. 만들기는 위 명령으로 한다 |
+| 변경 | `resolveCommandPolicy`가 `~/.anamnesis/settings.yaml`의 `work_policy:`를 `user` 층으로 읽는다. 내용은 Agentfile `settings.work_policy`와 같은 schema다 |
+| 생성 | 이미 제안된 `anamnesis context policy configure --scope user`(WORK-UNIT-DESIGN.md "User-configurable review policy")를 구현한다. 이 명령이 `settings.yaml`의 `work_policy:`를 쓴다. 예전 `policy.yaml`이 있으면 `anamnesis migrate settings`를 안내한다. `--preset recommended`가 6.3절 기본값을 쓴다. `recommended`는 기존 정책별 preset 값이 아니라 세 정책을 한 번에 정하는 묶음 이름이다. WORK-UNIT-DESIGN.md의 제안 명령 절도 함께 갱신한다 |
+| 프로젝트 층과의 관계 | 지금 `init`은 Agentfile에 `work_policy`(adaptive, advisory, auto)를 쓴다(`cli/src/commands/init.ts:209-217`). 정책 병합(`mergeNormalized`, `work_policy.ts:776-790`)은 정책 영역을 통째로 고른다. 그래서 프로젝트 값이 있으면 user 값이 하나도 적용되지 않는다. 대응: (1) user `work_policy`가 있으면 `init`은 프로젝트 `work_policy`를 쓰지 않는다. 이 동작은 의도한 것이다. 결과: 같은 저장소를 쓰는 다른 기계는 제품 기본값(`off`)으로 해석한다. 프로젝트에 정책을 남기려면 `init --project-policy`를 쓴다. (2) `anamnesis migrate policy`가 예전 `init` 기본값과 의미가 같은 프로젝트 블록만 지운다. 비교 방법: 버전별 `init` 기본값 목록을 두고, 정규화한 정책(`normalizeWorkPolicyConfig` 결과)의 hash를 비교한다. 사용자가 고친 블록은 남기고 보고한다. 적용 범위는 현재 프로젝트이고, `--all`은 registry의 모든 프로젝트다. `--dry-run`과 backup은 7.2절 4항과 같다. (3) `doctor`가 user 층을 가리는 프로젝트 블록을 finding으로 보인다 |
+| 처음 실행 | `init`과 `upgrade`는 `settings.yaml`이 없으면 만들지 묻지 않고 안내만 한다. 만들기는 위 명령으로 한다 |
 | 우선순위 | 지금 설계를 그대로 쓴다: 현재 지시 > Work별 > task harness > 프로젝트 > user > 제품 |
-| 기록 | contract snapshot의 `source_refs`에 home 경로를 쓰지 않는다. `user:policy.yaml`과 내용 hash만 쓴다. 이유: ledger는 공유될 수 있다 |
+| 기록 | contract snapshot의 `source_refs`에 home 경로를 쓰지 않는다. `user:settings.yaml`과 내용 hash만 쓴다. 예전 `policy.yaml`에서 읽었으면 `user:policy.yaml`을 그대로 쓴다. 이유: ledger는 공유될 수 있다. 기존 hash와 drift 판정을 바꾸지 않는다 |
 | 열린 Work | 이미 열린 Work는 고정된 snapshot을 유지한다. 다음 contract revision에서 새 정책을 적용한다. 정책이 바뀌면 `status`가 drift로 보고한다 |
 | v1 Agentfile | user 층은 `Agentfile` 버전과 관계없이 적용한다 |
 | home을 프로젝트로 init | 프로젝트 root가 home이면 `init`은 거부한다. 이유: `~/.anamnesis/`가 사용자 설정 폴더와 프로젝트 상태 폴더를 함께 맡게 된다 |
-| 완료 기준 | `policy.yaml`만 있고 프로젝트 `Agentfile`에 정책이 없을 때 user 값이 적용된다. `status`와 `doctor`가 값의 출처를 보인다. 시험은 `ANAMNESIS_HOME`으로 격리한다 |
+| 완료 기준 | `settings.yaml`만 있고 프로젝트 `Agentfile`에 정책이 없을 때 user 값이 적용된다. `status`와 `doctor`가 값의 출처를 보인다. 시험은 `ANAMNESIS_HOME`으로 격리한다 |
 
 ### 6.3 기본값 (`--preset recommended`)
 
@@ -198,7 +200,7 @@ delegation:
 ### 8.1 기본값 변경
 
 - `init`, `apply`, `update`, `upgrade`는 기본으로 실행 가능 adapter(hook, command, skill)를 쓴다.
-- 끄는 방법: `--no-exec-adapters` 또는 `~/.anamnesis/config.yaml`의 `exec_adapters: false`.
+- 끄는 방법: `--no-exec-adapters` 또는 `~/.anamnesis/settings.yaml`의 `exec_adapters: false`.
 - **registry와의 관계:** registry는 프로젝트마다 `allow_exec_adapters`를 필수 boolean으로 기록한다(`cli/src/core/project_registry.ts:28, 350`). 지금은 플래그 없이 등록하면 `false`를 저장한다. 그래서 사용자가 고른 `false`와 기본값으로 저장된 `false`를 구별할 수 없다.
   1. 동의 출처 필드 `exec_consent_source`(explicit, default, legacy)를 더한다.
   2. 기존 기록은 모두 `legacy`로 읽고 값을 유지한다. 이유: `upgrade --apply` 한 번으로 등록된 모든 프로젝트에 hook이 설치되는 것을 막는다.
@@ -243,7 +245,7 @@ W4보다 먼저 한다. 이유: 교정 목록이 없어도 사용자가 쓴 점�
 
 ### 8a.2 설정
 
-- 위치는 W1 정책 층과 같다: `~/.anamnesis/policy.yaml`(user)과 Agentfile `settings.work_policy`(project).
+- 위치: `~/.anamnesis/settings.yaml`의 최상위 `checkpoint:`(user)와 Agentfile `settings.checkpoint`(project). `work_policy` 안에는 두지 않는다. 이유: Work 정책 schema(strict)를 바꾸지 않는다.
 - `checkpoint`는 Work 정책 정규화·hash·contract snapshot에 넣지 않는다. 이유: 넣으면 기존 정책 hash가 모두 바뀐다. 같은 파일을 별도 resolver(`cli/src/core/checkpoint_policy.ts`)로 읽는다.
 - 병합은 칸 단위다: 제품 < user < project. 영역(`mergeNormalized`) 단위가 아니다. 이유: 사용자가 `prompt`만 바꿔도 나머지 값을 유지한다.
 - `checkpoint` 영역이 있고 `enabled`가 없으면 켠 것으로 본다.
@@ -266,7 +268,7 @@ checkpoint:
 | 지점 | 동작 |
 |---|---|
 | 1. `PostToolBatch` | 세션의 마지막 점검 뒤 `interval`이 지나면 `prompt` 원문을 넣는다. Work briefing과 같은 hook 출력 하나로 합친다. 열린 Work가 없어도 동작한다 |
-| 2. `Stop` | user `policy.yaml`의 `stop_continue`가 켜져 있으면 Work 유무와 관계없이 `decision: block`을 1회 낸다. 이유: 팀원이 조용히 쉬는 세션에는 열린 Work가 없는 경우가 많다. 이유 글은 `prompt` 원문, 질문 안내, 타이머 안내다 |
+| 2. `Stop` | user `settings.yaml`의 `stop_continue`가 켜져 있으면 Work 유무와 관계없이 `decision: block`을 1회 낸다. 이유: 팀원이 조용히 쉬는 세션에는 열린 Work가 없는 경우가 많다. 이유 글은 `prompt` 원문, 질문 안내, 타이머 안내다 |
 | 3. `anamnesis checkpoint wait` | background 깨우기 타이머다. 기다린 뒤 설정을 다시 읽고 `prompt`를 출력한다. 마지막 줄은 다음 타이머를 거는 명령 원문(`--session`, `--for` 포함)이다. 꺼져 있으면 출력하지 않는다 |
 | 4. `anamnesis checkpoint show` | 적용 값과 칸마다 출처 층을 보인다. `doctor`에도 한 줄 보인다 |
 
@@ -465,7 +467,7 @@ Open  2
 | reconciliation 브리핑이 token을 늘린다 | trigger를 좁힘, A/B로 재고 기준을 넘으면 끔(12절) |
 | fragment 제거로 기존 프로젝트의 managed region·hook·ontology가 고아가 된다 | 1.x에서 이전 먼저, 기본은 사용자 소유로 바꾸기(7.2) |
 | 같은 규칙이 전역 파일과 fragment에 중복된다 | `context audit-instructions`가 중복을 보고한다. 중복 규칙은 한 곳으로 옮긴다 |
-| home 경로가 공유 ledger에 남는다 | source ref는 `user:policy.yaml`과 hash만 쓴다(6.2) |
+| home 경로가 공유 ledger에 남는다 | source ref는 `user:settings.yaml`(예전 파일이면 `user:policy.yaml`)과 hash만 쓴다(6.2) |
 | 시험이 실제 사용자 home을 읽는다 | `ANAMNESIS_HOME` 격리를 시험 완료 기준에 넣는다(3절 7항) |
 | `SendMessage` hook이 동작하지 않는다 | 구현 전 시험 hook으로 확인한다. 안 되면 SubagentStop 검사만 쓴다 |
 
