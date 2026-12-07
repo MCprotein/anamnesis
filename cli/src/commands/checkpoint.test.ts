@@ -20,6 +20,7 @@ import {
 } from "../core/checkpoint_state.js";
 import {
 	acquireWaitLock,
+	processIsCheckpointWait,
 	waitLockIsStale,
 	waitLockPath,
 } from "../core/checkpoint_wait_lock.js";
@@ -242,7 +243,7 @@ describe("checkpoint wait", () => {
 		).toBe(1);
 	});
 
-	it("keeps the idle and unproductive counts when the fingerprint is partial", () => {
+	it("counts a partial fingerprint as no progress and keeps the full fingerprint base", () => {
 		const base = {
 			...newCheckpointSessionState("2026-12-01T00:00:00.000Z"),
 			wake_progress: "a",
@@ -258,7 +259,7 @@ describe("checkpoint wait", () => {
 			progress: partial,
 			start_progress: partial,
 		});
-		expect(woke.idle_wakes).toBe(3);
+		expect(woke.idle_wakes).toBe(4);
 		expect(woke.wake_progress).toBe("a");
 		expect(unproductiveCount(base, partial)).toBe(2);
 		expect(sameBlockProgress(base, partial)).toBe(true);
@@ -267,8 +268,9 @@ describe("checkpoint wait", () => {
 			progress: partial,
 			turn: "t",
 		});
-		expect(blocked.unproductive_count).toBe(2);
+		expect(blocked.unproductive_count).toBe(3);
 		expect(blocked.progress_at_checkpoint).toBe("a");
+		expect(blocked.last_block_progress).toBe("a");
 		expect(blocked.last_block_turn).toBe("t");
 		expect(idleWakesPaused({ ...base, idle_wakes: 6 }, partial, 6)).toBe(true);
 	});
@@ -310,7 +312,7 @@ describe("checkpoint wait", () => {
 		});
 	});
 
-	it("does not count partial fingerprints as progress or as idle", async () => {
+	it("stops the wait chain at max_idle_wakes when the fingerprint is always partial", async () => {
 		const { root, env } = setup(
 			"checkpoint:\n  prompt: Check now.\n  max_idle_wakes: 2\n",
 		);
@@ -327,14 +329,14 @@ describe("checkpoint wait", () => {
 				},
 				sleep: async () => {},
 			});
-		for (let i = 0; i < 4; i += 1) {
-			expect((await result()).status).toBe(CheckpointWaitStatus.Woke);
-		}
+		expect((await result()).status).toBe(CheckpointWaitStatus.Woke);
+		expect((await result()).status).toBe(CheckpointWaitStatus.WokeIdlePaused);
+		expect((await result()).status).toBe(CheckpointWaitStatus.IdlePaused);
 		const state = readCheckpointSessionState(
 			resolveWorkStateRoot(root).state_root,
 			checkpointSessionKey("claude", "session-1"),
 		);
-		expect(state?.idle_wakes).toBe(0);
+		expect(state?.idle_wakes).toBe(2);
 		expect(state?.wake_progress).toBeNull();
 	});
 
@@ -479,7 +481,7 @@ describe("checkpoint pause and resume", () => {
 		).toBe(false);
 	});
 
-	it("leaves a lock that belongs to another session or another process", () => {
+	it("leaves another session's lock and deletes an unconfirmed lock without a signal", () => {
 		const { root, env } = setup("checkpoint:\n  prompt: Check now.\n");
 		const stateRoot = resolveWorkStateRoot(root).state_root;
 		const key = seedSession(root, "s1", "2026-12-01T01:00:00.000Z");
@@ -501,10 +503,16 @@ describe("checkpoint pause and resume", () => {
 			signal: (pid: number) => signaled.push(pid),
 		};
 		pauseCheckpoint({ ...base, is_wait_process: () => true });
-		fs.writeFileSync(lockPath, JSON.stringify(lock));
-		pauseCheckpoint({ ...base, is_wait_process: () => false });
-		expect(signaled).toEqual([]);
 		expect(fs.existsSync(lockPath)).toBe(true);
+		fs.writeFileSync(lockPath, JSON.stringify(lock));
+		const result = pauseCheckpoint({ ...base, is_wait_process: () => false });
+		expect(signaled).toEqual([]);
+		expect(result.stopped_wait_pid).toBeNull();
+		expect(fs.existsSync(lockPath)).toBe(false);
+	});
+
+	it("does not treat a process as a wait when ps cannot read it", () => {
+		expect(processIsCheckpointWait(2 ** 22 + 12_345)).toBe(false);
 	});
 
 	it("skips wait while paused, before and after the sleep", async () => {

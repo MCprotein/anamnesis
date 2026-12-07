@@ -313,6 +313,32 @@ describe("checkpoint Stop", () => {
 		);
 	});
 
+	it("stops holding at max_unproductive when the fingerprint is always partial", () => {
+		const { root, env } = fixture({ ...stopOn, max_unproductive: 2 });
+		let round = 0;
+		const partialStop = (promptId: string) =>
+			handleCheckpointStop({
+				project_root: root,
+				client: "claude-code",
+				payload: {
+					session_id: "session-1",
+					prompt_id: promptId,
+					stop_hook_active: false,
+					ends_with_question: false,
+				},
+				now: "2026-12-01T01:00:00.000Z",
+				env,
+				progress: () => {
+					round += 1;
+					return { fingerprint: `slow-${round}`, partial: true };
+				},
+			});
+		expect(partialStop("p1").decision).toBe(CheckpointStopDecision.Block);
+		expect(partialStop("p2").reason).toBe(CheckpointStopReason.RearmTimer);
+		expect(partialStop("p3").reason).toBe(CheckpointStopReason.Unproductive);
+		expect(partialStop("p4").reason).toBe(CheckpointStopReason.Unproductive);
+	});
+
 	it("does not re-arm while wakes are paused for no progress", () => {
 		const { root, env } = fixture(stopOn);
 		expect(stop(root, env).reason).toBe(CheckpointStopReason.Blocked);

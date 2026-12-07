@@ -128,9 +128,7 @@ export function processIsCheckpointWait(pid: number): boolean {
 		stdio: ["ignore", "pipe", "ignore"],
 		timeout: 2_000,
 	});
-	// comment: without ps the command line cannot be read, so the live lock alone identifies the wait process.
-	if (result.error) return true;
-	if (result.status !== 0) return false;
+	if (result.error || result.status !== 0) return false;
 	return /\bcheckpoint\b.*\bwait\b/u.test(result.stdout);
 }
 
@@ -147,14 +145,12 @@ export function stopWaitLock(input: StopWaitLockInput): WaitLock | null {
 	const isAlive = input.is_alive ?? processIsAlive;
 	const holder = readWaitLock(input.lock_path);
 	if (!holder || holder.session_id !== input.session_id) return null;
-	if (waitLockIsStale(holder, input.now_ms, isAlive)) {
-		fs.rmSync(input.lock_path, { force: true });
-		return null;
-	}
+	fs.rmSync(input.lock_path, { force: true });
+	if (waitLockIsStale(holder, input.now_ms, isAlive)) return null;
+	// comment: an unconfirmed process gets no signal; the paused state makes that wait end without output.
 	if (!(input.is_wait_process ?? processIsCheckpointWait)(holder.pid)) {
 		return null;
 	}
 	(input.signal ?? ((pid: number) => process.kill(pid, "SIGTERM")))(holder.pid);
-	fs.rmSync(input.lock_path, { force: true });
 	return holder;
 }

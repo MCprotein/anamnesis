@@ -3,7 +3,10 @@ import {
 	checkpointIntervalMs,
 } from "../core/checkpoint_config.js";
 import { resolveCheckpointPolicy } from "../core/checkpoint_policy.js";
-import { checkpointProgress } from "../core/checkpoint_progress.js";
+import {
+	type CheckpointProgress,
+	checkpointProgress,
+} from "../core/checkpoint_progress.js";
 import {
 	type CheckpointSessionState,
 	checkpointSessionKey,
@@ -84,6 +87,7 @@ export interface CheckpointHookInput {
 	payload: unknown;
 	now?: string;
 	env?: NodeJS.ProcessEnv;
+	progress?: (ledgerHead: string | null) => CheckpointProgress;
 }
 
 export interface CheckpointBatchResult {
@@ -218,10 +222,13 @@ export function handleCheckpointStop(
 		const projection = linkedWorkProjection(input, session);
 		const workReason = projection ? stopWorkReason(projection) : null;
 		if (workReason) return allow(workReason);
-		const progress = checkpointProgress({
-			project_root: input.project_root,
-			ledger_head: projection?.ledger_head ?? null,
-		});
+		const ledgerHead = projection?.ledger_head ?? null;
+		const progress = input.progress
+			? input.progress(ledgerHead)
+			: checkpointProgress({
+					project_root: input.project_root,
+					ledger_head: ledgerHead,
+				});
 		const current =
 			readCheckpointSessionState(session.state.state_root, session.key) ??
 			newCheckpointSessionState(now);

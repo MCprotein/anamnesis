@@ -159,7 +159,10 @@ export function recordWake(
 	},
 ): CheckpointSessionState {
 	const checked = recordCheckpoint(state, input);
-	if (input.progress.partial) return checked;
+	// comment: a partial fingerprint cannot prove progress, so it counts as idle and keeps the last full fingerprint as the base.
+	if (input.progress.partial) {
+		return { ...checked, idle_wakes: state.idle_wakes + 1 };
+	}
 	const previous =
 		state.wake_progress ??
 		(input.start_progress.partial ? null : input.start_progress.fingerprint);
@@ -210,8 +213,9 @@ export function recordStopBlock(
 		...recordCheckpoint(state, input),
 		last_block_turn: input.turn,
 	};
-	// comment: a partial fingerprint cannot tell progress from a slow git call, so the counts stay as they are.
-	if (input.progress.partial) return checked;
+	if (input.progress.partial) {
+		return { ...checked, unproductive_count: state.unproductive_count + 1 };
+	}
 	return {
 		...checked,
 		progress_at_checkpoint: input.progress.fingerprint,

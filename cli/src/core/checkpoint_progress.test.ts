@@ -73,6 +73,26 @@ describe("checkpoint progress fingerprint", () => {
 		expect(fingerprint()).not.toBe(start);
 	});
 
+	it("ignores files that hooks write under .anamnesis", () => {
+		const { main, teammate } = repoWithWorktree();
+		const fingerprint = (): string =>
+			checkpointProgress({ project_root: main, ledger_head: null }).fingerprint;
+		const start = fingerprint();
+		fs.mkdirSync(path.join(main, ".anamnesis", "work"), { recursive: true });
+		fs.writeFileSync(
+			path.join(main, ".anamnesis", "work", "cursor.json"),
+			"{}",
+		);
+		fs.mkdirSync(path.join(teammate, "pkg", ".anamnesis"), { recursive: true });
+		fs.writeFileSync(
+			path.join(teammate, "pkg", ".anamnesis", "state.json"),
+			"{}",
+		);
+		expect(fingerprint()).toBe(start);
+		fs.writeFileSync(path.join(main, "d.txt"), "d\n");
+		expect(fingerprint()).not.toBe(start);
+	});
+
 	it("changes when a teammate edits or commits in a linked worktree", () => {
 		const { main, teammate } = repoWithWorktree();
 		const fingerprint = (): string =>
