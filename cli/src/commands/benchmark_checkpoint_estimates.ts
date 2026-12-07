@@ -184,12 +184,13 @@ export function cumulativeLatency(
 			.map((item) => item.stop_blocks),
 	);
 	const seconds = (ms: number): number => Math.round(ms / 100) / 10;
+	const notDueBatches = Math.max(0, batches - injections);
 	return {
-		assumption: `${ASSUMED_TOOL_BATCHES_PER_HOUR} tool batches per hour for ${hours} h (one per minute, a busy lead), at most one injection per interval, and the largest held-Stop count of the ${hours}-hour scenarios. Extra time is the p50 difference from the same hook with checkpoint off.`,
+		assumption: `${ASSUMED_TOOL_BATCHES_PER_HOUR} tool batches per hour for ${hours} h (one per minute, a busy lead). One injection per interval is an upper bound; the simulation injected once. The held-Stop count is the largest of the ${hours}-hour scenarios. Extra time is the p50 difference from the same hook without a checkpoint setting, measured in a one-commit repository; a large repository adds the fingerprint time (see below) to every held Stop and wake.`,
 		session_hours: hours,
-		tool_batches: batches,
+		tool_batches: notDueBatches,
 		not_due_extra_ms_per_batch: round(notDue),
-		not_due_extra_seconds: seconds(notDue * batches),
+		not_due_extra_seconds: seconds(notDue * notDueBatches),
 		due_extra_ms_per_injection: round(due),
 		max_injections: injections,
 		due_extra_seconds: seconds(due * injections),
@@ -197,7 +198,7 @@ export function cumulativeLatency(
 		held_stops: heldStops,
 		held_stop_extra_seconds: seconds(held * heldStops),
 		total_extra_seconds: seconds(
-			notDue * batches + due * injections + held * heldStops,
+			notDue * notDueBatches + due * injections + held * heldStops,
 		),
 	};
 }

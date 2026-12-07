@@ -266,7 +266,7 @@ export function measureCheckpointHookCost(
 		);
 	}
 	const rounds: CaseSamples[][] = [];
-	for (let round = 0; round < options.rounds; round += 1) {
+	for (let roundIndex = 0; roundIndex < options.rounds; roundIndex += 1) {
 		const scratch = fs.mkdtempSync(
 			path.join(os.tmpdir(), "anamnesis-cp-hooks-"),
 		);
@@ -288,7 +288,7 @@ export function measureCheckpointHookCost(
 		cases: CASES.map((spec, index) =>
 			summarizeCase(
 				spec,
-				rounds.map((round) => round[index] as CaseSamples),
+				rounds.map((roundSamples) => roundSamples[index] as CaseSamples),
 			),
 		),
 	};

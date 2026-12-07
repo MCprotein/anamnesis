@@ -34,9 +34,13 @@ export interface FingerprintCostResult {
 export interface FingerprintCostOptions {
 	runs: number;
 	tracked_files: number;
+	linked_worktrees: number;
 }
 
-export function fingerprintShapes(trackedFiles: number): FingerprintShape[] {
+export function fingerprintShapes(
+	trackedFiles: number,
+	linkedWorktrees: number,
+): FingerprintShape[] {
 	const dirty = Math.max(1, Math.round(trackedFiles / 100));
 	return [
 		{
@@ -55,10 +59,10 @@ export function fingerprintShapes(trackedFiles: number): FingerprintShape[] {
 		},
 		{
 			id: "large_max_worktrees",
-			label: `${trackedFiles} files, ${CHECKPOINT_MAX_WORKTREES} linked worktrees`,
+			label: `${trackedFiles} files, ${linkedWorktrees} linked worktrees`,
 			tracked_files: trackedFiles,
 			dirty_files: dirty,
-			linked_worktrees: CHECKPOINT_MAX_WORKTREES,
+			linked_worktrees: linkedWorktrees,
 		},
 	];
 }
@@ -69,9 +73,10 @@ export function measureFingerprintCost(
 	return {
 		budget_ms: CHECKPOINT_PROGRESS_BUDGET_MS,
 		max_worktrees: CHECKPOINT_MAX_WORKTREES,
-		cases: fingerprintShapes(options.tracked_files).map((shape) =>
-			measureShape(shape, options.runs),
-		),
+		cases: fingerprintShapes(
+			options.tracked_files,
+			Math.min(options.linked_worktrees, CHECKPOINT_MAX_WORKTREES),
+		).map((shape) => measureShape(shape, options.runs)),
 	};
 }
 

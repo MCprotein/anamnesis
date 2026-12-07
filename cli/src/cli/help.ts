@@ -567,6 +567,8 @@ Flags (benchmark checkpoint):
   --fingerprint-files <n>       Files in the fingerprint test repository
                                   (default: 10000)
   --fingerprint-runs <n>        Fingerprint runs per shape (default: 10)
+  --fingerprint-worktrees <n>   Linked worktrees in the largest shape
+                                  (default and maximum: 16)
   --json                        Print structured JSON
   --write                       Write JSON and markdown under
                                   docs/benchmark-evidence/checkpoint

@@ -1,5 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { CHECKPOINT_MAX_WORKTREES } from "../core/checkpoint_progress.js";
 import { resolveLibraryRoot } from "../library_root.js";
 import {
 	type CheckpointBenchmarkEnvironment,
@@ -56,6 +57,7 @@ export interface CheckpointBenchmarkOptions {
 	rounds?: number;
 	fingerprintFiles?: number;
 	fingerprintRuns?: number;
+	fingerprintWorktrees?: number;
 	write?: boolean;
 	outputPath?: string;
 	cliEntry?: string;
@@ -114,6 +116,10 @@ export async function checkpointBenchmark(
 	const fingerprintCost = measureFingerprintCost({
 		runs: fingerprintRuns,
 		tracked_files: fingerprintFiles,
+		linked_worktrees: positiveInteger(
+			opts.fingerprintWorktrees ?? CHECKPOINT_MAX_WORKTREES,
+			"--fingerprint-worktrees",
+		),
 	});
 	const simulation = await runCheckpointSimulation(opts.simulationModel);
 	const result: CheckpointBenchmarkResult = {

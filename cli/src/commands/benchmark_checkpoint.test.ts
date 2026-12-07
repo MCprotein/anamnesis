@@ -45,6 +45,7 @@ describe("checkpoint benchmark", () => {
 			rounds: 2,
 			fingerprintFiles: 20,
 			fingerprintRuns: 1,
+			fingerprintWorktrees: 2,
 			write: true,
 			cliEntry: fakeCli(scratch),
 			simulationModel: {
@@ -71,7 +72,7 @@ describe("checkpoint benchmark", () => {
 		).toHaveLength(2);
 		expect(
 			result.fingerprintCost.cases.map((item) => item.linked_worktrees),
-		).toEqual([0, 0, 16]);
+		).toEqual([0, 0, 2]);
 		expect(result.environment.git_version).toContain("git");
 		expect(result.ok).toBe(true);
 		expect(result.artifacts.json).toBe(

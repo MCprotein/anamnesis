@@ -122,10 +122,10 @@ describe("checkpoint benchmark estimates", () => {
 			},
 			simulation([scenario(CheckpointScenarioId.SteadyProgress, {})]),
 		);
-		expect(latency.tool_batches).toBe(480);
-		expect(latency.not_due_extra_seconds).toBe(4.8);
+		expect(latency.tool_batches).toBe(456);
+		expect(latency.not_due_extra_seconds).toBe(4.6);
 		expect(latency.due_extra_seconds).toBe(2.4);
 		expect(latency.held_stop_extra_seconds).toBe(0.3);
-		expect(latency.total_extra_seconds).toBe(7.5);
+		expect(latency.total_extra_seconds).toBe(7.3);
 	});
 });
