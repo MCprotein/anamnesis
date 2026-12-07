@@ -15,6 +15,7 @@ import {
 	idleWakesPaused,
 	newCheckpointSessionState,
 	readCheckpointSessionState,
+	rearmUsed,
 	recordCheckpoint,
 	recordStopBlock,
 	sameBlockProgress,
@@ -249,6 +250,7 @@ export function handleCheckpointStop(
 		if (
 			rearm &&
 			(!policy.wake_timer ||
+				rearmUsed(current) ||
 				sessionWaitLockLive(session, now, policy) ||
 				idleWakesPaused(current, progress, policy.max_idle_wakes))
 		) {
