@@ -1,0 +1,547 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import YAML from "yaml";
+import {
+	checkpointSessionKey,
+	ensureCheckpointStateDir,
+	readCheckpointSessionState,
+	writeCheckpointSessionState,
+} from "../core/checkpoint_state.js";
+import { waitLockPath } from "../core/checkpoint_wait_lock.js";
+import { newWorkCursor, writeWorkCursorAtomic } from "../core/work_cursor.js";
+import { resolveWorkStateRoot } from "../core/work_storage.js";
+import {
+	CheckpointWaitStatus,
+	pauseCheckpoint,
+	resumeCheckpoint,
+	waitCheckpoint,
+} from "./checkpoint.js";
+import {
+	CheckpointBatchStatus,
+	CheckpointStopDecision,
+	CheckpointStopReason,
+	handleCheckpointPostToolBatch,
+	handleCheckpointStop,
+} from "./checkpoint_hook.js";
+import {
+	closeWork,
+	createWork,
+	transitionWork,
+	type WorkMutationInput,
+} from "./work.js";
+import { deriveWorkHookCursorId } from "./work_hook.js";
+
+const roots: string[] = [];
+afterEach(() => {
+	for (const root of roots.splice(0)) {
+		fs.rmSync(root, { recursive: true, force: true });
+	}
+});
+
+function tempDir(prefix: string): string {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+	roots.push(dir);
+	return dir;
+}
+
+function fixture(checkpoint: Record<string, unknown> | null): {
+	root: string;
+	env: NodeJS.ProcessEnv;
+} {
+	const root = tempDir("anamnesis-checkpoint-hook-");
+	const home = tempDir("anamnesis-checkpoint-home-");
+	fs.writeFileSync(
+		path.join(root, "Agentfile"),
+		YAML.stringify({
+			version: 2,
+			project: { name: "checkpoint-hook-test" },
+			tools: ["claude-code"],
+			fragments: [],
+			settings: { work_policy: { reconciliation: { preset: "off" } } },
+		}),
+	);
+	if (checkpoint) {
+		fs.writeFileSync(
+			path.join(home, "settings.yaml"),
+			YAML.stringify({ checkpoint }),
+		);
+	}
+	return { root, env: { ANAMNESIS_HOME: home } };
+}
+
+function mutation(
+	root: string,
+	overrides: Partial<WorkMutationInput> = {},
+): WorkMutationInput {
+	return {
+		project_root: root,
+		work_id: "wu_checkpoint",
+		event_id: "evt_create",
+		occurred_at: "2026-12-01T00:00:00.000Z",
+		draft: Buffer.from(
+			YAML.stringify({
+				work: { title: "Checkpoint Work", completion_contract: "Verify it" },
+				boundary: {
+					state: "accepted",
+					classification: "new_unit",
+					reason_codes: ["same_deliverable"],
+					confidence: "high",
+				},
+				requirements: [
+					{
+						id: "req_a",
+						summary: "Finish the checkpoint fixture",
+						source_event_ids: ["src_create"],
+					},
+				],
+				open_conflicts: [],
+			}),
+		),
+		source_stdin: {
+			event_id: "src_create",
+			captured_at: "2026-12-01T00:00:00.000Z",
+			client: "claude-code",
+			content_type: "text/plain; charset=utf-8",
+			fidelity: "native_exact" as const,
+			allocation_status: "allocated",
+			body: Buffer.from("fixture source"),
+		},
+		...overrides,
+	} as WorkMutationInput;
+}
+
+function linkWork(root: string, sessionId: string): string | null {
+	const created = createWork(mutation(root));
+	const state = resolveWorkStateRoot(root);
+	writeWorkCursorAtomic(
+		state.state_root,
+		newWorkCursor({
+			cursor_id: deriveWorkHookCursorId("claude-code", sessionId),
+			client_session_ref: sessionId,
+			worktree_fingerprint: state.worktree_fingerprint,
+			updated_at: "2026-12-01T00:00:00.000Z",
+			truth: {
+				work_id: created.projection.work_id,
+				revision: created.projection.contract_revision,
+				last_event_id: created.projection.last_event_id,
+				projection_hash: created.projection.projection_hash,
+			},
+		}),
+		{ expectedCursorRevision: null },
+	);
+	return created.projection.ledger_head;
+}
+
+function batch(
+	root: string,
+	env: NodeJS.ProcessEnv,
+	now: string,
+	sessionId = "session-1",
+) {
+	return handleCheckpointPostToolBatch({
+		project_root: root,
+		client: "claude-code",
+		payload: { session_id: sessionId, prompt_id: "prompt-1", events: [] },
+		now,
+		env,
+	});
+}
+
+function holdWaitLock(root: string, sessionId = "session-1"): void {
+	const stateRoot = resolveWorkStateRoot(root).state_root;
+	fs.writeFileSync(
+		waitLockPath(
+			ensureCheckpointStateDir(stateRoot),
+			checkpointSessionKey("claude", sessionId),
+		),
+		JSON.stringify({
+			pid: process.pid,
+			session_id: sessionId,
+			started_at: "2026-12-01T01:00:00.000Z",
+			duration_ms: 20 * 60_000,
+		}),
+	);
+}
+
+function stop(
+	root: string,
+	env: NodeJS.ProcessEnv,
+	payload: Record<string, unknown> = {},
+	now = "2026-12-01T01:00:00.000Z",
+) {
+	return handleCheckpointStop({
+		project_root: root,
+		client: "claude-code",
+		payload: {
+			session_id: "session-1",
+			prompt_id: "prompt-1",
+			stop_hook_active: false,
+			ends_with_question: false,
+			...payload,
+		},
+		now,
+		env,
+	});
+}
+
+describe("checkpoint PostToolBatch", () => {
+	it("stays silent and records a later probe time while checkpoint is off", () => {
+		const { root, env } = fixture(null);
+		const result = batch(root, env, "2026-12-01T00:00:00.000Z");
+		expect(result.checkpoint).toBe(CheckpointBatchStatus.Disabled);
+		expect(result.context).toBeNull();
+		const state = readCheckpointSessionState(
+			resolveWorkStateRoot(root).state_root,
+			checkpointSessionKey("claude", "session-1"),
+		);
+		expect(state?.next_probe_at).toBe("2026-12-01T00:05:00.000Z");
+	});
+
+	it("injects the configured prompt once per interval without a Work", () => {
+		const { root, env } = fixture({
+			interval: "PT20M",
+			prompt: "Check the rules.\nReport the status.",
+		});
+		expect(batch(root, env, "2026-12-01T00:00:00.000Z").checkpoint).toBe(
+			CheckpointBatchStatus.NotDue,
+		);
+		expect(batch(root, env, "2026-12-01T00:19:59.000Z").checkpoint).toBe(
+			CheckpointBatchStatus.NotDue,
+		);
+		const due = batch(root, env, "2026-12-01T00:20:00.000Z");
+		expect(due.checkpoint).toBe(CheckpointBatchStatus.Injected);
+		expect(due.context).toBe(
+			"anamnesis checkpoint (every PT20M): run this check now, then continue the current task.\nRe-check the current state with tools. Do not repeat your previous answer.\nCheck the rules.\nReport the status.",
+		);
+		expect(batch(root, env, "2026-12-01T00:21:00.000Z").context).toBeNull();
+		expect(batch(root, env, "2026-12-01T00:40:00.000Z").checkpoint).toBe(
+			CheckpointBatchStatus.Injected,
+		);
+	});
+
+	it("keeps sessions apart and stores only the prompt hash", () => {
+		const { root, env } = fixture({
+			interval: "PT1M",
+			prompt: "PRIVATE-PROMPT",
+		});
+		batch(root, env, "2026-12-01T00:00:00.000Z", "session-a");
+		batch(root, env, "2026-12-01T00:01:00.000Z", "session-a");
+		expect(
+			batch(root, env, "2026-12-01T00:01:00.000Z", "session-b").checkpoint,
+		).toBe(CheckpointBatchStatus.NotDue);
+		const dir = path.join(resolveWorkStateRoot(root).state_root, "checkpoints");
+		for (const name of fs.readdirSync(dir)) {
+			expect(fs.readFileSync(path.join(dir, name), "utf8")).not.toContain(
+				"PRIVATE-PROMPT",
+			);
+		}
+		expect(fs.readFileSync(path.join(dir, ".gitignore"), "utf8")).toContain(
+			"*",
+		);
+	});
+
+	it("records the raw session id and injects nothing while paused", () => {
+		const { root, env } = fixture({ interval: "PT1M", prompt: "Check now." });
+		batch(root, env, "2026-12-01T00:00:00.000Z");
+		const stateRoot = resolveWorkStateRoot(root).state_root;
+		const key = checkpointSessionKey("claude", "session-1");
+		expect(readCheckpointSessionState(stateRoot, key)?.session_id).toBe(
+			"session-1",
+		);
+		pauseCheckpoint({ project_root: root, env });
+		const paused = batch(root, env, "2026-12-01T00:05:00.000Z");
+		expect(paused.checkpoint).toBe(CheckpointBatchStatus.Paused);
+		expect(paused.context).toBeNull();
+		resumeCheckpoint({ project_root: root, env });
+		expect(batch(root, env, "2026-12-01T00:20:00.000Z").checkpoint).toBe(
+			CheckpointBatchStatus.Injected,
+		);
+	});
+
+	it("fails open on a payload without a session", () => {
+		const { root, env } = fixture({ prompt: "x" });
+		const result = handleCheckpointPostToolBatch({
+			project_root: root,
+			client: "claude-code",
+			payload: { events: [] },
+			env,
+		});
+		expect(result.checkpoint).toBe(CheckpointBatchStatus.Unavailable);
+		expect(result.context).toBeNull();
+	});
+});
+
+describe("checkpoint Stop", () => {
+	const stopOn = { prompt: "Check the rules.", stop_continue: true };
+
+	it("does not block when stop_continue is off (the default)", () => {
+		const { root, env } = fixture({ prompt: "x" });
+		linkWork(root, "session-1");
+		expect(stop(root, env).reason).toBe(CheckpointStopReason.StopContinueOff);
+	});
+
+	it("blocks once without a linked Work", () => {
+		const { root, env } = fixture(stopOn);
+		const first = stop(root, env);
+		expect(first.decision).toBe(CheckpointStopDecision.Block);
+		expect(first.block_reason).toContain("Check the rules.");
+		expect(first.block_reason).toContain(
+			"Re-check the current state with tools. Do not repeat your previous answer.",
+		);
+		holdWaitLock(root);
+		expect(stop(root, env, { prompt_id: "prompt-2" }).reason).toBe(
+			CheckpointStopReason.SameProgress,
+		);
+	});
+
+	it("does not block or re-arm while paused", () => {
+		const { root, env } = fixture(stopOn);
+		expect(stop(root, env).reason).toBe(CheckpointStopReason.Blocked);
+		pauseCheckpoint({ project_root: root, env, session_id: "session-1" });
+		const paused = stop(root, env, { prompt_id: "prompt-2" });
+		expect(paused.decision).toBe(CheckpointStopDecision.Allow);
+		expect(paused.reason).toBe(CheckpointStopReason.Paused);
+		fs.writeFileSync(path.join(root, "new-file.txt"), "progress");
+		expect(stop(root, env, { prompt_id: "prompt-3" }).reason).toBe(
+			CheckpointStopReason.Paused,
+		);
+		resumeCheckpoint({ project_root: root, env, session_id: "session-1" });
+		expect(stop(root, env, { prompt_id: "prompt-4" }).decision).toBe(
+			CheckpointStopDecision.Block,
+		);
+	});
+
+	it("stops holding at max_unproductive when the fingerprint is always partial", () => {
+		const { root, env } = fixture({ ...stopOn, max_unproductive: 2 });
+		let round = 0;
+		const partialStop = (promptId: string) =>
+			handleCheckpointStop({
+				project_root: root,
+				client: "claude-code",
+				payload: {
+					session_id: "session-1",
+					prompt_id: promptId,
+					stop_hook_active: false,
+					ends_with_question: false,
+				},
+				now: "2026-12-01T01:00:00.000Z",
+				env,
+				progress: () => {
+					round += 1;
+					return { fingerprint: `slow-${round}`, partial: true };
+				},
+			});
+		expect(partialStop("p1").decision).toBe(CheckpointStopDecision.Block);
+		expect(partialStop("p2").reason).toBe(CheckpointStopReason.RearmTimer);
+		expect(partialStop("p3").reason).toBe(CheckpointStopReason.Unproductive);
+		expect(partialStop("p4").reason).toBe(CheckpointStopReason.Unproductive);
+	});
+
+	it("does not re-arm while wakes are paused for no progress", () => {
+		const { root, env } = fixture(stopOn);
+		expect(stop(root, env).reason).toBe(CheckpointStopReason.Blocked);
+		const stateRoot = resolveWorkStateRoot(root).state_root;
+		const key = checkpointSessionKey("claude", "session-1");
+		const state = readCheckpointSessionState(stateRoot, key);
+		if (!state) throw new Error("missing state");
+		writeCheckpointSessionState(stateRoot, key, {
+			...state,
+			wake_progress: state.last_block_progress,
+			idle_wakes: 6,
+		});
+		expect(stop(root, env, { prompt_id: "prompt-2" }).reason).toBe(
+			CheckpointStopReason.SameProgress,
+		);
+	});
+
+	it("holds a same-progress stop to re-arm the timer until max_unproductive", () => {
+		const { root, env } = fixture(stopOn);
+		expect(stop(root, env).reason).toBe(CheckpointStopReason.Blocked);
+		const rearm = stop(root, env, { prompt_id: "prompt-2" });
+		expect(rearm.reason).toBe(CheckpointStopReason.RearmTimer);
+		expect(rearm.block_reason).toBe(
+			"anamnesis checkpoint (Stop): no wake timer is running. Re-check the current state with tools. Do not repeat your previous answer. If you are waiting for other work, run `anamnesis checkpoint wait --session 'session-1'` in the background and stop.",
+		);
+		expect(stop(root, env, { prompt_id: "prompt-3" }).reason).toBe(
+			CheckpointStopReason.RearmTimer,
+		);
+		expect(stop(root, env, { prompt_id: "prompt-4" }).reason).toBe(
+			CheckpointStopReason.Unproductive,
+		);
+	});
+
+	it("does not re-arm when wake_timer is off", () => {
+		const { root, env } = fixture({ ...stopOn, wake_timer: false });
+		expect(stop(root, env).decision).toBe(CheckpointStopDecision.Block);
+		expect(stop(root, env, { prompt_id: "prompt-2" }).reason).toBe(
+			CheckpointStopReason.SameProgress,
+		);
+	});
+
+	it("does not block while a project layer alone sets stop_continue", () => {
+		const { root, env } = fixture({ prompt: "x" });
+		fs.writeFileSync(
+			path.join(root, "Agentfile"),
+			YAML.stringify({
+				version: 2,
+				project: { name: "checkpoint-hook-test" },
+				tools: ["claude-code"],
+				fragments: [],
+				settings: { checkpoint: { stop_continue: true } },
+			}),
+		);
+		expect(stop(root, env).reason).toBe(CheckpointStopReason.StopContinueOff);
+	});
+
+	it("blocks once for an open Work with remaining requirements", () => {
+		const { root, env } = fixture(stopOn);
+		linkWork(root, "session-1");
+		const first = stop(root, env);
+		expect(first.decision).toBe(CheckpointStopDecision.Block);
+		expect(first.block_reason).toContain("Check the rules.");
+		expect(first.block_reason).toContain(
+			"If you need the user's answer, leave the question and stop.",
+		);
+		expect(first.block_reason).toContain(
+			"`anamnesis checkpoint wait --session 'session-1'`",
+		);
+		expect(stop(root, env).reason).toBe(
+			CheckpointStopReason.AlreadyBlockedThisTurn,
+		);
+		holdWaitLock(root);
+		expect(stop(root, env, { prompt_id: "prompt-2" }).reason).toBe(
+			CheckpointStopReason.SameProgress,
+		);
+	});
+
+	it("blocks again on a later turn after Work progress", () => {
+		const { root, env } = fixture(stopOn);
+		const head = linkWork(root, "session-1");
+		expect(stop(root, env).decision).toBe(CheckpointStopDecision.Block);
+		const status = transitionWork(
+			mutation(root, {
+				expected_head: head,
+				event_id: "evt_progress",
+				occurred_at: "2026-12-01T00:30:00.000Z",
+				draft: Buffer.from(
+					YAML.stringify({
+						requirement_id: "req_a",
+						status: "in_progress",
+						evidence_refs: [],
+					}),
+				),
+				source_stdin: undefined,
+			}),
+		);
+		expect(status.projection.lifecycle).toBe("open");
+		expect(stop(root, env, { prompt_id: "prompt-2" }).decision).toBe(
+			CheckpointStopDecision.Block,
+		);
+	});
+
+	it("omits the wake timer line when wake_timer is false", () => {
+		const { root, env } = fixture({ ...stopOn, wake_timer: false });
+		linkWork(root, "session-1");
+		expect(stop(root, env).block_reason).not.toContain("checkpoint wait");
+	});
+
+	it("never blocks a continued stop or a question", () => {
+		const { root, env } = fixture(stopOn);
+		linkWork(root, "session-1");
+		expect(stop(root, env, { stop_hook_active: true }).reason).toBe(
+			CheckpointStopReason.StopHookActive,
+		);
+		expect(stop(root, env, { ends_with_question: true }).reason).toBe(
+			CheckpointStopReason.EndsWithQuestion,
+		);
+	});
+
+	it("does not block when the linked Work is closed", () => {
+		const { root, env } = fixture(stopOn);
+		const head = linkWork(root, "session-1");
+		const verified = transitionWork(
+			mutation(root, {
+				expected_head: head,
+				event_id: "evt_verify",
+				occurred_at: "2026-12-01T00:30:00.000Z",
+				draft: Buffer.from(
+					YAML.stringify({
+						requirement_id: "req_a",
+						status: "verified",
+						evidence_refs: ["test:checkpoint"],
+					}),
+				),
+				source_stdin: undefined,
+			}),
+		);
+		expect(stop(root, env).decision).toBe(CheckpointStopDecision.Block);
+		closeWork({
+			project_root: root,
+			work_id: "wu_checkpoint",
+			event_id: "evt_close",
+			occurred_at: "2026-12-01T00:40:00.000Z",
+			expected_head: verified.projection.ledger_head,
+			expected_contract_revision: verified.projection.contract_revision,
+			expected_contract_hash: verified.projection.contract_hash ?? "",
+			draft: Buffer.from(
+				YAML.stringify({
+					lifecycle: "completed",
+					authority: {
+						kind: "delegated_objective_completion",
+						source_event_id: "src_create",
+						authority_ref: "user-request:complete-objective",
+					},
+					evidence_refs: ["test:checkpoint-close"],
+				}),
+			),
+		});
+		expect(stop(root, env, { prompt_id: "prompt-2" }).reason).toBe(
+			CheckpointStopReason.WorkNotOpen,
+		);
+		return waitCheckpoint({
+			project_root: root,
+			session_id: "session-1",
+			for_duration: null,
+			env,
+			sleep: async () => {},
+		}).then((woke) => {
+			expect(woke.status).toBe(CheckpointWaitStatus.WokeWorkWaiting);
+			expect(woke.output).not.toContain("To wait again");
+			expect(woke.output?.split("\n").at(-1)).toBe(
+				"anamnesis checkpoint: the linked Work is closed or waits for the user; no next timer.",
+			);
+		});
+	});
+
+	it("counts only held stops toward max_unproductive and resets on progress", () => {
+		const { root, env } = fixture({ ...stopOn, max_unproductive: 1 });
+		const head = linkWork(root, "session-1");
+		batch(root, env, "2026-12-01T00:00:00.000Z");
+		batch(root, env, "2026-12-01T00:20:00.000Z");
+		batch(root, env, "2026-12-01T00:40:00.000Z");
+		expect(stop(root, env).decision).toBe(CheckpointStopDecision.Block);
+		expect(stop(root, env, { prompt_id: "prompt-2" }).reason).toBe(
+			CheckpointStopReason.Unproductive,
+		);
+		transitionWork(
+			mutation(root, {
+				expected_head: head,
+				event_id: "evt_progress_after_pause",
+				occurred_at: "2026-12-01T00:50:00.000Z",
+				draft: Buffer.from(
+					YAML.stringify({
+						requirement_id: "req_a",
+						status: "in_progress",
+						evidence_refs: [],
+					}),
+				),
+				source_stdin: undefined,
+			}),
+		);
+		expect(stop(root, env, { prompt_id: "prompt-3" }).decision).toBe(
+			CheckpointStopDecision.Block,
+		);
+	});
+});

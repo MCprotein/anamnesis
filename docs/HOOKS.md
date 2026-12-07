@@ -118,3 +118,177 @@ not fit, the foreground agent must retrieve `work status --json` before the
 visible briefing. The lock wait is bounded, so hook failure remains fail-open
 without weakening the already committed cursor state; the wrapper also bounds
 the foreground CLI child to 35 seconds.
+
+## Periodic checkpoint (Claude Code, opt-in)
+
+The checkpoint re-sends a check prompt that you write, so a long session
+re-reads its rules and its remaining work at a fixed interval. The model does
+the check each time; anamnesis only decides when to send the text.
+
+Set it in the user settings file `~/.anamnesis/settings.yaml` (or
+`ANAMNESIS_HOME/settings.yaml`) for all projects. This is the recommended
+place. The file has the same shape as the Agentfile `settings:` block: the
+top-level `work_policy:` key holds the user Work policy and the top-level
+`checkpoint:` key holds this setting.
+
+If you used `~/.anamnesis/policy.yaml`, move it with `anamnesis migrate
+settings`. Until then, anamnesis reads `policy.yaml` as the user `work_policy`
+while `settings.yaml` has no `work_policy`.
+
+To keep the lead from stopping while other work runs, change `stop_continue`
+to `true`.
+
+```yaml
+checkpoint:
+  enabled: true            # optional: a checkpoint section without it means true
+  interval: PT20M          # ISO duration, at least PT1M
+  prompt: |                # sent as written, at most 4,000 characters
+    1. Re-check the instructions you are following and fix any drift now.
+    2. Re-check the work status and the remaining tasks, report them briefly, and run the next action now.
+  stop_continue: false     # true: hold one Stop for a check (user layer only)
+  wake_timer: true         # mention `anamnesis checkpoint wait` in the Stop reason
+  max_unproductive: 3      # stop holding Stop after this many checks without progress
+  max_idle_wakes: 6        # stop the wake timer chain after this many wakes without progress
+```
+
+One project can also set it in the Agentfile:
+
+```yaml
+settings:
+  checkpoint:
+    interval: PT30M
+    prompt: |
+      Re-check this project's release rules before the next step.
+```
+
+Merge rules:
+
+1. Each field is merged separately: project over user over product default.
+2. When no layer sets `enabled` and at least one layer has a `checkpoint`
+   section, the checkpoint is on.
+3. `enabled: false` in `settings.yaml` always wins. A project Agentfile
+   cannot turn on a checkpoint that you turned off.
+4. `stop_continue` is on only when `settings.yaml` sets it to `true`. A project
+   Agentfile can turn it off but cannot turn it on.
+
+Warning: a project Agentfile `prompt` is text from the repository, and the hook
+injects it into your session as written. A shared repository can therefore put
+instructions into your session when your checkpoint is on. Rules 3 and 4 limit
+this: you can turn the checkpoint off for all projects, and a repository cannot
+hold your stops. Read the project prompt with `anamnesis checkpoint show`.
+
+Compatibility: anamnesis 1.26 and earlier validate Agentfile `settings`
+strictly and reject an Agentfile that has `settings.checkpoint`. Prefer
+`settings.yaml` while other users of a shared repository may run an older CLI.
+A `checkpoint` key inside `work_policy` (Agentfile or `settings.yaml`) is a
+schema error.
+
+`anamnesis checkpoint show` prints the values in effect and the layer of each
+value. `anamnesis context policy configure --scope user --preset recommended`
+writes this section with `stop_continue: false`.
+
+Three points use the setting:
+
+1. `PostToolBatch`: when the interval has passed since the last checkpoint of
+   the session, the prompt text is added to the same hook output as the Work
+   briefing. It works without a linked Work.
+2. `Stop` (`work-checkpoint-stop.mjs`, only with `stop_continue: true` in
+   `settings.yaml`): the hook returns `decision: block` once with the prompt
+   text, with or without a linked Work. This covers a lead that stops while
+   teammates or subagents are idle. It does not hold a stop when:
+   - `stop_hook_active` is true;
+   - the last paragraph of the last assistant message (the text after the
+     last blank line) has `?` or `？`;
+   - a linked Work is closed or waits for the user (blocked requirement, open
+     conflict, review or delegation `ask`);
+   - this turn was already held;
+   - the progress fingerprint is the same as at the last hold, and either
+     `wake_timer` is off or a live `checkpoint wait` lock exists for the
+     session. The fingerprint covers the Work ledger head and, for the project
+     and each linked Git worktree (at most 16, so teammate worktrees count),
+     `HEAD` and a hash of `git status --porcelain`;
+   - `max_unproductive` held stops in a row showed no progress. A progress
+     change resets this count. A PostToolBatch injection or a wake from
+     `checkpoint wait` does not count.
+
+   With the same fingerprint, `wake_timer` on, and no live wait lock, the hook
+   holds the stop with a one-line reason: the exact `checkpoint wait` command
+   that re-arms the timer, without the prompt. This keeps the lead waking while
+   only teammates work.
+
+   Limit: a request for a user answer without a question mark (for example
+   "Tell me which option to use.") is not detected. End such a message with a
+   question mark.
+3. `anamnesis checkpoint wait [--for <ISO duration>] [--session <id>]`: a
+   background wake timer. It sleeps, re-reads the setting, and prints the
+   prompt text (nothing when the checkpoint is off). The last line is the exact
+   command for the next timer, with the same `--session` and `--for`. Claude
+   Code wakes the session when the background command ends. One timer runs per
+   session.
+
+   The timer chain stops by itself:
+   - Each wake computes the progress fingerprint. When it is the same as at the
+     last wake (or at the start of the first wait), the idle wake count goes up
+     by one. A change resets it to 0.
+   - When the count reaches `max_idle_wakes` (default 6, about 2 hours at
+     `PT20M`), the wake still prints the prompt, but the last line is
+     "paused: no progress for N wakes" instead of the next command. While this
+     state lasts, `Stop` does not hold a stop to re-arm the timer. Progress
+     ends the pause.
+   - When the linked Work is closed or waits for the user, the wake prints no
+     next command.
+   - A wait that starts while the idle pause lasts does not sleep. It prints
+     only the "paused" line.
+   - Without `--session`, the wait uses the session that a hook recorded most
+     recently in the project (or a project state when there is none). It
+     stores its counts there, so the idle limit also stops this chain.
+   - When git is too slow to finish the check (a git call times out or the
+     5-second budget ends), the result counts as no progress. Run
+     `anamnesis checkpoint resume` to start again.
+   - The fingerprint skips files under `.anamnesis/`, because hooks write
+     there on every turn.
+4. `anamnesis checkpoint pause [--session <id>]` and
+   `anamnesis checkpoint resume [--session <id>]`: turn the checkpoint off for
+   one session without a change to any yaml file.
+   - Pause records `paused` in the session state. While paused, PostToolBatch
+     injects nothing, `Stop` holds no stop (normal and timer re-arm), and
+     `checkpoint wait` prints no prompt and no next command. When a live wait
+     lock of that session exists and its process is a `checkpoint wait`, pause
+     sends it `SIGTERM` and deletes the lock.
+   - Resume clears `paused` and sets the idle and unproductive counts to 0.
+     When `wake_timer` is on, the last line is the exact command that starts
+     the next wait.
+   - Without `--session`, both commands use the session that a hook recorded
+     most recently in the project, and the output names that session.
+   - `anamnesis checkpoint show [--session <id>]` adds the session state:
+     paused, next wake time, idle wakes and limit, unproductive stops and
+     limit.
+
+### Example: turn off the timer and Stop holds for a short time
+
+The user writes "체크포인트 멈춰" ("stop the checkpoint") in the conversation.
+The lead runs:
+
+```bash
+anamnesis checkpoint pause
+```
+
+The output names the paused session and the stopped wait timer. To start
+again, the user asks for it and the lead runs:
+
+```bash
+anamnesis checkpoint resume
+```
+
+Then the lead runs the wait command from the last output line in the
+background.
+
+Each injection (PostToolBatch, Stop reason, wait output) has the line "Re-check
+the current state with tools. Do not repeat your previous answer." after its
+header, so a woken session checks state instead of repeating its last report.
+
+The wrappers send the CLI only the session ID, prompt ID, and booleans; the
+assistant message and transcript stay in the wrapper. Per-session timing lives
+in `.anamnesis/checkpoints/` under the Work state root, which ignores itself in
+Git, and keeps only a hash of the prompt. Child CLI processes run with
+`NO_COLOR=1` and without `FORCE_COLOR`.

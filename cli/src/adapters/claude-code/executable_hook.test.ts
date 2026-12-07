@@ -205,7 +205,7 @@ describe("executableHookRenderer (claude-code)", () => {
     fs.chmodSync(shimPath, 0o755);
     const result = spawnSync(process.execPath, [hook], {
       cwd: projectRoot,
-      env: { ...process.env, ANAMNESIS_BIN: shimPath },
+      env: { ...process.env, ANAMNESIS_BIN: shimPath, ANAMNESIS_HOME: tmpDir() },
       input: `${JSON.stringify({
         cwd: projectRoot,
         session_id: "session-c",
@@ -293,7 +293,7 @@ describe("executableHookRenderer (claude-code)", () => {
     );
     const result = spawnSync(process.execPath, [hook], {
       cwd: projectRoot,
-      env: { ...process.env, PATH: binDir },
+      env: { ...process.env, PATH: binDir, ANAMNESIS_HOME: tmpDir() },
       input: `${JSON.stringify({
         cwd: projectRoot,
         session_id: "unlinked-session",
@@ -305,6 +305,110 @@ describe("executableHookRenderer (claude-code)", () => {
     expect(result.status).toBe(0);
     expect(result.stdout).toBe("");
     expect(fs.existsSync(marker)).toBe(false);
+  });
+
+  it("routes a read-only Claude batch to the checkpoint CLI when a policy names checkpoint", () => {
+    const projectRoot = tmpDir();
+    const home = tmpDir();
+    fs.writeFileSync(path.join(home, "settings.yaml"), "checkpoint:\n  prompt: Check now.\n");
+    const shimPath = path.join(projectRoot, "anamnesis-shim.mjs");
+    fs.writeFileSync(
+      shimPath,
+      [
+        "#!/usr/bin/env node",
+        "const chunks = [];",
+        "for await (const chunk of process.stdin) chunks.push(chunk);",
+        'if (process.argv.slice(2).join(" ") !== "checkpoint hook-post-tool-batch --client claude-code") process.exit(41);',
+        "if (process.env.FORCE_COLOR !== undefined || process.env.NO_COLOR !== \"1\") process.exit(44);",
+        "const value = JSON.parse(Buffer.concat(chunks).toString('utf8'));",
+        'if (JSON.stringify(value) !== JSON.stringify({session_id:"session-k",prompt_id:"prompt-k",events:[]})) process.exit(43);',
+        'process.stdout.write("checkpoint context\\n");',
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    fs.chmodSync(shimPath, 0o755);
+    const hook = path.resolve(
+      "base/adapters/claude-code/hooks/work-post-tool-batch.mjs",
+    );
+    const result = spawnSync(process.execPath, [hook], {
+      cwd: projectRoot,
+      env: {
+        ...process.env,
+        ANAMNESIS_BIN: shimPath,
+        ANAMNESIS_HOME: home,
+        FORCE_COLOR: "1",
+      },
+      input: `${JSON.stringify({
+        cwd: projectRoot,
+        session_id: "session-k",
+        prompt_id: "prompt-k",
+        tool_calls: [{ tool_name: "Read", tool_use_id: "read-1" }],
+      })}\n`,
+      encoding: "utf8",
+    });
+    expect(result.status, result.stderr).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual({
+      hookSpecificOutput: {
+        hookEventName: "PostToolBatch",
+        additionalContext: "checkpoint context\n",
+      },
+    });
+  });
+
+  it("skips the checkpoint CLI while the session's next probe is in the future", () => {
+    const projectRoot = tmpDir();
+    const home = tmpDir();
+    fs.writeFileSync(path.join(home, "settings.yaml"), "checkpoint:\n  prompt: Check now.\n");
+    const binDir = path.join(projectRoot, "bin");
+    const marker = path.join(projectRoot, "unexpected-cli-call");
+    fs.mkdirSync(binDir);
+    fs.writeFileSync(
+      path.join(binDir, "anamnesis"),
+      `#!/bin/sh\n/usr/bin/touch ${JSON.stringify(marker)}\nexit 0\n`,
+      "utf8",
+    );
+    fs.chmodSync(path.join(binDir, "anamnesis"), 0o755);
+    const digest = createHash("sha256")
+      .update("claude\0session-p", "utf8")
+      .digest("hex");
+    const stateDir = path.join(fs.realpathSync(projectRoot), ".anamnesis", "checkpoints");
+    fs.mkdirSync(stateDir, { recursive: true });
+    const statePath = path.join(stateDir, `session-${digest}.json`);
+    const now = Date.now();
+    fs.writeFileSync(
+      statePath,
+      JSON.stringify({
+        checked_at: new Date(now + 1_000).toISOString(),
+        next_probe_at: new Date(now + 600_000).toISOString(),
+      }),
+    );
+    const hook = path.resolve(
+      "base/adapters/claude-code/hooks/work-post-tool-batch.mjs",
+    );
+    const run = () =>
+      spawnSync(process.execPath, [hook], {
+        cwd: projectRoot,
+        env: { ...process.env, PATH: binDir, ANAMNESIS_HOME: home },
+        input: `${JSON.stringify({
+          cwd: projectRoot,
+          session_id: "session-p",
+          prompt_id: "prompt-p",
+          tool_calls: [{ tool_name: "Read", tool_use_id: "read-1" }],
+        })}\n`,
+        encoding: "utf8",
+      });
+    expect(run().status).toBe(0);
+    expect(fs.existsSync(marker)).toBe(false);
+    fs.writeFileSync(
+      statePath,
+      JSON.stringify({
+        checked_at: new Date(now - 600_000).toISOString(),
+        next_probe_at: new Date(now - 1_000).toISOString(),
+      }),
+    );
+    expect(run().status).toBe(0);
+    expect(fs.existsSync(marker)).toBe(true);
   });
 
   it("fails open and UI-silent when the Claude boundary CLI is unavailable", () => {
@@ -1331,5 +1435,124 @@ describe("executableHookRenderer (claude-code)", () => {
     const codex = run({ CODEX_PROJECT_DIR: projectRoot });
     expect(codex.stdout).toBe("");
     expect(codex.stderr).toContain("uncommitted changes");
+  });
+});
+
+describe("work-checkpoint-stop.mjs (claude-code)", () => {
+  const hook = path.resolve(
+    "base/adapters/claude-code/hooks/work-checkpoint-stop.mjs",
+  );
+
+  function setup(policy: string | null): {
+    projectRoot: string;
+    home: string;
+    shimPath: string;
+    marker: string;
+  } {
+    const projectRoot = tmpDir();
+    const home = tmpDir();
+    if (policy !== null) fs.writeFileSync(path.join(home, "settings.yaml"), policy);
+    const marker = path.join(projectRoot, "cli-called");
+    const shimPath = path.join(projectRoot, "anamnesis-shim.mjs");
+    fs.writeFileSync(
+      shimPath,
+      [
+        "#!/usr/bin/env node",
+        'import { writeFileSync } from "node:fs";',
+        "const chunks = [];",
+        "for await (const chunk of process.stdin) chunks.push(chunk);",
+        `writeFileSync(${JSON.stringify(marker)}, Buffer.concat(chunks));`,
+        'if (process.argv.slice(2).join(" ") !== "checkpoint hook-stop --client claude-code") process.exit(41);',
+        'process.stdout.write("Check now.\\nIf you need the user\'s answer, leave the question and stop.\\n");',
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    fs.chmodSync(shimPath, 0o755);
+    return { projectRoot, home, shimPath, marker };
+  }
+
+  function run(
+    fixture: ReturnType<typeof setup>,
+    payload: Record<string, unknown>,
+  ) {
+    return spawnSync(process.execPath, [hook], {
+      cwd: fixture.projectRoot,
+      env: {
+        ...process.env,
+        ANAMNESIS_BIN: fixture.shimPath,
+        ANAMNESIS_HOME: fixture.home,
+      },
+      input: `${JSON.stringify({
+        cwd: fixture.projectRoot,
+        session_id: "session-s",
+        prompt_id: "prompt-s",
+        stop_hook_active: false,
+        transcript_path: "/PRIVATE/transcript",
+        last_assistant_message: "PRIVATE progress note.",
+        ...payload,
+      })}\n`,
+      encoding: "utf8",
+    });
+  }
+
+  it("emits a block decision from the CLI reason and forwards no message text", () => {
+    const fixture = setup("checkpoint:\n  stop_continue: true\n");
+    const result = run(fixture, {});
+    expect(result.status, result.stderr).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual({
+      decision: "block",
+      reason:
+        "Check now.\nIf you need the user's answer, leave the question and stop.",
+    });
+    const forwarded = fs.readFileSync(fixture.marker, "utf8");
+    expect(forwarded).not.toContain("PRIVATE");
+    expect(JSON.parse(forwarded)).toEqual({
+      session_id: "session-s",
+      prompt_id: "prompt-s",
+      stop_hook_active: false,
+      ends_with_question: false,
+    });
+  });
+
+  it("does not launch the CLI for a continued stop, a question, a subagent, or no checkpoint", () => {
+    const configured = setup("checkpoint:\n  stop_continue: true\n");
+    for (const payload of [
+      { stop_hook_active: true },
+      { last_assistant_message: "Which option should I use?" },
+      { last_assistant_message: "어느 쪽으로 할까요？ " },
+      { last_assistant_message: "Done.\n\nShould I merge? Reply when ready." },
+      { agent_id: "child-1" },
+    ]) {
+      const result = run(configured, payload);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toBe("");
+      expect(fs.existsSync(configured.marker)).toBe(false);
+    }
+    for (const policy of [
+      null,
+      "checkpoint:\n  prompt: Check now.\n",
+      "checkpoint:\n  # stop_continue: true\n  prompt: Check now.\n",
+    ]) {
+      const off = setup(policy);
+      expect(run(off, {}).stdout).toBe("");
+      expect(fs.existsSync(off.marker)).toBe(false);
+    }
+  });
+
+  it("holds the stop when only an earlier paragraph has a question mark", () => {
+    const fixture = setup("checkpoint:\n  stop_continue: true\n");
+    const result = run(fixture, {
+      last_assistant_message: "Why did it fail?\n\nI fixed it and pushed.",
+    });
+    expect(JSON.parse(result.stdout).decision).toBe("block");
+  });
+
+  it("stays silent when the CLI allows the stop", () => {
+    const fixture = setup("checkpoint:\n  stop_continue: true\n");
+    fs.writeFileSync(fixture.shimPath, "#!/bin/sh\nexit 0\n");
+    const result = run(fixture, {});
+    expect(result.status).toBe(0);
+    expect(result.stdout).toBe("");
   });
 });

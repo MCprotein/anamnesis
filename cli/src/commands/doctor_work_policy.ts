@@ -1,5 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { resolveCheckpointPolicy } from "../core/checkpoint_policy.js";
 import { resolveWorkStateRoot } from "../core/work_storage.js";
 import type { DoctorIssue } from "./doctor.js";
 import { readWorkLedger } from "../core/work_ledger.js";
@@ -10,7 +11,8 @@ import {
 	readUserWorkPolicy,
 	type UserWorkPolicy,
 	UserWorkPolicyError,
-	USER_POLICY_SOURCE,
+	UserSettingsOrigin,
+	userSettingsNotice,
 } from "../core/user_work_policy.js";
 import {
 	collectWorkPolicyLayers,
@@ -23,9 +25,12 @@ import {
 
 export const WorkPolicyDoctorCode = {
 	UserPolicyInvalid: "work-policy-user-invalid",
+	UserPolicyDeprecated: "user-policy-deprecated",
+	UserPolicyIgnored: "user-policy-ignored",
 	UserPolicyShadowedByDefault: "work-policy-user-shadowed",
 	UserPolicyOverriddenByProject: "work-policy-project-overrides-user",
 	Sources: "work-policy-sources",
+	Checkpoint: "checkpoint-policy",
 	WorkDrift: "work-policy-drift",
 	WorkDriftUnchecked: "work-policy-drift-unchecked",
 } as const;
@@ -46,13 +51,26 @@ export function workPolicyDoctorIssues(
 				severity: "error",
 				code: WorkPolicyDoctorCode.UserPolicyInvalid,
 				message: error.message,
-				target: USER_POLICY_SOURCE,
+				target: "user settings",
 				repair:
-					"fix policy.yaml or re-create it with anamnesis context policy configure --scope user --preset recommended --force",
+					"fix the file named above or re-create settings.yaml with anamnesis context policy configure --scope user --preset recommended --force",
 			},
 		];
 	}
 	const issues: DoctorIssue[] = [];
+	const notice = userSettingsNotice(user);
+	if (user && notice) {
+		const legacy = user.origin === UserSettingsOrigin.LegacyPolicy;
+		issues.push({
+			severity: "warning",
+			code: legacy
+				? WorkPolicyDoctorCode.UserPolicyDeprecated
+				: WorkPolicyDoctorCode.UserPolicyIgnored,
+			message: notice,
+			target: legacy ? user.path : (user.ignored_legacy_path ?? user.path),
+			...(legacy ? { repair: "anamnesis migrate settings" } : {}),
+		});
+	}
 	const projectConfig = projectWorkPolicyConfig(projectRoot);
 	const shadowed = shadowedUserSections(projectConfig, user?.config);
 	if (projectConfig && shadowed.length > 0) {
@@ -85,7 +103,26 @@ export function workPolicyDoctorIssues(
 			(section) => `${section}=${sources[section]}`,
 		).join(" "),
 	});
+	issues.push(checkpointDoctorIssue(projectRoot, env));
 	return issues;
+}
+
+function checkpointDoctorIssue(
+	projectRoot: string,
+	env: NodeJS.ProcessEnv,
+): DoctorIssue {
+	const { policy, sources } = resolveCheckpointPolicy(projectRoot, env);
+	return {
+		severity: "info",
+		code: WorkPolicyDoctorCode.Checkpoint,
+		message: [
+			`enabled=${policy.enabled}(${sources.enabled})`,
+			`interval=${policy.interval}(${sources.interval})`,
+			`stop_continue=${policy.stop_continue}(${sources.stop_continue})`,
+			`prompt=${sources.prompt}`,
+		].join(" "),
+		repair: "anamnesis checkpoint show",
+	};
 }
 
 function openWorkDriftIssues(

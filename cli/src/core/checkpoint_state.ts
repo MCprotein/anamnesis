@@ -1,0 +1,269 @@
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { z } from "zod";
+import { sha256 } from "../util/hash.js";
+import type { CheckpointProgress } from "./checkpoint_progress.js";
+
+export const CHECKPOINT_STATE_DIRNAME = "checkpoints";
+export const CHECKPOINT_SESSION_SCHEMA = "anamnesis.checkpoint-session.v1";
+const SELF_IGNORE = "# anamnesis: local checkpoint timer state\n*\n";
+
+const checkpointSessionStateSchema = z
+	.object({
+		schema_version: z.literal(CHECKPOINT_SESSION_SCHEMA),
+		first_seen_at: z.string(),
+		checked_at: z.string(),
+		next_probe_at: z.string(),
+		last_checkpoint_at: z.string().nullable(),
+		progress_at_checkpoint: z.string().nullable(),
+		unproductive_count: z.number().int().nonnegative(),
+		last_block_turn: z.string().nullable(),
+		last_block_progress: z.string().nullable(),
+		prompt_hash: z.string().nullable(),
+		wake_progress: z.string().nullable().default(null),
+		idle_wakes: z.number().int().nonnegative().default(0),
+		paused: z.boolean().default(false),
+		session_id: z.string().nullable().default(null),
+	})
+	.strict();
+
+export type CheckpointSessionState = z.infer<
+	typeof checkpointSessionStateSchema
+>;
+
+export function checkpointSessionKey(
+	client: string,
+	sessionId: string,
+): string {
+	return sha256(`${client}\0${sessionId}`).slice("sha256:".length);
+}
+
+export function checkpointStateDir(stateRoot: string): string {
+	return path.join(stateRoot, CHECKPOINT_STATE_DIRNAME);
+}
+
+export function checkpointSessionPath(stateRoot: string, key: string): string {
+	return path.join(checkpointStateDir(stateRoot), `session-${key}.json`);
+}
+
+export function ensureCheckpointStateDir(stateRoot: string): string {
+	const dir = checkpointStateDir(stateRoot);
+	fs.mkdirSync(dir, { recursive: true });
+	const ignore = path.join(dir, ".gitignore");
+	if (!fs.existsSync(ignore)) fs.writeFileSync(ignore, SELF_IGNORE, "utf8");
+	return dir;
+}
+
+export function newCheckpointSessionState(now: string): CheckpointSessionState {
+	return {
+		schema_version: CHECKPOINT_SESSION_SCHEMA,
+		first_seen_at: now,
+		checked_at: now,
+		next_probe_at: now,
+		last_checkpoint_at: null,
+		progress_at_checkpoint: null,
+		unproductive_count: 0,
+		last_block_turn: null,
+		last_block_progress: null,
+		prompt_hash: null,
+		wake_progress: null,
+		idle_wakes: 0,
+		paused: false,
+		session_id: null,
+	};
+}
+
+export function readCheckpointSessionState(
+	stateRoot: string,
+	key: string,
+): CheckpointSessionState | null {
+	let raw: string;
+	try {
+		raw = fs.readFileSync(checkpointSessionPath(stateRoot, key), "utf8");
+	} catch {
+		return null;
+	}
+	try {
+		const parsed = checkpointSessionStateSchema.safeParse(JSON.parse(raw));
+		return parsed.success ? parsed.data : null;
+	} catch {
+		return null;
+	}
+}
+
+export interface LatestCheckpointSession {
+	key: string;
+	session_id: string;
+	state: CheckpointSessionState;
+}
+
+export function latestCheckpointSession(
+	stateRoot: string,
+): LatestCheckpointSession | null {
+	let names: string[];
+	try {
+		names = fs.readdirSync(checkpointStateDir(stateRoot));
+	} catch {
+		return null;
+	}
+	let latest: LatestCheckpointSession | null = null;
+	for (const name of names) {
+		const match = /^session-([0-9a-f]+)\.json$/u.exec(name);
+		if (!match?.[1]) continue;
+		const state = readCheckpointSessionState(stateRoot, match[1]);
+		if (!state?.session_id) continue;
+		if (
+			!latest ||
+			Date.parse(state.checked_at) > Date.parse(latest.state.checked_at)
+		) {
+			latest = { key: match[1], session_id: state.session_id, state };
+		}
+	}
+	return latest;
+}
+
+export function writeCheckpointSessionState(
+	stateRoot: string,
+	key: string,
+	state: CheckpointSessionState,
+): void {
+	ensureCheckpointStateDir(stateRoot);
+	const target = checkpointSessionPath(stateRoot, key);
+	const temp = `${target}.${process.pid}.tmp`;
+	fs.writeFileSync(
+		temp,
+		`${JSON.stringify(checkpointSessionStateSchema.parse(state))}\n`,
+		"utf8",
+	);
+	fs.renameSync(temp, target);
+}
+
+export function recordCheckpoint(
+	state: CheckpointSessionState,
+	input: { now: string; prompt_hash: string },
+): CheckpointSessionState {
+	return {
+		...state,
+		last_checkpoint_at: input.now,
+		prompt_hash: input.prompt_hash,
+	};
+}
+
+export function recordWake(
+	state: CheckpointSessionState,
+	input: {
+		now: string;
+		prompt_hash: string;
+		progress: CheckpointProgress;
+		start_progress: CheckpointProgress;
+	},
+): CheckpointSessionState {
+	const checked = recordCheckpoint(state, input);
+	// comment: a partial fingerprint cannot prove progress, so it counts as idle and keeps the last full fingerprint as the base.
+	if (input.progress.partial) {
+		return { ...checked, idle_wakes: state.idle_wakes + 1 };
+	}
+	const previous =
+		state.wake_progress ??
+		(input.start_progress.partial ? null : input.start_progress.fingerprint);
+	return {
+		...checked,
+		wake_progress: input.progress.fingerprint,
+		idle_wakes:
+			previous === input.progress.fingerprint ? state.idle_wakes + 1 : 0,
+	};
+}
+
+export function idleWakesPaused(
+	state: CheckpointSessionState,
+	progress: CheckpointProgress,
+	maxIdleWakes: number,
+): boolean {
+	if (state.idle_wakes < maxIdleWakes) return false;
+	return progress.partial || state.wake_progress === progress.fingerprint;
+}
+
+export function unproductiveCount(
+	state: CheckpointSessionState,
+	progress: CheckpointProgress,
+): number {
+	if (progress.partial) return state.unproductive_count;
+	return state.progress_at_checkpoint === progress.fingerprint
+		? state.unproductive_count
+		: 0;
+}
+
+export function sameBlockProgress(
+	state: CheckpointSessionState,
+	progress: CheckpointProgress,
+): boolean {
+	return progress.partial || state.last_block_progress === progress.fingerprint;
+}
+
+export function recordStopBlock(
+	state: CheckpointSessionState,
+	input: {
+		now: string;
+		progress: CheckpointProgress;
+		prompt_hash: string;
+		turn: string | null;
+	},
+): CheckpointSessionState {
+	const checked = {
+		...recordCheckpoint(state, input),
+		last_block_turn: input.turn,
+	};
+	if (input.progress.partial) {
+		return { ...checked, unproductive_count: state.unproductive_count + 1 };
+	}
+	return {
+		...checked,
+		progress_at_checkpoint: input.progress.fingerprint,
+		unproductive_count: unproductiveCount(state, input.progress) + 1,
+		last_block_progress: input.progress.fingerprint,
+	};
+}
+
+export function pausedCheckpointState(
+	state: CheckpointSessionState,
+	now: string,
+): CheckpointSessionState {
+	return { ...state, paused: true, checked_at: now };
+}
+
+export function resumedCheckpointState(
+	state: CheckpointSessionState,
+	now: string,
+): CheckpointSessionState {
+	return {
+		...state,
+		paused: false,
+		checked_at: now,
+		idle_wakes: 0,
+		unproductive_count: 0,
+	};
+}
+
+export interface CheckpointSessionTarget {
+	key: string;
+	session_id: string | null;
+}
+
+export const PROJECT_CHECKPOINT_KEY = "project";
+
+export function resolveCheckpointSession(
+	stateRoot: string,
+	client: string,
+	sessionId: string | null,
+): CheckpointSessionTarget {
+	if (sessionId) {
+		return {
+			key: checkpointSessionKey(client, sessionId),
+			session_id: sessionId,
+		};
+	}
+	const latest = latestCheckpointSession(stateRoot);
+	return latest
+		? { key: latest.key, session_id: latest.session_id }
+		: { key: PROJECT_CHECKPOINT_KEY, session_id: null };
+}

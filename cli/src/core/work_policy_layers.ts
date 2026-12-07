@@ -1,4 +1,5 @@
 import { findAgentfile, readAgentfile } from "./agentfile.js";
+import type { CheckpointConfig } from "./checkpoint_config.js";
 import { readUserWorkPolicy, userWorkPolicyLayer } from "./user_work_policy.js";
 import {
 	hashWorkPolicyValue,
@@ -64,6 +65,14 @@ export function projectWorkPolicyConfig(
 	return agentfile.version === 2 ? agentfile.settings?.work_policy : undefined;
 }
 
+export function projectCheckpointConfig(
+	projectRoot: string,
+): CheckpointConfig | undefined {
+	if (!findAgentfile(projectRoot)) return undefined;
+	const agentfile = readAgentfile(projectRoot);
+	return agentfile.version === 2 ? agentfile.settings?.checkpoint : undefined;
+}
+
 export function collectWorkPolicyLayers(
 	projectRoot: string,
 	env: NodeJS.ProcessEnv = process.env,
@@ -79,7 +88,7 @@ export function collectWorkPolicyLayers(
 		});
 	}
 	const user = readUserWorkPolicy(env);
-	if (user) layers.push(userWorkPolicyLayer(user));
+	if (user?.has_work_policy) layers.push(userWorkPolicyLayer(user));
 	return layers;
 }
 

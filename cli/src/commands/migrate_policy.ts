@@ -2,7 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { parseDocument } from "yaml";
 import { findAgentfile, parseAgentfile } from "../core/agentfile.js";
-import { userPolicyPath } from "../core/anamnesis_home.js";
+import { userSettingsPath } from "../core/anamnesis_home.js";
 import { readProjectRegistry } from "../core/project_registry.js";
 import { readUserWorkPolicy } from "../core/user_work_policy.js";
 import type { WorkPolicyConfig } from "../core/work_policy.js";
@@ -52,7 +52,8 @@ export interface MigratePolicyResult {
 
 export function migratePolicy(opts: MigratePolicyOptions): MigratePolicyResult {
 	const env = opts.env ?? process.env;
-	const userConfig = readUserWorkPolicy(env)?.config ?? null;
+	const user = readUserWorkPolicy(env);
+	const userConfig = user?.has_work_policy ? user.config : null;
 	const userPolicyPresent = userConfig !== null;
 	const roots = opts.all
 		? readProjectRegistry({ registryPath: opts.registryPath }).projects.map(
@@ -61,7 +62,7 @@ export function migratePolicy(opts: MigratePolicyOptions): MigratePolicyResult {
 		: [path.resolve(opts.projectRoot)];
 	const now = opts.now ?? new Date();
 	return {
-		userPolicyPath: userPolicyPath(env),
+		userPolicyPath: user?.path ?? userSettingsPath(env),
 		userPolicyPresent,
 		dryRun: opts.dryRun,
 		projects: roots.map((projectRoot) =>
@@ -134,7 +135,7 @@ export function migrateProjectPolicy(
 	if (missing.length > 0)
 		return result(PolicyMigrationOutcome.KeptUserPolicyIncomplete, {
 			matchedDefaultSince,
-			reason: `policy.yaml has no ${missing.join(", ")}`,
+			reason: `user work_policy has no ${missing.join(", ")}`,
 		});
 	if (input.dryRun)
 		return result(PolicyMigrationOutcome.WouldRemove, { matchedDefaultSince });

@@ -398,37 +398,54 @@ User-level policy (implemented):
 anamnesis context policy configure --scope user --preset recommended [--dry-run] [--force]
 anamnesis init --project-policy
 anamnesis migrate policy [--all] [--dry-run]
+anamnesis migrate settings [--dry-run]
 ```
 
-`context policy configure` writes `policy.yaml` under `ANAMNESIS_HOME`
-(default `~/.anamnesis/`). The file uses the same schema as Agentfile
-`settings.work_policy`. Machine state such as the project registry stays under
-`ANAMNESIS_STATE_HOME`; the two folders are never mixed. The `recommended`
-bundle sets all three policies at once:
+`context policy configure` writes the user settings file `settings.yaml` under
+`ANAMNESIS_HOME` (default `~/.anamnesis/`). The file has the same shape as the
+Agentfile `settings:` block: the top-level `work_policy:` key uses the schema of
+Agentfile `settings.work_policy`, and other user settings (for example
+`checkpoint:`) are other top-level keys. Machine state such as the project
+registry stays under `ANAMNESIS_STATE_HOME`; the two folders are never mixed.
+The `recommended` bundle sets all three policies at once (and a `checkpoint`
+section with `stop_continue: false`):
 
 ```yaml
-reconciliation:
-  preset: custom
-  triggers: [work_resume, compaction_resume, contract_revision, before_work_close]
-review:
-  preset: advisory
-delegation:
-  parallelism: auto
-  max_agents: 4
+work_policy:
+  reconciliation:
+    preset: custom
+    triggers: [work_resume, compaction_resume, contract_revision, before_work_close]
+  review:
+    preset: advisory
+  delegation:
+    parallelism: auto
+    max_agents: 4
 ```
 
 The user layer applies to v1 and v2 Agentfiles. Contract snapshots record it as
-source `user:policy.yaml` with a content hash, never as a home path. Merge
+source `user:settings.yaml` with a content hash, never as a home path.
+
+Compatibility with the earlier `policy.yaml`: when `settings.yaml` is missing
+and `policy.yaml` exists, anamnesis reads `policy.yaml` as the user
+`work_policy`, records the source `user:policy.yaml` as before (so existing
+hashes and drift results do not change), and `status` and `doctor`
+(`user-policy-deprecated`) ask you to run `anamnesis migrate settings`. That
+command moves the content into `settings.yaml` `work_policy:`, backs up
+`policy.yaml` under `ANAMNESIS_HOME/backups/`, and deletes it. It refuses when
+`settings.yaml` already has `work_policy`. When both files exist, only
+`settings.yaml` is read and `doctor` reports `user-policy-ignored`. After the
+move, open Works report only `provenance_changed`; the policy values and drift
+state stay the same. Merge
 selects each policy section wholesale, so a project `work_policy` section hides
 the same user section. To keep the user layer visible:
 
-1. When `policy.yaml` exists, `init` does not write `work_policy` into the
+1. When a user `work_policy` exists, `init` does not write `work_policy` into the
    Agentfile. Other machines that use the same repository then resolve the
    product fallback `off`. `init --project-policy` copies the user values into
    the Agentfile instead.
 2. `migrate policy` removes a project block only when its normalized policy
    hash equals an earlier `init` default. It keeps customized blocks, and keeps
-   every block while `policy.yaml` is missing or lacks a section that the
+   every block while the user `work_policy` is missing or lacks a section that the
    block sets. It writes a backup under
    `.anamnesis/backups/` first. `--all` visits every registered project.
 3. `doctor` reports `work-policy-user-shadowed` for an init-default block that

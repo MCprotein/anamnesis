@@ -5,6 +5,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { z } from "zod";
+import { checkpointConfigSchema } from "./checkpoint_config.js";
 import {
   type WorkPolicyConfig,
   workPolicyConfigSchema,
@@ -115,6 +116,7 @@ const settingsV2Schema = z
   .object({
     ...settingsShape,
     work_policy: workPolicyConfigSchema.optional(),
+    checkpoint: checkpointConfigSchema.optional(),
     work_prompt_capture: workPromptCaptureConfigSchema.optional(),
   })
   .strict();

@@ -5,6 +5,7 @@ import * as path from "node:path";
 export const ANAMNESIS_HOME_ENV = "ANAMNESIS_HOME";
 export const ANAMNESIS_HOME_DIRNAME = ".anamnesis";
 export const USER_POLICY_FILENAME = "policy.yaml";
+export const USER_SETTINGS_FILENAME = "settings.yaml";
 
 export function anamnesisHome(env: NodeJS.ProcessEnv = process.env): string {
 	const override = env[ANAMNESIS_HOME_ENV];
@@ -14,6 +15,10 @@ export function anamnesisHome(env: NodeJS.ProcessEnv = process.env): string {
 
 export function userPolicyPath(env: NodeJS.ProcessEnv = process.env): string {
 	return path.join(anamnesisHome(env), USER_POLICY_FILENAME);
+}
+
+export function userSettingsPath(env: NodeJS.ProcessEnv = process.env): string {
+	return path.join(anamnesisHome(env), USER_SETTINGS_FILENAME);
 }
 
 export function isUserHomeProjectRoot(

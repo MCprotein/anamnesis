@@ -1,12 +1,12 @@
 id: base
-version: 32
+version: 33
 description: >
   Always-installed baseline. Provides ontology injection, uncommitted-changes
   reminder, handoff injection/reminders, the load-context slash command/skill,
   the ontology-enrich lifecycle/schema contract, the agent-guided
   anamnesis-init workflow, the doc-freshness-review semantic review workflow,
   the context-continuity task harness, cross-agent context retrieval reminders,
-  and the AGENTS.md baseline region.
+  the opt-in periodic checkpoint hooks, and the AGENTS.md baseline region.
   anamnesis init auto-includes this fragment regardless of rulebook matches.
 capabilities:
   - type: project_memory
@@ -55,6 +55,12 @@ capabilities:
   - type: executable_hook
     event: PostToolBatch
     source: adapters/claude-code/hooks/work-post-tool-batch.mjs
+    adapters_supported: [claude-code]
+    side_effects: [read-only, local-write]
+
+  - type: executable_hook
+    event: Stop
+    source: adapters/claude-code/hooks/work-checkpoint-stop.mjs
     adapters_supported: [claude-code]
     side_effects: [read-only, local-write]
 
@@ -110,6 +116,7 @@ owns:
   - file: .claude/hooks/handoff-reminder.sh
   - file: .claude/hooks/work-briefing.sh
   - file: .claude/hooks/work-post-tool-batch.mjs
+  - file: .claude/hooks/work-checkpoint-stop.mjs
   - file: .claude/commands/load-context.md
   - file: .claude/commands/handoff-prepare.md
   - file: .claude/skills/load-context/SKILL.md

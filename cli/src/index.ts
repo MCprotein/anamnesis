@@ -12,6 +12,7 @@ import {
 } from "./cli/help.js";
 import { runApply, runUpdate } from "./dispatch/apply.js";
 import { runBenchmark } from "./dispatch/benchmark.js";
+import { runCheckpoint } from "./dispatch/checkpoint.js";
 import { runContext } from "./dispatch/context.js";
 import { runDoctor } from "./dispatch/doctor.js";
 import { runDogfood } from "./dispatch/dogfood.js";
@@ -70,6 +71,8 @@ async function main(argv: string[]): Promise<number> {
       return runDogfood(args);
     case "work":
       return runWork(args);
+    case "checkpoint":
+      return runCheckpoint(args);
     case "context":
       return runContext(args);
     case "handoff":

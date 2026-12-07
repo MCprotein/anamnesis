@@ -14,7 +14,7 @@ const positiveSafeInteger = z
 	.int()
 	.positive()
 	.max(Number.MAX_SAFE_INTEGER);
-const supportedIsoDuration = z
+export const supportedIsoDuration = z
 	.string()
 	.regex(/^PT(?=\d)(?:\d+H)?(?:\d+M)?(?:\d+S)?$/);
 const uniqueArray = <T extends z.ZodTypeAny>(item: T) =>

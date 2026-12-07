@@ -20,7 +20,7 @@ export function planInitWorkPolicy(input: {
 	env?: NodeJS.ProcessEnv;
 }): InitWorkPolicyPlan {
 	const user = readUserWorkPolicy(input.env);
-	if (!user) {
+	if (!user?.has_work_policy) {
 		return {
 			placement: InitWorkPolicyPlacement.ProjectDefault,
 			projectConfig: currentInitWorkPolicy(),

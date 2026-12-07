@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import YAML from "yaml";
-import { userPolicyPath } from "../core/anamnesis_home.js";
+import { userPolicyPath, userSettingsPath } from "../core/anamnesis_home.js";
 import { stripAnsi } from "../core/tui.js";
 import { reportWorkStatus } from "../report/work.js";
 import { workPolicyDoctorIssues, WorkPolicyDoctorCode } from "./doctor_work_policy.js";
@@ -52,6 +52,11 @@ function writeProjectPolicy(workPolicy: unknown): void {
 function writeUserPolicy(content: string): void {
 	fs.mkdirSync(path.dirname(userPolicyPath(env)), { recursive: true });
 	fs.writeFileSync(userPolicyPath(env), content);
+}
+
+function writeUserSettings(content: string): void {
+	fs.mkdirSync(path.dirname(userSettingsPath(env)), { recursive: true });
+	fs.writeFileSync(userSettingsPath(env), content);
 }
 
 function draft(sourceEventId: string, classification = "new_unit"): Buffer {
@@ -152,6 +157,39 @@ describe("unlinked session hook with a user-only policy", () => {
 });
 
 describe("Work policy drift", () => {
+	it("keeps provenance unchanged when settings.yaml holds only a checkpoint section", () => {
+		writeProjectPolicy(RECOMMENDED);
+		createWork(mutation());
+		writeUserSettings("checkpoint:\n  prompt: Check now.\n");
+		expect(status().policy_drift).toMatchObject({
+			drifted: false,
+			policy_changed: false,
+			provenance_changed: false,
+		});
+	});
+
+	it("keeps a legacy policy.yaml snapshot current and marks only provenance after migration", () => {
+		writeProjectPolicy(null);
+		writeUserPolicy(YAML.stringify(RECOMMENDED));
+		createWork(mutation());
+		expect(status().projection.policy_snapshot?.policy.source_refs).toContainEqual(
+			expect.objectContaining({ source: "user:policy.yaml" }),
+		);
+		expect(status().policy_drift).toMatchObject({
+			drifted: false,
+			provenance_changed: false,
+		});
+		fs.rmSync(userPolicyPath(env));
+		writeUserSettings(YAML.stringify({ work_policy: RECOMMENDED }));
+		const migrated = status();
+		expect(migrated.policy_drift_state).toBe(WorkPolicyDriftState.Current);
+		expect(migrated.policy_drift).toMatchObject({
+			drifted: false,
+			policy_changed: false,
+			provenance_changed: true,
+		});
+	});
+
 	it("does not report drift when only the policy source changes", () => {
 		writeProjectPolicy(RECOMMENDED);
 		createWork(mutation());

@@ -10,7 +10,11 @@
 //
 // No writes. No side effects. Safe to run anytime.
 
-import { UserWorkPolicyError } from "../core/user_work_policy.js";
+import {
+  readUserWorkPolicy,
+  userSettingsNotice,
+  UserWorkPolicyError,
+} from "../core/user_work_policy.js";
 import {
   collectWorkPolicyLayers,
   type WorkPolicySectionSources,
@@ -215,6 +219,7 @@ export interface DocumentGraphStatus {
 export interface StatusResult {
   agentfile: Agentfile;
   workPolicySources?: WorkPolicySectionSources;
+  userSettingsNotice?: string;
   /** Flat union across all scopes — preserved for back-compat and quick overview. */
   fragments: FragmentStatus[];
   /** Flat union of manifest entries — preserved for back-compat. */
@@ -640,12 +645,14 @@ export function status(opts: StatusOptions): StatusResult {
 
 function workPolicySourcesField(
   projectRoot: string,
-): Pick<StatusResult, "workPolicySources"> {
+): Pick<StatusResult, "workPolicySources" | "userSettingsNotice"> {
   try {
+    const notice = userSettingsNotice(readUserWorkPolicy());
     return {
       workPolicySources: workPolicySectionSources(
         collectWorkPolicyLayers(projectRoot),
       ),
+      ...(notice ? { userSettingsNotice: notice } : {}),
     };
   } catch (error) {
     if (error instanceof UserWorkPolicyError) return {};

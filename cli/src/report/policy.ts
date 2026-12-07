@@ -8,6 +8,10 @@ import {
 	PolicyMigrationOutcome,
 	type ProjectPolicyMigration,
 } from "../commands/migrate_policy.js";
+import {
+	type MigrateSettingsResult,
+	SettingsMigrationOutcome,
+} from "../commands/migrate_settings.js";
 import { type Chip, CHIP, createTui, LEVEL, type Level } from "../core/tui.js";
 import { type Finding, findingLines, plural, printLines } from "./common.js";
 
@@ -62,7 +66,7 @@ const MIGRATION_VIEW: Record<
 	},
 	[PolicyMigrationOutcome.KeptNoUserPolicy]: {
 		chip: CHIP.warn,
-		detail: "kept: no user policy.yaml; removal would turn Work policies off",
+		detail: "kept: no user work_policy; removal would turn Work policies off",
 	},
 	[PolicyMigrationOutcome.KeptUserPolicyIncomplete]: {
 		chip: CHIP.warn,
@@ -98,7 +102,7 @@ export function reportMigratePolicy(result: MigratePolicyResult): void {
 		),
 		"",
 		...ui.table([
-			["user policy", result.userPolicyPresent ? result.userPolicyPath : "missing"],
+			["user work policy", result.userPolicyPresent ? result.userPolicyPath : "missing"],
 		]),
 		...ui.section("Projects", result.projects.length),
 		...findingLines(ui, findings),
@@ -114,6 +118,49 @@ export function reportMigratePolicy(result: MigratePolicyResult): void {
 			]),
 		]);
 	}
+}
+
+const SETTINGS_MIGRATION_VIEW: Record<
+	SettingsMigrationOutcome,
+	{ level: Level; detail: string }
+> = {
+	[SettingsMigrationOutcome.Migrated]: {
+		level: LEVEL.ready,
+		detail: "moved policy.yaml into settings.yaml work_policy",
+	},
+	[SettingsMigrationOutcome.WouldMigrate]: {
+		level: LEVEL.attention,
+		detail: "dry-run: policy.yaml would move into settings.yaml work_policy",
+	},
+	[SettingsMigrationOutcome.NoLegacyPolicy]: {
+		level: LEVEL.ready,
+		detail: "no policy.yaml; nothing to move",
+	},
+	[SettingsMigrationOutcome.Refused]: { level: LEVEL.failed, detail: "refused" },
+};
+
+export function reportMigrateSettings(result: MigrateSettingsResult): void {
+	const ui = createTui();
+	const view = SETTINGS_MIGRATION_VIEW[result.outcome];
+	printLines([
+		...ui.heading("anamnesis migrate settings", "user scope"),
+		...ui.level(view.level, result.reason ?? view.detail),
+		"",
+		...ui.table([
+			["policy.yaml", result.legacyPath],
+			["settings.yaml", result.settingsPath],
+			...(result.backupPath ? [["backup", result.backupPath]] : []),
+		]),
+		...(result.content
+			? [
+					...ui.section("settings.yaml"),
+					...result.content
+						.trimEnd()
+						.split("\n")
+						.map((line) => `  ${line}`),
+				]
+			: []),
+	]);
 }
 
 function migrationFinding(project: ProjectPolicyMigration): Finding {
