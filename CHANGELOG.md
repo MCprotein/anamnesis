@@ -12,6 +12,8 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+## [1.27.0] — 2026-12-07
+
 - User settings file. The user layer now lives in `ANAMNESIS_HOME/settings.yaml` (default `~/.anamnesis/settings.yaml`). It has the same shape as the Agentfile `settings:` block: the top-level `work_policy:` key uses the earlier `policy.yaml` schema, and `checkpoint:` is another top-level key. Later user settings (for example `exec_adapters`) go into the same file. Contract snapshots record the source `user:settings.yaml` with a content hash.
 - Compatibility: when `settings.yaml` is missing or has no `work_policy` and `policy.yaml` exists, anamnesis still reads `policy.yaml` as the user `work_policy` with the old source `user:policy.yaml`, so existing policy hashes and drift results do not change. `status` shows a note and `doctor` reports `user-policy-deprecated` (warning). When both files have a Work policy, `settings.yaml` wins and `doctor` reports `user-policy-ignored` (warning).
 - `anamnesis migrate settings [--dry-run] [--json]` moves `policy.yaml` into `settings.yaml` `work_policy:`, keeps the rest of `settings.yaml` (comments included), backs up `policy.yaml` under `ANAMNESIS_HOME/backups/`, and deletes it. It refuses when `settings.yaml` already has `work_policy`. After the move, open Works report only `provenance_changed`.
