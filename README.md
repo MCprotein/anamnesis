@@ -233,6 +233,54 @@ the checked-in JSON with
 [Checkpoint evidence](docs/benchmark-evidence/checkpoint/checkpoint.md) ·
 [Raw JSON](docs/benchmark-evidence/checkpoint/checkpoint.json)
 
+## Claude Code model benchmarks
+
+The Work continuity and retrieval batching benchmarks were run again in Claude
+Code 2.1.337 with `claude-haiku-5-5`, `claude-sonnet-5-5`, and
+`claude-opus-5-5` (2026-12-08). Each result compares two conditions with the
+same model. These numbers show the effect of anamnesis inside the Claude Code
+harness; they do not rank Claude against GPT models, and absolute tokens are
+not comparable across models. Changes are geometric means of paired
+total-token ratios with 95% bootstrap intervals; cost is Claude Code's
+list-price estimate.
+
+![Claude Code Work continuity A/B: Work reduced total tokens in every model and scenario](docs/benchmark-evidence/claude-models/work-agent-ab-claude.svg)
+
+| Work continuity A/B | Pairs | Total tokens | Cost | Status recall (off → on) |
+| --- | ---: | ---: | ---: | ---: |
+| `claude-sonnet-5-5` (strict) | 60 | **−44.1%** [−47.1, −41.2] | **−40.7%** | 73.3% → 100% |
+| `claude-haiku-5-5` (directional) | 24 | −48.6% [−51.7, −45.4] | −53.7% | 62.9% → 100% |
+| `claude-opus-5-5` (directional) | 24 | −46.2% [−49.7, −42.4] | −39.6% | 73.3% → 100% |
+
+The Sonnet strict contract and the Haiku and Opus contracts passed. Work kept
+100% completion, gate, requirement, and summary recall, as in the Codex
+results. Sonnet perfect-handoff was small (−14.2%), because Sonnet often
+finished that scenario in the minimum turns without Work.
+
+![Claude Code retrieval batching: only missing/stale evidence improved for Sonnet and Opus](docs/benchmark-evidence/claude-models/retrieval-batching-claude.svg)
+
+| Retrieval batching (1.24.3 → candidate) | Pairs | Total tokens | Cost | Missing / stale evidence |
+| --- | ---: | ---: | ---: | ---: |
+| `claude-haiku-5-5` | 24 | −3.1% [−9.4, +3.8] | −1.9% | +4.7% (no conclusion) |
+| `claude-sonnet-5-5` | 40 | −1.7% [−5.2, +1.7] | +1.0% | **−19.2%** (10/10 pairs) |
+| `claude-opus-5-5` | 24 | −2.9% [−6.6, +0.9] | +0.4% | **−18.8%** (6/6 pairs) |
+
+All runs answered correctly. With Sonnet and Opus, the candidate policy
+reduced tokens only for missing/stale evidence, with fewer tool rounds (mean
+turns 6.7 → 5.1 and 6.7 → 5.0). Their known-source edits did not improve: the
+1.24.3 baseline already batched reads in one Bash call, and some candidate runs
+read files one by one. The Codex known-edit gain (−27.8%) did not carry over to
+these two models. Other Sonnet and Opus scenarios were flat or slightly higher
+(up to +4%). Haiku varied too much to conclude.
+
+Claude models were not measured with the parallel-agent benchmark.
+Instruction-efficiency was not measured either, because `claude -p` has no
+compaction control.
+
+[Claude results, harness settings, and limitations](docs/benchmark-evidence/claude-models/README.md) ·
+[Summary JSON](docs/benchmark-evidence/claude-models/summary.json) ·
+[Rebuild charts without model calls](docs/benchmark-evidence/claude-models/render-charts.py)
+
 ## Quickstart
 
 Install the scoped package (`anamnesis` without the scope is an unrelated npm
@@ -345,6 +393,7 @@ for the detailed trust and execution model.
 - [Terra Work A/B diagnostic](docs/benchmark-evidence/work-agent-ab/terra-3pair/README.md) — three-pair cross-model evidence
 - [Sol Work A/B diagnostic](docs/benchmark-evidence/work-agent-ab/sol-3pair/README.md) — three-pair cross-model evidence
 - [Parallel-agent Luna benchmark](docs/benchmark-evidence/work-parallel-agent-ab/README.md) — held-out accuracy, cost, and latency gates
+- [Claude Code model benchmarks](docs/benchmark-evidence/claude-models/README.md) — Work A/B and retrieval batching on Haiku, Sonnet, and Opus 5.5
 - [Roadmap](docs/ROADMAP.md) — shipped and deferred work
 - [Contributing](CONTRIBUTING.md) — fragments and project development
 - [Changelog](CHANGELOG.md) — release history

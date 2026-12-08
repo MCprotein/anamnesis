@@ -1,0 +1,26 @@
+{
+  "started_at": "2026-12-08T13:46:16+0900",
+  "model": "claude-haiku-5-5",
+  "effort": "high",
+  "agent_cmd": [
+    "node",
+    "<repo>/cli/dist/index.js",
+    "benchmark",
+    "agent-exec",
+    "--agent=claude"
+  ],
+  "pairs": 6,
+  "scenarios": [
+    "known-read",
+    "known-edit",
+    "missing-evidence",
+    "missing-path"
+  ],
+  "claude_import": true,
+  "warmup": true,
+  "policy_sha256": {
+    "1.24.3": "1c3b911cf9452edef60680cb8612464bfbe1caf04c152a97600f98b3ee6e01db",
+    "candidate": "913d20b5cdca87936fb4c9bd281620281cf2865984c68f70e1aa8ae36bff8700"
+  },
+  "order": "odd pairs baseline then candidate, even pairs candidate then baseline; sequential; independent fixtures"
+}

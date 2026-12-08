@@ -1,0 +1,65 @@
+{
+  "requested_model": "claude-sonnet-5-5",
+  "status": 0,
+  "timed_out": false,
+  "elapsed_ms": 1311,
+  "claude": {
+    "ok": true,
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "num_turns": 2,
+    "duration_ms": 1155,
+    "duration_api_ms": 1110,
+    "service_tier": "standard",
+    "tool_calls": 0,
+    "structured_output_calls": 1,
+    "permission_denials": 0,
+    "denied_tools": [],
+    "system_events": {
+      "init": 1
+    },
+    "malformed_lines": 0,
+    "init": {
+      "model": "claude-sonnet-5-5",
+      "tools": [
+        "Bash",
+        "Glob",
+        "Grep",
+        "Read",
+        "StructuredOutput"
+      ],
+      "mcp_servers": 0,
+      "plugins": [
+        "cc-plugin-agents-md",
+        "cc-plugin-privacy",
+        "cc-plugin-plugin-authoring",
+        "cc-plugin-verbs"
+      ],
+      "permission_mode": "dontAsk",
+      "claude_code_version": "2.1.337",
+      "api_key_source": "none"
+    },
+    "usage": {
+      "input_tokens": 6719,
+      "cached_input_tokens": 0,
+      "output_tokens": 139,
+      "total_tokens": 6858,
+      "uncached_input_tokens": 2,
+      "cache_creation_input_tokens": 6717,
+      "cache_read_input_tokens": 0,
+      "cache_creation_5m_input_tokens": 0,
+      "cache_creation_1h_input_tokens": 6717,
+      "cost_usd": 0.028262,
+      "model_usage": {
+        "claude-sonnet-5-5": {
+          "input_tokens": 2,
+          "cache_creation_input_tokens": 6717,
+          "cache_read_input_tokens": 0,
+          "output_tokens": 139,
+          "cost_usd": 0.028262
+        }
+      }
+    }
+  }
+}
