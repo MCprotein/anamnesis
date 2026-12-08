@@ -414,7 +414,7 @@ export function withWorkLedgerLock<T>(
     if (Date.now() >= deadline) {
       throw new Error(`timed out acquiring work ledger lock: ${lockPath}`);
     }
-    sleepSync(wait.nextSleepMs());
+    sleepSync(wait.nextSleepMs(deadline - Date.now()));
   }
   try {
     return operation();

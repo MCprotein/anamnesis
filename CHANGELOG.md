@@ -12,7 +12,7 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
-- Fix: a process that waits for a Work ledger, cursor, or source-event lock now checks for a dead owner at most once every 100 ms. It also doubles its sleep between attempts up to 50 ms, with random jitter. Before, every waiter checked the owner on each retry (every 2 ms for post-tool hooks), and each live-owner check ran `ps`. With many parallel hooks, these checks used the CPU that the lock owner needed, so some hooks hit the 30-second lock limit and returned `cursor_unavailable`. A dead owner is still reclaimed on the first failed attempt, and a reused PID is still detected, at most 100 ms later. The post-tool fanout test now starts its 64 hooks in 4 groups of 16, so it no longer slows other test files that run at the same time in CI.
+- Fix: a process that waits for a Work ledger, cursor, or source-event lock now checks for a dead owner at most once every 100 ms. It also doubles its sleep between attempts up to 50 ms, with random jitter, and never sleeps past its lock deadline. Before, every waiter checked the owner on each retry (every 2 ms for post-tool hooks), and each live-owner check ran `ps`. With many parallel hooks, these checks used the CPU that the lock owner needed, so some hooks hit the 30-second lock limit and returned `cursor_unavailable`. A dead owner is still reclaimed on the first failed attempt, and a reused PID is still detected, at most 100 ms later. The post-tool fanout test now starts its 64 hooks in 4 groups of 16, so it no longer slows other test files that run at the same time in CI.
 
 ## [1.28.0] — 2026-12-07
 

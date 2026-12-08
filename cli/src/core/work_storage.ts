@@ -1349,7 +1349,7 @@ export function withWorkSourceEventLock<T>(
     if (Date.now() >= deadline) {
       throw new Error(`timed out acquiring source-event lock: ${lockPath}`);
     }
-    sleepSync(wait.nextSleepMs());
+    sleepSync(wait.nextSleepMs(deadline - Date.now()));
   }
   try {
     options.onSourceLockAcquired?.();

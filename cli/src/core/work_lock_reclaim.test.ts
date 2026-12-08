@@ -30,9 +30,9 @@ for (const kind of ["ledger", "source"] as const) {
       };
       fs.mkdirSync(lock);
       fs.writeFileSync(path.join(lock, "owner.json"), JSON.stringify(owner));
-      const acquire = (operation: () => void, timeout = 0) =>
+      const acquire = (operation: () => void, timeout = 0, retry = 0) =>
         (kind === "ledger" ? withWorkLedgerLock : withWorkSourceEventLock)(
-          target, { lockTimeoutMs: timeout, lockRetryMs: 0 }, operation,
+          target, { lockTimeoutMs: timeout, lockRetryMs: retry }, operation,
         );
       return { root, lock, owner, acquire };
     }
@@ -138,7 +138,7 @@ for (const kind of ["ledger", "source"] as const) {
         return exec(...args);
       });
       const waitMs = 3 * WORK_LOCK_RECLAIM_INTERVAL_MS + WORK_LOCK_RECLAIM_INTERVAL_MS / 2;
-      expect(() => acquire(() => {}, waitMs)).toThrow("timed out");
+      expect(() => acquire(() => {}, waitMs, 1)).toThrow("timed out");
       expect(probes).toBeGreaterThanOrEqual(2);
       expect(probes).toBeLessThanOrEqual(Math.ceil(waitMs / WORK_LOCK_RECLAIM_INTERVAL_MS) + 1);
       expect(fs.existsSync(lock)).toBe(true);
@@ -157,7 +157,7 @@ for (const kind of ["ledger", "source"] as const) {
         return exec(...args);
       });
       let entered = false;
-      acquire(() => { entered = true; }, 10 * WORK_LOCK_RECLAIM_INTERVAL_MS);
+      acquire(() => { entered = true; }, 10 * WORK_LOCK_RECLAIM_INTERVAL_MS, 1);
       expect(entered).toBe(true);
       expect(probes).toBe(2);
       expect(fs.existsSync(lock)).toBe(false);

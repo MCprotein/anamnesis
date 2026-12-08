@@ -26,6 +26,14 @@ describe("WorkLockWait", () => {
     expect(Array.from({ length: 4 }, () => lowest.nextSleepMs())).toEqual([4, 8, 16, 25]);
   });
 
+  it("never sleeps past the remaining lock wait", () => {
+    const wait = new WorkLockWait(40, () => 0, () => 1);
+    expect(wait.nextSleepMs(7)).toBe(7);
+    expect(wait.nextSleepMs(0)).toBe(0);
+    expect(wait.nextSleepMs(-5)).toBe(0);
+    expect(wait.nextSleepMs(1_000)).toBe(WORK_LOCK_MAX_RETRY_MS);
+  });
+
   it("keeps a zero retry as a busy retry and a larger base as its own cap", () => {
     const busy = new WorkLockWait(0, () => 0, () => 1);
     expect([busy.nextSleepMs(), busy.nextSleepMs()]).toEqual([0, 0]);
