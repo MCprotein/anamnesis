@@ -3,7 +3,11 @@
 Measured on 2026-12-08 with Claude Code 2.1.337 and three models:
 `claude-haiku-5-5`, `claude-sonnet-5-5`, and `claude-opus-5-5`.
 The plan, the pair counts, and the decision rules were fixed before the
-measurement in [the plan](../../plans/claude-model-benchmarks.md).
+measurement in [the plan](../../plans/claude-model-benchmarks.md). Two rules
+changed after the measurement: the retrieval scenario statistic (see
+[Decision rule](#decision-rule)) and the cold-run rule (see
+[Cache and order checks](#cache-and-order-checks)). Both old and new values are
+published.
 
 These results show what anamnesis changes **inside the Claude Code harness**.
 They are not a comparison of Claude and GPT models. Each result compares two
@@ -31,6 +35,11 @@ Notes:
 - Claude Code wraps the project `CLAUDE.md` in its own "OVERRIDE" text. Edit
   requires a Read of the same file first.
 - Managed (policy) settings are read even with `--setting-sources project`.
+- Every call loaded the four plugins that ship inside the Claude Code 2.1.337
+  binary (`cc-plugin-agents-md`, `cc-plugin-privacy`,
+  `cc-plugin-plugin-authoring`, `cc-plugin-verbs`; recorded in each `init`).
+  No user plugin was loaded. Both conditions had the same plugins. Their effect
+  on `AGENTS.md` handling was not measured.
 - No `CLAUDE_CODE_OAUTH_TOKEN` was set. The runs used the existing Claude Code
   login, one call at a time. After the runs, the user history, file history, and
   `.claude.json` had no fixture entries.
@@ -43,8 +52,13 @@ Notes:
 - Pooled result: mean of the paired log ratios (a geometric mean), with a
   stratified bootstrap 95% interval (10,000 resamples) and a sign-flip
   permutation p.
-- Scenario result: exact sign-flip permutation. With 4 pairs, p cannot be below
-  0.125. With 6 pairs, p cannot be below 0.031.
+- Scenario result: geometric mean of the paired ratios, with an exact
+  sign-flip permutation p. With 4 pairs, p cannot be below 0.125. With 6 pairs,
+  p cannot be below 0.031.
+- Change after the measurement: the plan fixed the paired median for
+  retrieval batching. Some scenarios split into two groups of pairs, and then
+  the median represents no group. The geometric mean is now the main value, and
+  the median is shown next to it. `summary.json` has both.
 - Cost (Claude Code's list-price estimate, not a bill) is the key secondary
   metric. A strong claim needs total and cost in the same direction.
 - Failed runs are kept and not repeated. There were none.
@@ -65,7 +79,8 @@ Notes:
   150 calls for 120 planned, Haiku 70 for 48, and Opus 59 for 48. All extra
   calls were in the Work disabled condition.
 - With Work enabled, every run used three turns. Without Work, runs used up to
-  seven turns.
+  seven turns (Haiku, Opus) and up to nine turns with correction calls
+  (Sonnet).
 - Arithmetic means of total tokens per run (the method of the Codex README
   numbers) give −46.9% (Sonnet), −48.8% (Haiku), and −48.3% (Opus).
   The Codex Luna strict result was −50.3%. The direction is the same.
@@ -73,8 +88,9 @@ Notes:
   Without Work, 7 of 10 Sonnet runs already finished in the minimum three
   turns. The other 3 needed extra rounds or a correction (−34% to −50%).
   The Work benefit depends on how often the model would otherwise explore or
-  need a correction. Haiku used about seven turns without Work in every
-  scenario, so every Haiku pair was about −50%.
+  need a correction. Haiku used about seven turns without Work in five of six
+  scenarios, and its pairs there were about −50%. In the 100-requirement
+  scenario, two Haiku runs used three turns and the scenario was −35.9%.
 
 | Scenario | Haiku | Sonnet | Opus |
 | --- | ---: | ---: | ---: |
@@ -85,8 +101,8 @@ Notes:
 | Delegation review | −51.4% (4/4) | −34.1% (10/10) | −26.9% (3/4) |
 | 100 requirements | −35.9% (4/4) | −29.9% (10/10) | −44.2% (4/4) |
 
-Values are geometric means of paired total-token ratios; brackets are pairs
-with fewer tokens when Work was enabled.
+Values are geometric means of paired total-token ratios. The numbers in
+parentheses are pairs with fewer tokens when Work was enabled.
 
 ## Retrieval batching
 
@@ -98,43 +114,58 @@ with fewer tokens when Work was enabled.
 | `claude-sonnet-5-5` | 10 × 4 | −1.7% [−5.2, +1.7] | +1.0% [−2.0, +4.1] | 40/40 / 40/40 | 40/40 / 40/40 | no overall change |
 | `claude-opus-5-5` | 6 × 4 | −2.9% [−6.6, +0.9] | +0.4% [−2.0, +2.8] | 24/24 / 24/24 | 24/24 / 24/24 | no overall change |
 
-| Scenario | Haiku | Sonnet | Opus | Codex (GPT-6 Astra, means) |
-| --- | ---: | ---: | ---: | ---: |
-| Known-source read | −2.6% (1/6) | −1.3% (1/10) | +2.8% (0/6) | −0.6% |
-| Known-source edit | −18.2% (5/6) | +12.3% (2/10) | +4.8% (3/6) | −27.8% |
-| Missing / stale evidence | +4.7% (2/6) | **−19.2% (10/10)** | **−18.8% (6/6)** | −36.4% |
-| Missing-path recovery | +5.7% (2/6) | +4.1% (4/10) | +1.5% (0/6) | +0.4% |
+| Scenario | Haiku | Sonnet | Opus |
+| --- | ---: | ---: | ---: |
+| Known-source read | −2.6% / +2.0% (1/6) | −1.3% / +2.8% (1/10) | +2.8% / +3.1% (0/6) |
+| Known-source edit | −18.2% / −17.8% (5/6) | +12.3% / +3.4% (2/10) | +4.8% / +0.5% (3/6) |
+| Missing / stale evidence | +4.7% / +1.8% (2/6) | **−19.2% / −18.9% (10/10)** | **−18.8% / −18.9% (6/6)** |
+| Missing-path recovery | +5.7% / +8.9% (2/6) | +4.1% / +1.9% (4/10) | +1.5% / +1.4% (0/6) |
+
+Values are geometric mean / median of the paired total-token ratios. The
+numbers in parentheses are pairs with fewer tokens for the candidate.
 
 - In Claude Code, the candidate policy reduced tokens only for missing/stale
   evidence: Sonnet −19.2% (10/10 pairs, p = 0.002, cost −9.6%) and Opus −18.8%
   (6/6 pairs, p = 0.031, cost −9.6%). The candidate ran the query first and read
-  the source in one Bash call. This removed about two tool rounds. Source
-  observation stayed at 100%.
+  the source in one Bash call. Mean turns fell from 6.7 to 5.1 (Sonnet) and
+  from 6.7 to 5.0 (Opus). Source observation stayed at 100%.
 - Known-source edits did not improve with Sonnet or Opus. The 1.24.3 baseline
   already read several files in one Bash call. In 4 of 10 Sonnet pairs, the
   candidate read the files one by one with Read and used more rounds. Three of
   those pairs were +39% to +43%. The Sonnet increase is significant
   (p = 0.0098), but it comes from those pairs; the other pairs were −1% to +5%.
   The cause of the Read choice is not proven.
-- Read-only and missing-path scenarios were flat to slightly higher (+1% to
-  +4%) for Sonnet and Opus.
+- Small increases: Opus known-source read (+2.8%) and missing-path recovery
+  (+1.5%) were higher in all 6 pairs (p = 0.031 each). Sonnet known-source read
+  was higher in 9 of 10 pairs (+1.6% to +4.3%); one pair was −31.9%, so its
+  geometric mean is −1.3%. Sonnet missing-path recovery was +4.1% (4/10 lower).
+  A possible cause is the longer candidate policy text, which is sent on every
+  turn. This was not checked.
 - Haiku results vary too much between runs to conclude. Its tool order changed
   from run to run (one missing-evidence pair was +54%). The 1.24.3 baseline missed
   the source once (23/24). Haiku called `anamnesis context query` once in the
   baseline and five times in the candidate.
-- The Codex effect on known-source edits did not carry over to Claude Code.
-  This is a harness difference in how reads are batched, not a model ranking.
+- Codex (GPT-6 Astra, arithmetic means; see the
+  [Codex results](../retrieval-batching-candidate/README.md)) had −27.8% for
+  known-source edits and −36.4% for missing/stale evidence. In Claude Code, only
+  the missing/stale evidence direction carried over, for Sonnet and Opus. The
+  known-source edit gain did not. This shows a difference in how the two
+  harnesses batch reads; it is not a model ranking.
 
 ## Cache and order checks
 
 - Every run used Claude Code 2.1.337. Every cache write was a 1-hour write.
-- Cold runs: a run is cold when its first call read less than half of the
-  model's median first-call cache read. This replaced the planned rule (cache
-  write above twice the warm median) after the measurement. The planned rule
-  summed cache writes over all calls of a run, so it flagged correction calls
-  and the large scenario, not cache misses. With the new rule, one Sonnet
-  retrieval run of 80 was cold; no Work A/B run was cold. Under the old rule,
-  Sonnet Work A/B had 37 of 120 flagged runs.
+- Planned cold rule: a run is cold when its cache write is above twice the
+  model median. Flagged runs: Work A/B Haiku 4/48, Sonnet 37/120, Opus 15/48;
+  retrieval 0 for all models. This rule sums cache writes over all calls of a
+  run. So it flagged correction calls and the large scenario, not cache misses.
+- Rule added after the measurement: a run is cold when the cache read of its
+  first `claude -p` call is below half of the model median. Flagged runs: one
+  Sonnet retrieval run of 80; none in Work A/B. This value is the sum over all
+  API requests of that call (one call is a whole retrieval run). A miss on one
+  request can stay above the limit, so this is weak evidence that no cache
+  missed.
+- Every run had a first-call cache read of at least 12.7K tokens.
 - Sensitivity: total tokens without the cache-write part give −43.4% (Sonnet
   Work A/B), −47.0% (Haiku), and −46.4% (Opus). The direction does not change.
 - The largest summed input of one Haiku call was 93,403 tokens. No Haiku

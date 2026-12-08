@@ -335,11 +335,16 @@
       "measured_cost_usd": 0.1224,
       "measured_tokens": 1349586,
       "cold_runs": {
-        "definition": "first-call cache read below 0.5 x model median first-call cache read",
+        "definition": "cache read of the first claude -p call (sum over its API requests) below 0.5 x the model median",
         "first_call_cache_read_min": 14190,
         "first_call_cache_read_limit": 7436.0,
         "count": 0,
-        "of": 48
+        "of": 48,
+        "planned_rule": {
+          "definition": "run cache write above 2 x the model median run cache write",
+          "cache_write_limit": 5589.0,
+          "count": 4
+        }
       },
       "mean_arithmetic_total_change_pct": -48.83,
       "cache_write_all_1h": true,
@@ -822,11 +827,16 @@
       "measured_cost_usd": 4.0527,
       "measured_tokens": 2913981,
       "cold_runs": {
-        "definition": "first-call cache read below 0.5 x model median first-call cache read",
+        "definition": "cache read of the first claude -p call (sum over its API requests) below 0.5 x the model median",
         "first_call_cache_read_min": 12717,
         "first_call_cache_read_limit": 6701.0,
         "count": 0,
-        "of": 120
+        "of": 120,
+        "planned_rule": {
+          "definition": "run cache write above 2 x the model median run cache write",
+          "cache_write_limit": 3392.0,
+          "count": 37
+        }
       },
       "mean_arithmetic_total_change_pct": -46.91,
       "cache_write_all_1h": true,
@@ -1168,11 +1178,16 @@
       "measured_cost_usd": 3.148,
       "measured_tokens": 1185211,
       "cold_runs": {
-        "definition": "first-call cache read below 0.5 x model median first-call cache read",
+        "definition": "cache read of the first claude -p call (sum over its API requests) below 0.5 x the model median",
         "first_call_cache_read_min": 12709,
         "first_call_cache_read_limit": 6696.0,
         "count": 0,
-        "of": 48
+        "of": 48,
+        "planned_rule": {
+          "definition": "run cache write above 2 x the model median run cache write",
+          "cache_write_limit": 3350.0,
+          "count": 15
+        }
       },
       "mean_arithmetic_total_change_pct": -48.29,
       "cache_write_all_1h": true,
@@ -1329,11 +1344,16 @@
       "measured_cost_usd": 0.13,
       "measured_tokens": 3055241,
       "cold_runs": {
-        "definition": "first-call cache read below 0.5 x model median first-call cache read",
+        "definition": "cache read of the first claude -p call (sum over its API requests) below 0.5 x the model median",
         "first_call_cache_read_min": 29944,
         "first_call_cache_read_limit": 27782.75,
         "count": 0,
-        "of": 48
+        "of": 48,
+        "planned_rule": {
+          "definition": "run cache write above 2 x the model median run cache write",
+          "cache_write_limit": 13271.0,
+          "count": 0
+        }
       },
       "mean_arithmetic_total_change_pct": -1.95,
       "cache_write_all_1h": true,
@@ -1491,11 +1511,16 @@
       "measured_cost_usd": 2.7344,
       "measured_tokens": 3641650,
       "cold_runs": {
-        "definition": "first-call cache read below 0.5 x model median first-call cache read",
+        "definition": "cache read of the first claude -p call (sum over its API requests) below 0.5 x the model median",
         "first_call_cache_read_min": 16656,
         "first_call_cache_read_limit": 19806.0,
         "count": 1,
-        "of": 80
+        "of": 80,
+        "planned_rule": {
+          "definition": "run cache write above 2 x the model median run cache write",
+          "cache_write_limit": 11223.0,
+          "count": 0
+        }
       },
       "mean_arithmetic_total_change_pct": -2.55,
       "cache_write_all_1h": true,
@@ -1652,11 +1677,16 @@
       "measured_cost_usd": 3.3087,
       "measured_tokens": 2192386,
       "cold_runs": {
-        "definition": "first-call cache read below 0.5 x model median first-call cache read",
+        "definition": "cache read of the first claude -p call (sum over its API requests) below 0.5 x the model median",
         "first_call_cache_read_min": 26899,
         "first_call_cache_read_limit": 19807.5,
         "count": 0,
-        "of": 48
+        "of": 48,
+        "planned_rule": {
+          "definition": "run cache write above 2 x the model median run cache write",
+          "cache_write_limit": 11149.0,
+          "count": 0
+        }
       },
       "mean_arithmetic_total_change_pct": -3.84,
       "cache_write_all_1h": true,

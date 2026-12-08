@@ -265,11 +265,13 @@ finished that scenario in the minimum turns without Work.
 | `claude-sonnet-5-5` | 40 | −1.7% [−5.2, +1.7] | +1.0% | **−19.2%** (10/10 pairs) |
 | `claude-opus-5-5` | 24 | −2.9% [−6.6, +0.9] | +0.4% | **−18.8%** (6/6 pairs) |
 
-All runs answered correctly. In Claude Code, the candidate policy reduced
-tokens only for missing/stale evidence, by removing about two tool rounds.
-Known-source edits did not improve: the 1.24.3 baseline already batched reads
-in one Bash call, and some candidate runs read files one by one. The Codex
-known-edit gain (−27.8%) did not carry over. Haiku varied too much to conclude.
+All runs answered correctly. With Sonnet and Opus, the candidate policy
+reduced tokens only for missing/stale evidence, with fewer tool rounds (mean
+turns 6.7 → 5.1 and 6.7 → 5.0). Their known-source edits did not improve: the
+1.24.3 baseline already batched reads in one Bash call, and some candidate runs
+read files one by one. The Codex known-edit gain (−27.8%) did not carry over to
+these two models. Other Sonnet and Opus scenarios were flat or slightly higher
+(up to +4%). Haiku varied too much to conclude.
 
 Claude models were not measured with the parallel-agent benchmark.
 Instruction-efficiency was not measured either, because `claude -p` has no

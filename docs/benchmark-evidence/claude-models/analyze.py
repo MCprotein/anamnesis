@@ -54,8 +54,9 @@ def per_stratum(pairs, key):
     strata = {}
     for pair in pairs:
         a, b = pair['control'][key], pair['treatment'][key]
-        if a > 0 and b > 0:
-            strata.setdefault(pair['scenario'], []).append(math.log(b / a))
+        if a <= 0 or b <= 0:
+            raise SystemExit(f"non-positive {key} in {pair['scenario']} pair {pair['pair']}")
+        strata.setdefault(pair['scenario'], []).append(math.log(b / a))
     return strata
 
 
@@ -121,9 +122,15 @@ def merge(calls, seconds):
 def cold_flags(runs):
     reads = [r['first_cache_read'] for r in runs]
     limit = COLD_FIRST_READ_SHARE * median(reads) if reads else 0
-    return {'definition': f'first-call cache read below {COLD_FIRST_READ_SHARE} x model median first-call cache read',
+    writes = [r['cache_write'] for r in runs]
+    planned_limit = 2 * median(writes) if writes else 0
+    return {'definition': f'cache read of the first claude -p call (sum over its API requests) below '
+                          f'{COLD_FIRST_READ_SHARE} x the model median',
             'first_call_cache_read_min': min(reads), 'first_call_cache_read_limit': limit,
-            'count': sum(1 for value in reads if value < limit), 'of': len(runs)}
+            'count': sum(1 for value in reads if value < limit), 'of': len(runs),
+            'planned_rule': {'definition': 'run cache write above 2 x the model median run cache write',
+                             'cache_write_limit': planned_limit,
+                             'count': sum(1 for value in writes if value > planned_limit)}}
 
 
 def summarize(pairs, extra):
@@ -165,7 +172,10 @@ def retrieval_pairs(model):
         metrics = merge([claude_metrics(summary, row['elapsed_seconds'])], row['elapsed_seconds'])
         metrics.update({'correct': row['task_correct'], 'source': row['original_source_observed'],
                         'query_calls': row['query_calls'], 'protected': row['protected_policy_unchanged']})
-        by_key.setdefault((row['scenario'], row['pair']), {})[row['version']] = metrics
+        arms = by_key.setdefault((row['scenario'], row['pair']), {})
+        if row['version'] in arms:
+            raise SystemExit(f"duplicate run {row['id']}")
+        arms[row['version']] = metrics
     return [{'scenario': s, 'pair': p, 'control': v['1.24.3'], 'treatment': v['candidate']}
             for (s, p), v in sorted(by_key.items()) if '1.24.3' in v and 'candidate' in v]
 
