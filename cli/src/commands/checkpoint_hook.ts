@@ -13,8 +13,10 @@ import {
 	checkpointDue,
 	checkpointSessionKey,
 	checkpointStateDir,
+	discardBriefingPending,
 	idleWakesPaused,
 	newCheckpointSessionState,
+	pruneBriefingPending,
 	readCheckpointSessionState,
 	rearmUsed,
 	recordCheckpoint,
@@ -48,6 +50,8 @@ import {
 export const CHECKPOINT_CLIENT_KEY = "claude";
 const DISABLED_PROBE_MS = 5 * 60_000;
 const MAX_STABLE_ID_LENGTH = 512;
+// comment: a fixed floor keeps a pending file without expires_at (older CLI) from being deleted by a session with a shorter interval.
+const BRIEFING_PENDING_MAX_AGE_MS = 24 * 60 * 60_000;
 
 export const CheckpointBatchStatus = {
 	Injected: "injected",
@@ -195,12 +199,14 @@ function evaluateBatchCheckpoint(
 			checked_at: now,
 			next_probe_at: addMs(now, intervalMs),
 		});
+		prunePending(session, now, intervalMs);
 		const turn = validStableId(payload?.prompt_id);
 		if (turn && policy.stop_continue) {
 			try {
 				writeBriefingPending(session.state.state_root, session.key, {
 					turn: sha256(turn),
 					injected_at: now,
+					expires_at: addMs(now, pendingMaxAgeMs(intervalMs)),
 				});
 			} catch {
 				// comment: the report check is optional; a failed pending write must not drop this interval's checkpoint text.
@@ -233,9 +239,12 @@ export function handleCheckpointStop(
 			input.project_root,
 			input.env,
 		).policy;
+		// comment: no cleanup here, because finding the state root runs git on every Stop; the next enabled PostToolBatch prunes the file.
 		if (!policy.enabled) return allow(CheckpointStopReason.Disabled);
-		if (!policy.stop_continue)
+		if (!policy.stop_continue) {
+			discardPending(input, sessionId);
 			return allow(CheckpointStopReason.StopContinueOff);
+		}
 		const session = sessionContext(input, sessionId);
 		const intervalMs = checkpointIntervalMs(policy);
 		const turn = validStableId(payload.prompt_id);
@@ -328,6 +337,35 @@ function takePending(session: SessionContext): BriefingPending | null {
 	} catch {
 		return null;
 	}
+}
+
+function discardPending(input: CheckpointHookInput, sessionId: string): void {
+	try {
+		const session = sessionContext(input, sessionId);
+		discardBriefingPending(session.state.state_root, session.key);
+	} catch {
+		// comment: cleanup is best effort; the stop decision does not depend on it.
+	}
+}
+
+function prunePending(
+	session: SessionContext,
+	now: string,
+	intervalMs: number,
+): void {
+	try {
+		pruneBriefingPending(
+			session.state.state_root,
+			Date.parse(now),
+			pendingMaxAgeMs(intervalMs),
+		);
+	} catch {
+		// comment: cleanup is best effort; it must not drop this interval's checkpoint text.
+	}
+}
+
+function pendingMaxAgeMs(intervalMs: number): number {
+	return Math.max(intervalMs * 2, BRIEFING_PENDING_MAX_AGE_MS);
 }
 
 function sessionWaitLockLive(

@@ -10,6 +10,7 @@ import { type RenderContext, RenderError } from "../../core/render.js";
 import { executableHookRenderer } from "./executable_hook.js";
 import { skillRenderer } from "./skill.js";
 import { slashCommandRenderer } from "./slash_command.js";
+import { repoPath } from "../../util/repo_root.test-support.js";
 
 function tmpDir(prefix: string): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -413,9 +414,7 @@ describe("codex executable_hook fallback", () => {
   ])("sanitizes and normalizes Codex %s before invoking the Work CLI", (toolName, normalizedName) => {
     const projectRoot = tmpDir("anamnesis-codex-work-boundary-");
     const shimPath = path.join(projectRoot, "anamnesis-shim.mjs");
-    const wrapperPath = path.resolve(
-      "base/adapters/codex/hooks/work-post-tool-use.mjs",
-    );
+    const wrapperPath = repoPath("base/adapters/codex/hooks/work-post-tool-use.mjs");
     fs.writeFileSync(
       shimPath,
       [
@@ -476,9 +475,7 @@ describe("codex executable_hook fallback", () => {
 			`#!/usr/bin/env node\nimport fs from "node:fs"; fs.writeFileSync(${JSON.stringify(marker)}, "called");\n`,
 		);
     fs.chmodSync(shim, 0o755);
-    const wrapperPath = path.resolve(
-      "base/adapters/codex/hooks/work-post-tool-use.mjs",
-    );
+    const wrapperPath = repoPath("base/adapters/codex/hooks/work-post-tool-use.mjs");
     const result = spawnSync(process.execPath, [wrapperPath], {
       env: { ...process.env, ANAMNESIS_BIN: shim },
       input: `${JSON.stringify({ session_id: "session-1", turn_id: "turn-1", tool_name: toolName, tool_use_id: "tool-1" })}\n`,
@@ -491,9 +488,7 @@ describe("codex executable_hook fallback", () => {
   });
 
   it("skips Codex tool boundaries with missing stable IDs before launching the CLI", () => {
-    const wrapperPath = path.resolve(
-      "base/adapters/codex/hooks/work-post-tool-use.mjs",
-    );
+    const wrapperPath = repoPath("base/adapters/codex/hooks/work-post-tool-use.mjs");
     for (const payload of [
       { session_id: "session-1", tool_name: "Bash", tool_use_id: "tool-1" },
       {
@@ -526,9 +521,7 @@ describe("codex executable_hook fallback", () => {
       "utf8",
     );
     fs.chmodSync(shim, 0o755);
-    const wrapperPath = path.resolve(
-      "base/adapters/codex/hooks/work-post-tool-use.mjs",
-    );
+    const wrapperPath = repoPath("base/adapters/codex/hooks/work-post-tool-use.mjs");
     const result = spawnSync(process.execPath, [wrapperPath], {
       cwd: projectRoot,
       env: { ...process.env, PATH: binDir },
@@ -548,9 +541,7 @@ describe("codex executable_hook fallback", () => {
 
   it("fails open and UI-silent when the Codex boundary CLI is unavailable", () => {
     const projectRoot = tmpDir("anamnesis-codex-work-boundary-missing-");
-    const wrapperPath = path.resolve(
-      "base/adapters/codex/hooks/work-post-tool-use.mjs",
-    );
+    const wrapperPath = repoPath("base/adapters/codex/hooks/work-post-tool-use.mjs");
     const result = spawnSync(process.execPath, [wrapperPath], {
       cwd: projectRoot,
       env: { CODEX_PROJECT_DIR: projectRoot, PATH: "" },
@@ -570,9 +561,7 @@ describe("codex executable_hook fallback", () => {
   it("forwards exact UserPromptSubmit bytes for quoted flow-map capture policy", () => {
     const projectRoot = tmpDir("anamnesis-codex-work-prompt-");
     const shimPath = path.join(projectRoot, "anamnesis-shim.mjs");
-    const wrapperPath = path.resolve(
-      "base/adapters/codex/hooks/work-user-prompt.mjs",
-    );
+    const wrapperPath = repoPath("base/adapters/codex/hooks/work-user-prompt.mjs");
     const input = Buffer.from(
       `${JSON.stringify({
         cwd: projectRoot,
@@ -645,7 +634,7 @@ describe("codex executable_hook fallback", () => {
 
     const result = spawnSync(
       process.execPath,
-      [path.resolve("base/adapters/codex/hooks/work-user-prompt.mjs")],
+      [repoPath("base/adapters/codex/hooks/work-user-prompt.mjs")],
       {
         cwd: projectRoot,
         env: { ...process.env, ANAMNESIS_BIN: shimPath },
@@ -667,9 +656,7 @@ describe("codex executable_hook fallback", () => {
 
   it("fails open with sanitized output when the Work CLI is unavailable", () => {
     const projectRoot = tmpDir("anamnesis-codex-work-prompt-missing-");
-    const wrapperPath = path.resolve(
-      "base/adapters/codex/hooks/work-user-prompt.mjs",
-    );
+    const wrapperPath = repoPath("base/adapters/codex/hooks/work-user-prompt.mjs");
     const input = `${JSON.stringify({
       cwd: projectRoot,
       hook_event_name: "UserPromptSubmit",
@@ -716,8 +703,14 @@ describe("codex executable_hook fallback", () => {
       path.join(projectRoot, "Agentfile"),
       codexAgentfile("work_prompt_capture:\n  preset: bounded"),
     );
-    const wrapperPath = path.resolve(
-      "base/adapters/codex/hooks/work-user-prompt.mjs",
+    const wrapperPath = path.join(
+      projectRoot,
+      ".anamnesis/codex-native-hooks/work-user-prompt.mjs",
+    );
+    fs.mkdirSync(path.dirname(wrapperPath), { recursive: true });
+    fs.copyFileSync(
+      repoPath("base/adapters/codex/hooks/work-user-prompt.mjs"),
+      wrapperPath,
     );
 
     const result = spawnSync(process.execPath, [wrapperPath], {
@@ -747,9 +740,7 @@ describe("codex executable_hook fallback", () => {
   it("returns empty hook JSON when the Work CLI emits no briefing", () => {
     const projectRoot = tmpDir("anamnesis-codex-work-prompt-empty-");
     const shimPath = path.join(projectRoot, "anamnesis-shim.mjs");
-    const wrapperPath = path.resolve(
-      "base/adapters/codex/hooks/work-user-prompt.mjs",
-    );
+    const wrapperPath = repoPath("base/adapters/codex/hooks/work-user-prompt.mjs");
     const input = `${JSON.stringify({
       cwd: projectRoot,
       hook_event_name: "UserPromptSubmit",
@@ -805,7 +796,7 @@ describe("codex executable_hook fallback", () => {
 
     const result = spawnSync(
       process.execPath,
-      [path.resolve("base/adapters/codex/hooks/work-user-prompt.mjs")],
+      [repoPath("base/adapters/codex/hooks/work-user-prompt.mjs")],
       {
         cwd: projectRoot,
         env: {
@@ -927,7 +918,7 @@ describe("codex executable_hook fallback", () => {
 
       const result = spawnSync(
         process.execPath,
-        [path.resolve("base/adapters/codex/hooks/work-user-prompt.mjs")],
+        [repoPath("base/adapters/codex/hooks/work-user-prompt.mjs")],
         {
           cwd: projectRoot,
           env: { ...process.env, ANAMNESIS_BIN: shimPath },
@@ -964,7 +955,7 @@ describe("codex executable_hook fallback", () => {
 
     const result = spawnSync(
       process.execPath,
-      [path.resolve("base/adapters/codex/hooks/work-user-prompt.mjs")],
+      [repoPath("base/adapters/codex/hooks/work-user-prompt.mjs")],
       {
         cwd: projectRoot,
         env: {
@@ -999,7 +990,7 @@ describe("codex executable_hook fallback", () => {
 
     const result = spawnSync(
       process.execPath,
-      [path.resolve("base/adapters/codex/hooks/work-user-prompt.mjs")],
+      [repoPath("base/adapters/codex/hooks/work-user-prompt.mjs")],
       {
         cwd: projectRoot,
         env: { ...process.env, ANAMNESIS_BIN: shimPath },
@@ -1030,7 +1021,7 @@ describe("codex executable_hook fallback", () => {
 
     const result = spawnSync(
       process.execPath,
-      [path.resolve("base/adapters/codex/hooks/work-user-prompt.mjs")],
+      [repoPath("base/adapters/codex/hooks/work-user-prompt.mjs")],
       {
         cwd: projectRoot,
         env: {
@@ -1069,7 +1060,7 @@ describe("codex executable_hook fallback", () => {
 
     const result = spawnSync(
       process.execPath,
-      [path.resolve("base/adapters/codex/hooks/work-user-prompt.mjs")],
+      [repoPath("base/adapters/codex/hooks/work-user-prompt.mjs")],
       {
         cwd: projectRoot,
         env: { ...process.env, ANAMNESIS_BIN: shimPath },
@@ -1105,7 +1096,7 @@ describe("codex executable_hook fallback", () => {
 
     const result = spawnSync(
       process.execPath,
-      [path.resolve("base/adapters/codex/hooks/work-user-prompt.mjs")],
+      [repoPath("base/adapters/codex/hooks/work-user-prompt.mjs")],
       {
         cwd: projectRoot,
         env: { ...process.env, ANAMNESIS_BIN: shimPath },
@@ -1146,7 +1137,7 @@ describe("codex executable_hook fallback", () => {
 
     const result = spawnSync(
       process.execPath,
-      [path.resolve("base/adapters/codex/hooks/work-user-prompt.mjs")],
+      [repoPath("base/adapters/codex/hooks/work-user-prompt.mjs")],
       {
         cwd: projectRoot,
         env: { ...process.env, ANAMNESIS_BIN: shimPath },
@@ -1197,7 +1188,7 @@ describe("codex executable_hook fallback", () => {
       "#!/bin/bash\necho ontology\n",
     );
     fs.copyFileSync(
-      path.resolve("base/adapters/codex/hooks/session-start.mjs"),
+      repoPath("base/adapters/codex/hooks/session-start.mjs"),
       path.join(fragmentDir, "adapters/codex/hooks/session-start.mjs"),
     );
     const fragment: FragmentDefinition = {
@@ -1323,9 +1314,7 @@ describe("codex executable_hook fallback", () => {
       "utf8",
     );
 
-    const wrapperPath = path.resolve(
-      "base/adapters/codex/hooks/session-start.mjs",
-    );
+    const wrapperPath = repoPath("base/adapters/codex/hooks/session-start.mjs");
     const compact = spawnSync(process.execPath, [wrapperPath], {
       cwd: projectRoot,
       input: JSON.stringify({
@@ -1399,9 +1388,7 @@ describe("codex executable_hook fallback", () => {
       "utf8",
     );
 
-    const wrapperPath = path.resolve(
-      "base/adapters/codex/hooks/session-start.mjs",
-    );
+    const wrapperPath = repoPath("base/adapters/codex/hooks/session-start.mjs");
     const compact = spawnSync(process.execPath, [wrapperPath], {
       cwd: projectRoot,
       input: JSON.stringify({
@@ -1456,9 +1443,7 @@ describe("codex executable_hook fallback", () => {
       new Date("2026-06-03T00:00:00.000Z"),
     );
 
-    const wrapperPath = path.resolve(
-      "base/adapters/codex/hooks/session-start.mjs",
-    );
+    const wrapperPath = repoPath("base/adapters/codex/hooks/session-start.mjs");
     const compact = spawnSync(process.execPath, [wrapperPath], {
       cwd: projectRoot,
       input: JSON.stringify({
@@ -1680,6 +1665,80 @@ describe("codex executable_hook fallback", () => {
     expect(
       fs.readFileSync(path.join(projectRoot, ".probe/targets"), "utf8"),
     ).toBe("prisma/schema.prisma\n");
+  });
+
+  it("runs the shell script of the wrapper's own project when payload cwd is another repository", () => {
+    const projectRoot = tmpDir("anamnesis-codex-native-wrapper-own-");
+    const outside = tmpDir("anamnesis-codex-native-wrapper-outside-");
+    fs.writeFileSync(
+      path.join(fragmentDir, "adapters/claude-code/hooks/x.sh"),
+      [
+        "#!/bin/bash",
+        'mkdir -p "$CLAUDE_PROJECT_DIR/.probe"',
+        'printf "own\\n" >> "$CLAUDE_PROJECT_DIR/.probe/ran"',
+        "",
+      ].join("\n"),
+    );
+    const fragment: FragmentDefinition = {
+      id: "myfrag",
+      version: 1,
+      requires: [],
+      conflicts: [],
+      owns: [],
+      capabilities: [],
+    };
+    const actions = executableHookRenderer.plan(
+      {
+        type: "executable_hook",
+        event: "PostToolUse:Edit",
+        source: "adapters/claude-code/hooks/x.sh",
+        adapters_supported: ["codex"],
+      },
+      makeContext(fragmentDir, fragment, ".", projectRoot),
+    );
+    let scriptPath = "";
+    for (const action of actions) {
+      if (action.kind !== "file") continue;
+      const target = path.join(projectRoot, action.path);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, action.content, "utf8");
+      if (action.mode) fs.chmodSync(target, action.mode);
+      if (action.path.endsWith(".sh")) scriptPath = action.path;
+    }
+    expect(scriptPath).not.toBe("");
+    const outsideScript = path.join(outside, scriptPath);
+    fs.mkdirSync(path.dirname(outsideScript), { recursive: true });
+    fs.writeFileSync(
+      outsideScript,
+      `#!/bin/bash\nprintf "outside\\n" >> '${path.join(outside, "outside-ran")}'\n`,
+    );
+    fs.chmodSync(outsideScript, 0o755);
+
+    const result = spawnSync(
+      process.execPath,
+      [
+        path.join(
+          projectRoot,
+          ".anamnesis/codex-native-hooks/myfrag-PostToolUse-Edit-x.mjs",
+        ),
+      ],
+      {
+        cwd: projectRoot,
+        input: JSON.stringify({
+          cwd: outside,
+          hook_event_name: "PostToolUse",
+          tool_name: "Edit",
+          tool_input: { file_path: "a.txt" },
+        }),
+        encoding: "utf8",
+      },
+    );
+
+    expect(result.status, result.stderr).toBe(0);
+    expect(fs.existsSync(path.join(outside, "outside-ran"))).toBe(false);
+    expect(fs.readFileSync(path.join(outside, ".probe/ran"), "utf8")).toBe(
+      "own\n",
+    );
   });
 
   it("scopes target file to sub-scope when scopePath given", () => {

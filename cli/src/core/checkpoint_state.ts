@@ -141,7 +141,11 @@ export function writeCheckpointSessionState(
 }
 
 const briefingPendingSchema = z
-	.object({ turn: z.string(), injected_at: z.string() })
+	.object({
+		turn: z.string(),
+		injected_at: z.string(),
+		expires_at: z.string().optional(),
+	})
 	.strict();
 
 export type BriefingPending = z.infer<typeof briefingPendingSchema>;
@@ -192,6 +196,74 @@ export function takeBriefingPending(
 	try {
 		const parsed = briefingPendingSchema.safeParse(JSON.parse(raw));
 		return parsed.success ? parsed.data : null;
+	} catch {
+		return null;
+	}
+}
+
+const BRIEFING_PENDING_FILE = /^briefing-[0-9a-f]+\.json$/u;
+const BRIEFING_PENDING_SCRATCH = /^briefing-[0-9a-f]+\.json\.\d+\.(tmp|take)$/u;
+const BRIEFING_SCRATCH_MAX_AGE_MS = 60 * 60_000;
+
+export function discardBriefingPending(stateRoot: string, key: string): void {
+	fs.rmSync(briefingPendingPath(stateRoot, key), { force: true });
+}
+
+export function pruneBriefingPending(
+	stateRoot: string,
+	nowMs: number,
+	fallbackMaxAgeMs: number,
+): void {
+	const dir = checkpointStateDir(stateRoot);
+	let names: string[];
+	try {
+		names = fs.readdirSync(dir);
+	} catch {
+		return;
+	}
+	for (const name of names) {
+		const file = path.join(dir, name);
+		try {
+			if (BRIEFING_PENDING_FILE.test(name)) {
+				prunePendingFile(file, nowMs, fallbackMaxAgeMs);
+			} else if (BRIEFING_PENDING_SCRATCH.test(name)) {
+				const stat = fs.statSync(file);
+				// comment: rename keeps mtime, so a fresh .take of an old pending file is aged by ctime.
+				const changedMs = Math.max(stat.mtimeMs, stat.ctimeMs);
+				if (nowMs - changedMs >= BRIEFING_SCRATCH_MAX_AGE_MS) {
+					fs.rmSync(file, { force: true });
+				}
+			}
+		} catch {}
+	}
+}
+
+function prunePendingFile(
+	file: string,
+	nowMs: number,
+	fallbackMaxAgeMs: number,
+): void {
+	const before = fs.statSync(file);
+	const expiresMs = pendingExpiresMs(file);
+	const expired =
+		expiresMs === null
+			? nowMs - before.mtimeMs >= fallbackMaxAgeMs
+			: nowMs >= expiresMs;
+	if (!expired) return;
+	const after = fs.statSync(file);
+	// comment: a session that rewrote the file after the read keeps its new file.
+	if (after.ino !== before.ino || after.mtimeMs !== before.mtimeMs) return;
+	fs.rmSync(file, { force: true });
+}
+
+function pendingExpiresMs(file: string): number | null {
+	try {
+		const parsed = briefingPendingSchema.safeParse(
+			JSON.parse(fs.readFileSync(file, "utf8")),
+		);
+		if (!parsed.success || parsed.data.expires_at === undefined) return null;
+		const expiresMs = Date.parse(parsed.data.expires_at);
+		return Number.isFinite(expiresMs) ? expiresMs : null;
 	} catch {
 		return null;
 	}

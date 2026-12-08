@@ -220,9 +220,7 @@ export function validateWorkEventAppend(
 	}
 	if (parsed.kind === "work_lifecycle_changed") {
 		if (!closeAuthoritySourceIsBound(state, parsed.payload)) {
-			throw new Error(
-				"Work close authority source must be referenced by the current contract",
-			);
+			throw new Error(workCloseAuthoritySourceError(parsed.payload.lifecycle));
 		}
 		assertLifecycleClosureReady(state, parsed.payload);
 		if (state.terminal_history) {
@@ -441,7 +439,7 @@ function typedState(records: readonly WorkLedgerRecord[]): {
 					throw new Error("invalid typed Work lifecycle execution basis");
 				if (!closeAuthoritySourceIsBound(state, parsed.payload))
 					throw new Error(
-						"Work close authority source must be referenced by the current contract",
+						workCloseAuthoritySourceError(parsed.payload.lifecycle),
 					);
 				assertLifecycleClosureReady(state, parsed.payload);
 				if (state.terminal_history)
@@ -548,6 +546,14 @@ export function isWorkCloseAuthoritySourceBound(
 				source_event_id: sourceEventId,
 			})
 		: false;
+}
+
+export function workCloseAuthoritySourceError(
+	lifecycle: WorkLifecyclePayload["lifecycle"],
+): string {
+	return lifecycle === WorkCloseLifecycle.Abandoned
+		? "Work close authority source_event_id must be a source referenced by the current contract or the waiver source of a current requirement"
+		: "Work close authority source_event_id must be a source referenced by the current contract; a requirement waiver source is accepted only for lifecycle abandoned";
 }
 
 function assertLifecycleClosureReady(

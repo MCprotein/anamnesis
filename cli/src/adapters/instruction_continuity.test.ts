@@ -15,6 +15,7 @@ import {
 import { registerClaudeCode } from "./claude-code/index.js";
 import { registerCodex } from "./codex/index.js";
 import { registerCursor } from "./cursor/index.js";
+import { repoPath } from "../util/repo_root.test-support.js";
 
 const SETTINGS = {
   ontology_file: "system_graph.yaml",
@@ -23,7 +24,7 @@ const SETTINGS = {
 };
 
 function renderBase(adapter: ToolName): RenderAction[] {
-  const libraryRoot = process.cwd();
+  const libraryRoot = repoPath();
   const fragment = loadBaseFragment(libraryRoot);
   expect(fragment).not.toBeNull();
 
@@ -154,7 +155,7 @@ describe("Claude startup source retrieval guidance", () => {
         fs.writeFileSync(path.join(root, "system_graph.yaml"), "description: ORIGINAL_SOURCE_BODY\n");
         fs.writeFileSync(path.join(root, ".anamnesis/handoff/active.md"), "# Active handoff index\n\n## Notes\nORIGINAL_SOURCE_BODY\n");
         for (const mode of ["compact", "full"]) {
-          const result = spawnSync("bash", [path.resolve("base/adapters/claude-code/hooks", hook)], {
+          const result = spawnSync("bash", [repoPath("base/adapters/claude-code/hooks", hook)], {
             cwd: root,
             env: { ...process.env, CLAUDE_PROJECT_DIR: root, ANAMNESIS_SESSION_CONTEXT_MODE: mode },
             encoding: "utf8",

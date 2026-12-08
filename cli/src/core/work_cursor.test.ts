@@ -19,6 +19,7 @@ import {
 } from "./work_cursor.js";
 import { WorkDurability } from "./work_durability.js";
 import { resolveWorkStateRoot } from "./work_storage.js";
+import { repoPath } from "../util/repo_root.test-support.js";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -52,7 +53,7 @@ function concurrentCursorWrite(
 	value: WorkCursor,
 	expectedCursorRevision: number,
 ): Promise<{ code: number | null; stderr: string }> {
-	const modulePath = path.resolve("cli/src/core/work_cursor.ts");
+	const modulePath = repoPath("cli/src/core/work_cursor.ts");
 	const script = `
 		import { writeWorkCursorAtomic } from ${JSON.stringify(modulePath)};
 		const cursor = JSON.parse(process.env.CURSOR_JSON);
@@ -63,8 +64,8 @@ function concurrentCursorWrite(
 		});
 	`;
 	return new Promise((resolve) => {
-		const child = spawn(path.resolve("node_modules/.bin/tsx"), ["-e", script], {
-			cwd: path.resolve("."),
+		const child = spawn(repoPath("node_modules/.bin/tsx"), ["-e", script], {
+			cwd: repoPath(),
 			env: {
 				...process.env,
 				STATE_ROOT: stateRoot,

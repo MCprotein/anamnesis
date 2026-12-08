@@ -873,6 +873,90 @@ describe("checkpoint Stop", () => {
 		expect(offStop.reason).toBe(CheckpointStopReason.StopContinueOff);
 	});
 
+	it("removes the pending report when stop_continue is turned off before Stop, but not when the checkpoint is off", () => {
+		for (const [settings, reason, kept] of [
+			[
+				{ ...stopOn, stop_continue: false },
+				CheckpointStopReason.StopContinueOff,
+				false,
+			],
+			[{ ...stopOn, enabled: false }, CheckpointStopReason.Disabled, true],
+		] as const) {
+			const { root, env } = fixture(stopOn);
+			injectInTurn(root, env);
+			expect(pendingExists(root)).toBe(true);
+			fs.writeFileSync(
+				path.join(env.ANAMNESIS_HOME!, "settings.yaml"),
+				YAML.stringify({ checkpoint: settings }),
+			);
+			const result = stop(
+				root,
+				env,
+				{ briefing_present: false },
+				afterInjection,
+			);
+			expect(result.decision).toBe(CheckpointStopDecision.Allow);
+			expect(result.reason).toBe(reason);
+			expect(pendingExists(root)).toBe(kept);
+		}
+	});
+
+	it("prunes pending reports that no Stop consumed once they pass the age limit", () => {
+		const { root, env } = fixture(stopOn);
+		const dir = path.join(resolveWorkStateRoot(root).state_root, "checkpoints");
+		const hour = 60 * 60_000;
+		const now = Date.now();
+		const iso = (ms: number): string => new Date(ms).toISOString();
+		batch(root, env, iso(now - 48 * hour));
+		const pending = (name: string, expiresAt: number | null): string => {
+			const file = path.join(dir, `briefing-${name.repeat(64)}.json`);
+			fs.writeFileSync(
+				file,
+				JSON.stringify({
+					turn: "sha256:x",
+					injected_at: iso(now - 25 * hour),
+					...(expiresAt === null ? {} : { expires_at: iso(expiresAt) }),
+				}),
+			);
+			return file;
+		};
+		const legacyStale = pending("a", null);
+		const legacyFresh = pending("b", null);
+		const longInterval = pending("c", now + 48 * hour);
+		const expired = pending("d", now - 60_000);
+		const renamedTake = path.join(
+			dir,
+			`briefing-${"e".repeat(64)}.json.1.take`,
+		);
+		const unrelated = path.join(dir, "other.json");
+		fs.writeFileSync(renamedTake, "{}");
+		fs.writeFileSync(unrelated, "{}");
+		for (const [file, age] of [
+			[legacyStale, 25 * hour],
+			[legacyFresh, hour],
+			[longInterval, 25 * hour],
+			[expired, hour],
+			[renamedTake, 48 * hour],
+			[unrelated, 48 * hour],
+		] as const) {
+			fs.utimesSync(file, new Date(now - age), new Date(now - age));
+		}
+		expect(batch(root, env, iso(now)).checkpoint).toBe(
+			CheckpointBatchStatus.Injected,
+		);
+		expect(fs.existsSync(legacyStale)).toBe(false);
+		expect(fs.existsSync(expired)).toBe(false);
+		expect(fs.existsSync(legacyFresh)).toBe(true);
+		expect(fs.existsSync(longInterval)).toBe(true);
+		expect(fs.existsSync(renamedTake)).toBe(true);
+		expect(fs.existsSync(unrelated)).toBe(true);
+		expect(JSON.parse(fs.readFileSync(pendingPath(root), "utf8"))).toEqual({
+			turn: expect.any(String),
+			injected_at: iso(now),
+			expires_at: iso(now + 24 * hour),
+		});
+	});
+
 	function pendingPath(root: string): string {
 		return briefingPendingPath(
 			resolveWorkStateRoot(root).state_root,

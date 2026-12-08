@@ -7,6 +7,7 @@ import * as path from "node:path";
 import { executableHookRenderer } from "./executable_hook.js";
 import { RenderError, type RenderContext } from "../../core/render.js";
 import type { FragmentDefinition } from "../../core/fragments.js";
+import { repoPath } from "../../util/repo_root.test-support.js";
 
 function tmpDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), "anamnesis-hook-"));
@@ -183,9 +184,7 @@ describe("executableHookRenderer (claude-code)", () => {
   it("sanitizes Claude PostToolBatch and filters read-only calls", () => {
     const projectRoot = tmpDir();
     const shimPath = path.join(projectRoot, "anamnesis-shim.mjs");
-    const hook = path.resolve(
-      "base/adapters/claude-code/hooks/work-post-tool-batch.mjs",
-    );
+    const hook = repoPath("base/adapters/claude-code/hooks/work-post-tool-batch.mjs");
     fs.writeFileSync(
       shimPath,
       [
@@ -229,9 +228,7 @@ describe("executableHookRenderer (claude-code)", () => {
   });
 
   it("skips Claude subagent and read-only batches without launching the CLI", () => {
-    const hook = path.resolve(
-      "base/adapters/claude-code/hooks/work-post-tool-batch.mjs",
-    );
+    const hook = repoPath("base/adapters/claude-code/hooks/work-post-tool-batch.mjs");
     for (const payload of [
       {
         agent_id: "child-1",
@@ -251,9 +248,7 @@ describe("executableHookRenderer (claude-code)", () => {
   });
 
   it("skips Claude batches with missing stable IDs before launching the CLI", () => {
-    const hook = path.resolve(
-      "base/adapters/claude-code/hooks/work-post-tool-batch.mjs",
-    );
+    const hook = repoPath("base/adapters/claude-code/hooks/work-post-tool-batch.mjs");
     for (const payload of [
       {
         session_id: "session-c",
@@ -288,9 +283,7 @@ describe("executableHookRenderer (claude-code)", () => {
       "utf8",
     );
     fs.chmodSync(shim, 0o755);
-    const hook = path.resolve(
-      "base/adapters/claude-code/hooks/work-post-tool-batch.mjs",
-    );
+    const hook = repoPath("base/adapters/claude-code/hooks/work-post-tool-batch.mjs");
     const result = spawnSync(process.execPath, [hook], {
       cwd: projectRoot,
       env: { ...process.env, PATH: binDir, ANAMNESIS_HOME: tmpDir() },
@@ -328,9 +321,7 @@ describe("executableHookRenderer (claude-code)", () => {
       "utf8",
     );
     fs.chmodSync(shimPath, 0o755);
-    const hook = path.resolve(
-      "base/adapters/claude-code/hooks/work-post-tool-batch.mjs",
-    );
+    const hook = repoPath("base/adapters/claude-code/hooks/work-post-tool-batch.mjs");
     const result = spawnSync(process.execPath, [hook], {
       cwd: projectRoot,
       env: {
@@ -383,9 +374,7 @@ describe("executableHookRenderer (claude-code)", () => {
         next_probe_at: new Date(now + 600_000).toISOString(),
       }),
     );
-    const hook = path.resolve(
-      "base/adapters/claude-code/hooks/work-post-tool-batch.mjs",
-    );
+    const hook = repoPath("base/adapters/claude-code/hooks/work-post-tool-batch.mjs");
     const run = () =>
       spawnSync(process.execPath, [hook], {
         cwd: projectRoot,
@@ -413,9 +402,7 @@ describe("executableHookRenderer (claude-code)", () => {
 
   it("fails open and UI-silent when the Claude boundary CLI is unavailable", () => {
     const projectRoot = tmpDir();
-    const hook = path.resolve(
-      "base/adapters/claude-code/hooks/work-post-tool-batch.mjs",
-    );
+    const hook = repoPath("base/adapters/claude-code/hooks/work-post-tool-batch.mjs");
     const result = spawnSync(process.execPath, [hook], {
       cwd: projectRoot,
       env: { CLAUDE_PROJECT_DIR: projectRoot, PATH: "" },
@@ -434,9 +421,7 @@ describe("executableHookRenderer (claude-code)", () => {
   it("forwards exact Claude stdin bytes for quoted flow-map capture policy", () => {
     const projectRoot = tmpDir();
     const shimPath = path.join(projectRoot, "anamnesis-shim.mjs");
-    const hook = path.resolve(
-      "base/adapters/claude-code/hooks/work-briefing.sh",
-    );
+    const hook = repoPath("base/adapters/claude-code/hooks/work-briefing.sh");
     const input = Buffer.from(
       `${JSON.stringify({
         cwd: projectRoot,
@@ -503,7 +488,7 @@ describe("executableHookRenderer (claude-code)", () => {
 
     const result = spawnSync(
       "bash",
-      [path.resolve("base/adapters/claude-code/hooks/work-briefing.sh")],
+      [repoPath("base/adapters/claude-code/hooks/work-briefing.sh")],
       {
         cwd: projectRoot,
         env: {
@@ -545,7 +530,7 @@ describe("executableHookRenderer (claude-code)", () => {
 
     const result = spawnSync(
       "bash",
-      [path.resolve("base/adapters/claude-code/hooks/work-briefing.sh")],
+      [repoPath("base/adapters/claude-code/hooks/work-briefing.sh")],
       {
         cwd: projectRoot,
         env: {
@@ -570,9 +555,7 @@ describe("executableHookRenderer (claude-code)", () => {
   it("fails open without leaking Claude Work command stderr or prompt", () => {
     const projectRoot = tmpDir();
     const shimPath = path.join(projectRoot, "anamnesis-shim.mjs");
-    const hook = path.resolve(
-      "base/adapters/claude-code/hooks/work-briefing.sh",
-    );
+    const hook = repoPath("base/adapters/claude-code/hooks/work-briefing.sh");
     const input = `${JSON.stringify({
       cwd: projectRoot,
       hook_event_name: "UserPromptSubmit",
@@ -632,7 +615,7 @@ describe("executableHookRenderer (claude-code)", () => {
 
     const result = spawnSync(
       "bash",
-      [path.resolve("base/adapters/claude-code/hooks/work-briefing.sh")],
+      [repoPath("base/adapters/claude-code/hooks/work-briefing.sh")],
       {
         cwd: projectRoot,
         env: {
@@ -757,7 +740,7 @@ describe("executableHookRenderer (claude-code)", () => {
 
       const result = spawnSync(
         "bash",
-        [path.resolve("base/adapters/claude-code/hooks/work-briefing.sh")],
+        [repoPath("base/adapters/claude-code/hooks/work-briefing.sh")],
         {
           cwd: projectRoot,
           env: {
@@ -798,7 +781,7 @@ describe("executableHookRenderer (claude-code)", () => {
 
     const result = spawnSync(
       "bash",
-      [path.resolve("base/adapters/claude-code/hooks/work-briefing.sh")],
+      [repoPath("base/adapters/claude-code/hooks/work-briefing.sh")],
       {
         cwd: projectRoot,
         env: {
@@ -834,7 +817,7 @@ describe("executableHookRenderer (claude-code)", () => {
 
     const result = spawnSync(
       "bash",
-      [path.resolve("base/adapters/claude-code/hooks/work-briefing.sh")],
+      [repoPath("base/adapters/claude-code/hooks/work-briefing.sh")],
       {
         cwd: projectRoot,
         env: {
@@ -869,7 +852,7 @@ describe("executableHookRenderer (claude-code)", () => {
 
     const result = spawnSync(
       "bash",
-      [path.resolve("base/adapters/claude-code/hooks/work-briefing.sh")],
+      [repoPath("base/adapters/claude-code/hooks/work-briefing.sh")],
       {
         cwd: projectRoot,
         env: {
@@ -909,7 +892,7 @@ describe("executableHookRenderer (claude-code)", () => {
 
     const result = spawnSync(
       "bash",
-      [path.resolve("base/adapters/claude-code/hooks/work-briefing.sh")],
+      [repoPath("base/adapters/claude-code/hooks/work-briefing.sh")],
       {
         cwd: projectRoot,
         env: {
@@ -949,7 +932,7 @@ describe("executableHookRenderer (claude-code)", () => {
 
     const result = spawnSync(
       "bash",
-      [path.resolve("base/adapters/claude-code/hooks/work-briefing.sh")],
+      [repoPath("base/adapters/claude-code/hooks/work-briefing.sh")],
       {
         cwd: projectRoot,
         env: {
@@ -995,7 +978,7 @@ describe("executableHookRenderer (claude-code)", () => {
 
     const result = spawnSync(
       "bash",
-      [path.resolve("base/adapters/claude-code/hooks/work-briefing.sh")],
+      [repoPath("base/adapters/claude-code/hooks/work-briefing.sh")],
       {
         cwd: projectRoot,
         env: {
@@ -1065,9 +1048,7 @@ describe("executableHookRenderer (claude-code)", () => {
       path.join(projectRoot, "system_graph.yaml"),
     );
 
-    const hook = path.resolve(
-      "base/adapters/claude-code/hooks/inject-ontology.sh",
-    );
+    const hook = repoPath("base/adapters/claude-code/hooks/inject-ontology.sh");
     const result = spawnSync("bash", [hook], {
       cwd: projectRoot,
       env: { ...process.env, CLAUDE_PROJECT_DIR: projectRoot },
@@ -1146,7 +1127,7 @@ describe("executableHookRenderer (claude-code)", () => {
       "utf8",
     );
 
-    const hook = path.resolve("base/adapters/claude-code/hooks/inject-handoff.sh");
+    const hook = repoPath("base/adapters/claude-code/hooks/inject-handoff.sh");
     const compact = spawnSync("bash", [hook], {
       cwd: projectRoot,
       env: { ...process.env, CLAUDE_PROJECT_DIR: projectRoot },
@@ -1203,7 +1184,7 @@ describe("executableHookRenderer (claude-code)", () => {
       "utf8",
     );
 
-    const hook = path.resolve("base/adapters/claude-code/hooks/inject-handoff.sh");
+    const hook = repoPath("base/adapters/claude-code/hooks/inject-handoff.sh");
     const compact = spawnSync("bash", [hook], {
       cwd: projectRoot,
       env: { ...process.env, CLAUDE_PROJECT_DIR: projectRoot },
@@ -1257,7 +1238,7 @@ describe("executableHookRenderer (claude-code)", () => {
       new Date("2026-06-03T00:00:00.000Z"),
     );
 
-    const hook = path.resolve("base/adapters/claude-code/hooks/inject-handoff.sh");
+    const hook = repoPath("base/adapters/claude-code/hooks/inject-handoff.sh");
     const compact = spawnSync("bash", [hook], {
       cwd: projectRoot,
       env: { ...process.env, CLAUDE_PROJECT_DIR: projectRoot },
@@ -1287,9 +1268,7 @@ describe("executableHookRenderer (claude-code)", () => {
 
     fs.writeFileSync(path.join(projectRoot, "first.txt"), "dirty\n", "utf8");
 
-    const hook = path.resolve(
-      "base/adapters/claude-code/hooks/handoff-reminder.sh",
-    );
+    const hook = repoPath("base/adapters/claude-code/hooks/handoff-reminder.sh");
     const runHook = () =>
       spawnSync("bash", [hook], {
         cwd: projectRoot,
@@ -1363,9 +1342,7 @@ describe("executableHookRenderer (claude-code)", () => {
       fs.writeFileSync(file, "dirty\n", "utf8");
       fs.utimesSync(file, oldTime, oldTime);
     }
-    const hook = path.resolve(
-      "base/adapters/claude-code/hooks/handoff-reminder.sh",
-    );
+    const hook = repoPath("base/adapters/claude-code/hooks/handoff-reminder.sh");
     const result = spawnSync("bash", [hook], {
       cwd: projectRoot,
       env: { ...process.env, CLAUDE_PROJECT_DIR: projectRoot },
@@ -1384,9 +1361,7 @@ describe("executableHookRenderer (claude-code)", () => {
       spawnSync("git", ["init"], { cwd: projectRoot, encoding: "utf8" }).status,
     ).toBe(0);
     fs.writeFileSync(path.join(projectRoot, "codex.txt"), "dirty\n", "utf8");
-    const hook = path.resolve(
-      "base/adapters/claude-code/hooks/handoff-reminder.sh",
-    );
+    const hook = repoPath("base/adapters/claude-code/hooks/handoff-reminder.sh");
     const result = spawnSync("bash", [hook], {
       cwd: projectRoot,
       env: {
@@ -1412,9 +1387,7 @@ describe("executableHookRenderer (claude-code)", () => {
     for (let i = 0; i < 9; i += 1) {
       fs.writeFileSync(path.join(projectRoot, `dirty-${i}.txt`), "x\n", "utf8");
     }
-    const hook = path.resolve(
-      "base/adapters/claude-code/hooks/remind-uncommitted.sh",
-    );
+    const hook = repoPath("base/adapters/claude-code/hooks/remind-uncommitted.sh");
     const run = (env: Record<string, string>) =>
       spawnSync("bash", [hook], {
         cwd: projectRoot,
@@ -1441,9 +1414,7 @@ describe("executableHookRenderer (claude-code)", () => {
     if (process.platform === "win32") return;
 
     const projectRoot = workStateRepo();
-    const hook = path.resolve(
-      "base/adapters/claude-code/hooks/handoff-reminder.sh",
-    );
+    const hook = repoPath("base/adapters/claude-code/hooks/handoff-reminder.sh");
     const run = (env: Record<string, string> = {}): SpawnSyncReturns<string> =>
       spawnSync("bash", [hook], {
         cwd: projectRoot,
@@ -1479,9 +1450,7 @@ describe("executableHookRenderer (claude-code)", () => {
     for (let i = 0; i < 9; i += 1) {
       writeWorkState(projectRoot, `entry-${i}`, `w${i}`);
     }
-    const hook = path.resolve(
-      "base/adapters/claude-code/hooks/remind-uncommitted.sh",
-    );
+    const hook = repoPath("base/adapters/claude-code/hooks/remind-uncommitted.sh");
     const run = (): SpawnSyncReturns<string> =>
       spawnSync("bash", [hook], {
         cwd: projectRoot,
@@ -1537,9 +1506,7 @@ function writeWorkState(projectRoot: string, line: string, workId = "w1"): void 
 }
 
 describe("work-checkpoint-stop.mjs (claude-code)", () => {
-  const hook = path.resolve(
-    "base/adapters/claude-code/hooks/work-checkpoint-stop.mjs",
-  );
+  const hook = repoPath("base/adapters/claude-code/hooks/work-checkpoint-stop.mjs");
 
   function setup(policy: string | null): {
     projectRoot: string;

@@ -18,12 +18,14 @@ import {
 } from "node:fs";
 import {
   delimiter,
+  dirname,
   isAbsolute,
   join,
   relative,
   resolve,
   sep,
 } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const MAX_FILE_BYTES = 256 * 1024;
 const MAX_TOTAL_BYTES = 768 * 1024;
@@ -87,26 +89,32 @@ function isExecutable(candidate) {
 
 function findOnPath(name) {
   for (const entry of (process.env.PATH ?? "").split(delimiter)) {
-    if (!entry) continue;
+    if (!entry || !isAbsolute(entry)) continue;
     const candidate = join(entry, name);
     if (isExecutable(candidate)) return candidate;
   }
   return "";
 }
 
-function findExecutable(projectRoot) {
+// comment: payload.cwd and CODEX_PROJECT_DIR may be outside; a local CLI comes from this hook's project.
+function trustedExecutableRoot() {
+  return resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+}
+
+function findExecutable(trustedRoot) {
   const explicit = process.env.ANAMNESIS_BIN ?? "";
   if (explicit && isAbsolute(explicit) && isExecutable(explicit)) {
     return explicit;
   }
   const fromPath = findOnPath("anamnesis");
   if (fromPath) return fromPath;
-  const local = join(projectRoot, "node_modules", ".bin", "anamnesis");
+  if (!trustedRoot) return "";
+  const local = join(trustedRoot, "node_modules", ".bin", "anamnesis");
   if (isExecutable(local)) return local;
-  const checkout = join(projectRoot, "cli", "dist", "index.js");
+  const checkout = join(trustedRoot, "cli", "dist", "index.js");
   try {
     const packageJson = JSON.parse(
-      readFileSync(join(projectRoot, "package.json"), "utf8"),
+      readFileSync(join(trustedRoot, "package.json"), "utf8"),
     );
     if (
       packageJson?.name === "@mcprotein/anamnesis" &&
@@ -544,7 +552,7 @@ function buildWorkSection(projectRoot, payload) {
   if (payload.source !== "compact" || !validStableId(payload.session_id)) {
     return { context: null, systemMessage: null };
   }
-  const executable = findExecutable(projectRoot);
+  const executable = findExecutable(trustedExecutableRoot());
   if (!executable) return workFailure("executable_unavailable");
   const input = Buffer.from(
     `${JSON.stringify({

@@ -7,6 +7,7 @@ import {
 import {
 	calculateWorkContractHash,
 	isWorkCloseAuthoritySourceBound,
+	workCloseAuthoritySourceError,
 	parseTypedWorkEvent,
 	type TypedWorkEvent,
 	WorkCloseLifecycle,
@@ -376,11 +377,7 @@ export function closeWork(input: WorkCloseInput): WorkMutationResult {
 			draft.authority.source_event_id,
 		)
 	) {
-		throw new Error(
-			draft.lifecycle === WorkCloseLifecycle.Abandoned
-				? "Work close authority source must be referenced by the current contract or a current requirement waiver"
-				: "Work close authority source must be referenced by the current contract",
-		);
+		throw new Error(workCloseAuthoritySourceError(draft.lifecycle));
 	}
 	if (draft.lifecycle === WorkCloseLifecycle.Abandoned) {
 		assertAbandonReady(projection, context.ledger.records, draft);

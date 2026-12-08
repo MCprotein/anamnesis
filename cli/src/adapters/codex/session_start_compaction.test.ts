@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { repoPath } from "../../util/repo_root.test-support.js";
 
 const roots: string[] = [];
 
@@ -46,7 +47,7 @@ function run(
 ) {
 	return spawnSync(
 		process.execPath,
-		[path.resolve("base/adapters/codex/hooks/session-start.mjs")],
+		[repoPath("base/adapters/codex/hooks/session-start.mjs")],
 		{
 			cwd: projectRoot,
 			env: {

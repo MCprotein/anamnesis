@@ -8,7 +8,8 @@
 
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const CONFIG = {
   "event": "Stop",
@@ -18,6 +19,8 @@ const CONFIG = {
     "repo-external-write"
   ]
 };
+// comment: payload.cwd may be another repository; the script comes from this wrapper's project.
+const HOOK_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
 function safeObject(value) {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -114,7 +117,7 @@ async function main() {
       process.cwd(),
   );
   const projectRoot = findGitRoot(cwd);
-  const scriptPath = resolve(projectRoot, CONFIG.scriptPath);
+  const scriptPath = resolve(HOOK_ROOT, CONFIG.scriptPath);
 
   if (!existsSync(scriptPath)) {
     outputMessage("[anamnesis] Codex native hook script is missing: " + CONFIG.scriptPath);
