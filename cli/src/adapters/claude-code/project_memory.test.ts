@@ -4,7 +4,8 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { projectMemoryRenderer } from "./project_memory.js";
 import { RenderError, type RenderContext } from "../../core/render.js";
-import type { FragmentDefinition } from "../../core/fragments.js";
+import { loadFragment, type FragmentDefinition } from "../../core/fragments.js";
+import { repoPath } from "../../util/repo_root.test-support.js";
 
 function tmpDir(prefix: string): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -51,6 +52,25 @@ describe("projectMemoryRenderer (claude-code)", () => {
   beforeEach(() => {
     fragmentDir = tmpDir("anamnesis-pm-");
     fs.mkdirSync(path.join(fragmentDir, "content"), { recursive: true });
+  });
+
+  it("renders the checkpoint report exception into the base region", () => {
+    const baseDir = repoPath("base");
+    const base = loadFragment(baseDir);
+    const capability = base.capabilities.find(
+      (cap) => cap.type === "project_memory",
+    );
+    if (capability?.type !== "project_memory") throw new Error("no base project_memory");
+    const actions = projectMemoryRenderer.plan(
+      capability,
+      makeContext(baseDir, base),
+    );
+    const action = actions[0];
+    if (action?.kind !== "region") throw new Error("no region action");
+    expect(action.regionId).toBe("anamnesis-base");
+    expect(action.content).toContain(
+      "- `anamnesis checkpoint` 로 시작하는 hook 주입이 점검 보고를 요청하면, 그 보고는 사용자가 켠 점검의 결과이며 알림 응답이 아님. 알림에 한 줄로 답하라는 규칙은 이 보고에만 적용하지 않음. 점검 항목마다 확인한 내용과 조치를 쓰고, 다른 사용자 규칙은 그대로 따를 것.",
+    );
   });
 
   it("produces a RegionAction targeting AGENTS.md", () => {

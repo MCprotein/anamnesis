@@ -143,8 +143,8 @@ checkpoint:
   enabled: true            # optional: a checkpoint section without it means true
   interval: PT20M          # ISO duration, at least PT1M
   prompt: |                # sent as written, at most 4,000 characters
-    1. Re-check the instructions you are following and fix any drift now.
-    2. Re-check the work status and the remaining tasks, report them to the user briefly, and run the next action now.
+    1. Re-check the instructions you are following, fix any drift now, and report each drift and fix.
+    2. Re-check the work status and the remaining tasks, report them to the user item by item, and run the next action now.
   stop_continue: false     # true: hold one Stop for a check (user layer only)
   wake_timer: true         # mention `anamnesis checkpoint wait` in the Stop reason
   max_unproductive: 3      # stop holding Stop after this many checks without progress
@@ -334,8 +334,14 @@ Then the lead runs the wait command from the last output line in the
 background.
 
 Each injection (PostToolBatch, Stop reason, wait output) has the line "Re-check
-the current state with tools. Do not repeat your previous answer." after its
-header, so a woken session checks state instead of repeating its last report.
+the current state with tools. Base every answer on what you find now, not on an
+earlier answer." after its header, so a woken session checks state instead of
+repeating its last report. The PostToolBatch context, the Stop reasons, and the
+wait output also tell the agent to answer each item of the check separately,
+and state that the user set the check and that it is not a notification, so a
+rule to answer notifications in one line does not apply to the report. The
+`[checkpoint]` line at the start of the final reply is a status line and does
+not replace the report.
 
 The wrappers send the CLI only the session ID, prompt ID, and booleans; the
 assistant message and transcript stay in the wrapper. Per-session timing lives
