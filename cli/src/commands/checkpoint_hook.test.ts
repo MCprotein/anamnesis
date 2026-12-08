@@ -20,6 +20,8 @@ import {
 	waitCheckpoint,
 } from "./checkpoint.js";
 import {
+	CHECKPOINT_ITEMS_LINE,
+	CHECKPOINT_SCOPE_LINE,
 	CheckpointBatchStatus,
 	CheckpointStopDecision,
 	CheckpointStopReason,
@@ -215,15 +217,25 @@ describe("checkpoint PostToolBatch", () => {
 		expect(due.checkpoint).toBe(CheckpointBatchStatus.Injected);
 		expect(due.context).toBe(
 			[
-				"anamnesis checkpoint (every PT20M): run this check now and report the result to the user.",
-				"Re-check the current state with tools. Do not repeat your previous answer.",
+				"anamnesis checkpoint (every PT20M): the user set this check. Run it now and report the result to the user.",
+				"Re-check the current state with tools. Base every answer on what you find now, not on an earlier answer.",
 				"Check the rules.",
 				"Report the status.",
+				CHECKPOINT_ITEMS_LINE,
 				"Write the report as visible text to the user before you continue the task. Start it with a line that begins with [checkpoint]. Keep that tag as it is and write the rest in the user's language.",
+				CHECKPOINT_SCOPE_LINE,
 				"Then continue the current task. Do not stop only because of this check.",
-				"When this turn ends, start your final reply with one [checkpoint] line that states the current status in one sentence.",
+				"When this turn ends, start your final reply with one [checkpoint] status line. This line does not replace the report.",
 			].join("\n"),
 		);
+		expect(CHECKPOINT_ITEMS_LINE).toBe(
+			"Answer each item of the check separately: what you found and what you did. Do not skip or merge an item because nothing changed.",
+		);
+		expect(CHECKPOINT_SCOPE_LINE).toBe(
+			"The user set this check. It is not a notification, so a rule to answer notifications in one line does not apply to this report.",
+		);
+		expect(due.context).not.toContain("in one sentence");
+		expect(due.context).not.toContain("Do not repeat your previous answer");
 		expect(batch(root, env, "2026-12-01T00:21:00.000Z").context).toBeNull();
 		expect(batch(root, env, "2026-12-01T00:40:00.000Z").checkpoint).toBe(
 			CheckpointBatchStatus.Injected,
@@ -297,7 +309,12 @@ describe("checkpoint Stop", () => {
 		expect(first.decision).toBe(CheckpointStopDecision.Block);
 		expect(first.block_reason).toContain("Check the rules.");
 		expect(first.block_reason).toContain(
-			"Re-check the current state with tools. Do not repeat your previous answer.",
+			"Re-check the current state with tools. Base every answer on what you find now, not on an earlier answer.",
+		);
+		expect(first.block_reason).toContain(CHECKPOINT_ITEMS_LINE);
+		expect(first.block_reason).toContain(CHECKPOINT_SCOPE_LINE);
+		expect(first.block_reason).not.toContain(
+			"Do not repeat your previous answer",
 		);
 		holdWaitLock(root);
 		expect(stop(root, env, { prompt_id: "prompt-2" }).reason).toBe(
@@ -381,7 +398,7 @@ describe("checkpoint Stop", () => {
 		const rearm = stop(root, env, { prompt_id: "prompt-2" });
 		expect(rearm.reason).toBe(CheckpointStopReason.RearmTimer);
 		expect(rearm.block_reason).toBe(
-			"anamnesis checkpoint (Stop): no wake timer is running. Re-check the current state with tools. Do not repeat your previous answer. If you are waiting for other work, run `anamnesis checkpoint wait --session 'session-1'` in the background and stop.",
+			"anamnesis checkpoint (Stop): no wake timer is running. Re-check the current state with tools. Base every answer on what you find now, not on an earlier answer. If you are waiting for other work, run `anamnesis checkpoint wait --session 'session-1'` in the background and stop.",
 		);
 		expect(stop(root, env, { prompt_id: "prompt-3" }).reason).toBe(
 			CheckpointStopReason.SameProgress,
@@ -728,6 +745,8 @@ describe("checkpoint Stop", () => {
 		);
 		expect(held.block_reason).not.toContain("`[checkpoint]`");
 		expect(held.block_reason).toContain("Check the rules.");
+		expect(held.block_reason).toContain(CHECKPOINT_ITEMS_LINE);
+		expect(held.block_reason).toContain(CHECKPOINT_SCOPE_LINE);
 		expect(held.block_reason).toContain(
 			"Do not start new tool work only for this report.",
 		);

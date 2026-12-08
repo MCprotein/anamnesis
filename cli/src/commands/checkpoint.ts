@@ -41,7 +41,9 @@ import { sha256 } from "../util/hash.js";
 import {
 	CHECKPOINT_BRIEFING_LINE,
 	CHECKPOINT_CLIENT_KEY,
+	CHECKPOINT_ITEMS_LINE,
 	CHECKPOINT_RECHECK_LINE,
+	CHECKPOINT_SCOPE_LINE,
 	checkpointWaitCommand,
 	sessionWorkState,
 } from "./checkpoint_hook.js";
@@ -428,7 +430,9 @@ export async function waitCheckpoint(
 			`anamnesis checkpoint (wake timer, ${input.for_duration ?? after.interval}): run this check now, report the result to the user, then continue or wait again.`,
 			CHECKPOINT_RECHECK_LINE,
 			after.prompt.trimEnd(),
+			CHECKPOINT_ITEMS_LINE,
 			CHECKPOINT_BRIEFING_LINE,
+			CHECKPOINT_SCOPE_LINE,
 			lastLine,
 		].join("\n"),
 		lock_path: lockPath,

@@ -381,7 +381,13 @@ function sessionWaitLockLive(
 }
 
 export const CHECKPOINT_RECHECK_LINE =
-	"Re-check the current state with tools. Do not repeat your previous answer.";
+	"Re-check the current state with tools. Base every answer on what you find now, not on an earlier answer.";
+
+export const CHECKPOINT_ITEMS_LINE =
+	"Answer each item of the check separately: what you found and what you did. Do not skip or merge an item because nothing changed.";
+
+export const CHECKPOINT_SCOPE_LINE =
+	"The user set this check. It is not a notification, so a rule to answer notifications in one line does not apply to this report.";
 
 export function checkpointWaitCommand(
 	sessionId: string | null,
@@ -402,12 +408,14 @@ export const CHECKPOINT_BRIEFING_LINE = `Write the report in your reply to the u
 
 export function renderCheckpointContext(policy: CheckpointPolicy): string {
 	return [
-		`anamnesis checkpoint (every ${policy.interval}): run this check now and report the result to the user.`,
+		`anamnesis checkpoint (every ${policy.interval}): the user set this check. Run it now and report the result to the user.`,
 		CHECKPOINT_RECHECK_LINE,
 		policy.prompt.trimEnd(),
+		CHECKPOINT_ITEMS_LINE,
 		`Write the report as visible text to the user before you continue the task. ${BRIEFING_TAG_LINE}`,
+		CHECKPOINT_SCOPE_LINE,
 		"Then continue the current task. Do not stop only because of this check.",
-		`When this turn ends, start your final reply with one ${CHECKPOINT_BRIEFING_MARKER} line that states the current status in one sentence.`,
+		`When this turn ends, start your final reply with one ${CHECKPOINT_BRIEFING_MARKER} status line. This line does not replace the report.`,
 	].join("\n");
 }
 
@@ -419,6 +427,8 @@ export function renderStopReason(
 		"anamnesis checkpoint (Stop): this stop is held once so you can check the work before you stop.",
 		CHECKPOINT_RECHECK_LINE,
 		policy.prompt.trimEnd(),
+		CHECKPOINT_ITEMS_LINE,
+		CHECKPOINT_SCOPE_LINE,
 		`Write the report in your final reply to the user. ${BRIEFING_TAG_LINE}`,
 		"If you need the user's answer, leave the question and stop.",
 		...(policy.wake_timer
@@ -437,6 +447,8 @@ export function renderBriefingReason(
 		"anamnesis checkpoint (Stop): your final reply has no checkpoint report for the user.",
 		`Write the report now as your final reply. ${BRIEFING_TAG_LINE}`,
 		policy.prompt.trimEnd(),
+		CHECKPOINT_ITEMS_LINE,
+		CHECKPOINT_SCOPE_LINE,
 		"Do not start new tool work only for this report. If you need the user's answer, put the question at the end.",
 		...(policy.wake_timer
 			? [

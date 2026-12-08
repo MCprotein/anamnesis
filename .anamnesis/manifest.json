@@ -5,11 +5,11 @@
       "file": "AGENTS.md",
       "region_id": "anamnesis-base",
       "fragment_id": "base",
-      "fragment_version": 29,
-      "template_version": 29,
+      "fragment_version": 35,
+      "template_version": 35,
       "base_rendered_hash": "sha256:3a4aef3eb8b037c645248060c47b10bde66d96f83deba5b724286e6d9a71e9ca",
-      "last_applied_hash": "sha256:761eae7a9d1ed18ee6271099393fb5bc12015a8819a7930b38bbc0ed80481949",
-      "current_user_hash": "sha256:761eae7a9d1ed18ee6271099393fb5bc12015a8819a7930b38bbc0ed80481949"
+      "last_applied_hash": "sha256:4a07185127015d94d7bf66f105cbb739c1352a9e266ebe800a8f8eec0b53a3d0",
+      "current_user_hash": "sha256:4a07185127015d94d7bf66f105cbb739c1352a9e266ebe800a8f8eec0b53a3d0"
     },
     {
       "file": "AGENTS.md",
