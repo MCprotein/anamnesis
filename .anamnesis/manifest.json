@@ -252,8 +252,8 @@
       "path": ".anamnesis/codex-native-hooks/base-PostToolUse-Edit-remind-uncommitted.mjs",
       "fragment_id": "base",
       "fragment_version": 34,
-      "last_applied_hash": "sha256:7086f2f15911fe07dd619cbca456e93de6073c01fbcf41a34ad5df83c284236f",
-      "current_user_hash": "sha256:7086f2f15911fe07dd619cbca456e93de6073c01fbcf41a34ad5df83c284236f"
+      "last_applied_hash": "sha256:a22d08dda28743416ce0f97824a017f91bf31c3c0c7d2d27a633f74f5e8c2314",
+      "current_user_hash": "sha256:a22d08dda28743416ce0f97824a017f91bf31c3c0c7d2d27a633f74f5e8c2314"
     },
     {
       "path": ".git/hooks/pre-commit",
@@ -273,8 +273,8 @@
       "path": ".anamnesis/codex-native-hooks/base-Stop-handoff-reminder.mjs",
       "fragment_id": "base",
       "fragment_version": 34,
-      "last_applied_hash": "sha256:4f2589e1750dd9b3b15e6e33ac9f0f1a3326aeac2373951bc3d50123504d4cfb",
-      "current_user_hash": "sha256:4f2589e1750dd9b3b15e6e33ac9f0f1a3326aeac2373951bc3d50123504d4cfb"
+      "last_applied_hash": "sha256:aacb85316fe6b093a72655a73d7d864b57eb49113f5b73e6e92f481283c5e1c4",
+      "current_user_hash": "sha256:aacb85316fe6b093a72655a73d7d864b57eb49113f5b73e6e92f481283c5e1c4"
     },
     {
       "path": ".claude/skills/anamnesis-init/SKILL.md",

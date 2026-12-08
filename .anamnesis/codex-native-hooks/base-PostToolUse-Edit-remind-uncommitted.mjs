@@ -63,15 +63,21 @@ function hookProjectRoot(cwd) {
 }
 
 // comment: payload targets are relative to the payload cwd, but the script runs in the project folder.
+function realPathOf(filePath) {
+  try {
+    return realpathSync(filePath);
+  } catch {
+    try {
+      return resolve(realpathSync(dirname(filePath)), basename(filePath));
+    } catch {
+      return filePath;
+    }
+  }
+}
+
 function projectTarget(target, cwd, projectRoot) {
   if (!target) return target;
-  let base = cwd;
-  try {
-    base = realpathSync(cwd);
-  } catch {
-    base = cwd;
-  }
-  const absolute = resolve(base, target);
+  const absolute = realPathOf(resolve(realPathOf(cwd), target));
   const rel = relative(projectRoot, absolute);
   if (rel === "" || rel === ".." || rel.startsWith(".." + sep) || isAbsolute(rel)) {
     return absolute;

@@ -96,8 +96,10 @@ payload `cwd` does not select data: a session in a sub-folder gets the
 project's context, and a tool hook whose working folder is another repository
 does not read or write that repository. The CLI still resolves the Work state
 folder from the Git primary worktree, so linked worktrees share one Work state.
-The bridge gives a payload target inside the project as a project-relative
-path and any other target as an absolute path. A wrapper that runs from another
+The bridge resolves symlinks in a payload target, then gives a target inside
+the project as a project-relative path and any other target as an absolute
+path. Node resolves symlinks in the wrapper path, so a `.anamnesis` folder that
+is a symlink makes its target's parent the project folder. A wrapper that runs from another
 location, such as a source checkout, falls back to the payload `cwd`.
 
 Codex behavior checked in the Codex source (codex-cli 0.172.0):

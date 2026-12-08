@@ -1768,6 +1768,69 @@ describe("codex executable_hook fallback", () => {
     ).toContain(`own ${realProject} ${realProject} .probe/b.txt\n`);
   });
 
+  it("gives bridge targets inside the project as project-relative paths and others as absolute paths", () => {
+    const projectRoot = tmpDir("anamnesis-codex-native-target-");
+    const outside = tmpDir("anamnesis-codex-native-target-outside-");
+    fs.writeFileSync(
+      path.join(fragmentDir, "adapters/claude-code/hooks/x.sh"),
+      '#!/bin/bash\nprintf "%s\\n" "$CLAUDE_TOOL_FILE_PATH" >> "$CLAUDE_PROJECT_DIR/targets"\n',
+    );
+    const fragment: FragmentDefinition = {
+      id: "myfrag",
+      version: 1,
+      requires: [],
+      conflicts: [],
+      owns: [],
+      capabilities: [],
+    };
+    for (const action of executableHookRenderer.plan(
+      {
+        type: "executable_hook",
+        event: "PostToolUse:Edit",
+        source: "adapters/claude-code/hooks/x.sh",
+        adapters_supported: ["codex"],
+      },
+      makeContext(fragmentDir, fragment, ".", projectRoot),
+    )) {
+      if (action.kind !== "file") continue;
+      const target = path.join(projectRoot, action.path);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, action.content, "utf8");
+      if (action.mode) fs.chmodSync(target, action.mode);
+    }
+    const realProject = fs.realpathSync(projectRoot);
+    const realOutside = fs.realpathSync(outside);
+    const cases: Array<{ cwd: string; file: string; expected: string }> = [
+      { cwd: projectRoot, file: "..foo", expected: "..foo" },
+      { cwd: projectRoot, file: path.join(projectRoot, "abs.txt"), expected: "abs.txt" },
+      { cwd: projectRoot, file: "../x.txt", expected: path.join(path.dirname(realProject), "x.txt") },
+      { cwd: projectRoot, file: ".", expected: realProject },
+      { cwd: outside, file: "o.txt", expected: path.join(realOutside, "o.txt") },
+    ];
+    const hook = path.join(
+      projectRoot,
+      ".anamnesis/codex-native-hooks/myfrag-PostToolUse-Edit-x.mjs",
+    );
+    const expected: string[] = [];
+    for (const item of cases) {
+      const result = spawnSync(process.execPath, [hook], {
+        cwd: projectRoot,
+        input: JSON.stringify({
+          cwd: item.cwd,
+          hook_event_name: "PostToolUse",
+          tool_name: "Edit",
+          tool_input: { file_path: item.file },
+        }),
+        encoding: "utf8",
+      });
+      expect(result.status, result.stderr).toBe(0);
+      expected.push(item.expected);
+    }
+    expect(
+      fs.readFileSync(path.join(projectRoot, "targets"), "utf8").trim().split("\n"),
+    ).toEqual(expected);
+  });
+
   it("scopes target file to sub-scope when scopePath given", () => {
     fs.writeFileSync(
       path.join(fragmentDir, "adapters/claude-code/hooks/x.sh"),

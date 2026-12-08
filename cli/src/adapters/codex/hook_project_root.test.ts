@@ -106,6 +106,33 @@ describe("Codex native hooks use the installed project as their data folder", ()
     }
   });
 
+  it("user-prompt reads the installed project's Agentfile from a sub-folder session", () => {
+    const project = tempDir("anamnesis-hook-root-project-");
+    fs.writeFileSync(
+      path.join(project, "Agentfile"),
+      "version: 2\nproject: { name: test }\ntools: [codex]\nfragments: []\nsettings:\n  work_prompt_capture: { preset: bounded }\n",
+    );
+    const sub = path.join(project, "src");
+    fs.mkdirSync(sub);
+    const marker = path.join(project, "cli-ran");
+    installFakeCli(project, marker);
+    const hook = install(project, "work-user-prompt.mjs");
+
+    const result = run(hook, sub, {
+      cwd: sub,
+      hook_event_name: "UserPromptSubmit",
+      session_id: "session-1",
+      turn_id: "turn-1",
+      prompt: "hello",
+    });
+
+    expect(result.status, result.stderr).toBe(0);
+    const lines = fs.readFileSync(marker, "utf8").trim().split("\n");
+    expect(lines.length).toBeGreaterThan(0);
+    for (const line of lines) expect(line).toBe(`ran ${project}`);
+    expect(fs.existsSync(path.join(sub, ".anamnesis"))).toBe(false);
+  });
+
   it("post-tool-use ignores a cursor in another repository and records into the installed project", () => {
     const project = tempDir("anamnesis-hook-root-project-");
     const outside = tempDir("anamnesis-hook-root-outside-");
