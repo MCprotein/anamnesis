@@ -4,6 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { withWorkLedgerLock } from "./work_ledger.js";
+import { WORK_LOCK_RECLAIM_INTERVAL_MS } from "./work_lock_wait.js";
 import { withWorkSourceEventLock } from "./work_storage.js";
 
 vi.mock("node:fs", async (importOriginal) => ({ ...await importOriginal<typeof fs>() }));
@@ -29,9 +30,9 @@ for (const kind of ["ledger", "source"] as const) {
       };
       fs.mkdirSync(lock);
       fs.writeFileSync(path.join(lock, "owner.json"), JSON.stringify(owner));
-      const acquire = (operation: () => void, timeout = 0) =>
+      const acquire = (operation: () => void, timeout = 0, retry = 0) =>
         (kind === "ledger" ? withWorkLedgerLock : withWorkSourceEventLock)(
-          target, { lockTimeoutMs: timeout, lockRetryMs: 0 }, operation,
+          target, { lockTimeoutMs: timeout, lockRetryMs: retry }, operation,
         );
       return { root, lock, owner, acquire };
     }
@@ -122,6 +123,44 @@ for (const kind of ["ledger", "source"] as const) {
       expect(() => acquire(() => {})).toThrow("timed out");
       expect(fs.existsSync(lock)).toBe(identity !== "different start");
       expect(fs.existsSync(`${lock}.reclaim-${owner.nonce}`)).toBe(false);
+    });
+
+    it("probes a live owner's identity at most once per reclaim interval", () => {
+      const { lock, owner, acquire } = setup();
+      vi.spyOn(process, "kill").mockReturnValue(true);
+      const exec = childProcess.execFileSync;
+      let probes = 0;
+      vi.spyOn(childProcess, "execFileSync").mockImplementation((...args: Parameters<typeof exec>) => {
+        if (Array.isArray(args[1]) && args[1].includes(String(owner.pid))) {
+          probes += 1;
+          return owner.process_start;
+        }
+        return exec(...args);
+      });
+      const waitMs = 3 * WORK_LOCK_RECLAIM_INTERVAL_MS + WORK_LOCK_RECLAIM_INTERVAL_MS / 2;
+      expect(() => acquire(() => {}, waitMs, 1)).toThrow("timed out");
+      expect(probes).toBeGreaterThanOrEqual(2);
+      expect(probes).toBeLessThanOrEqual(Math.ceil(waitMs / WORK_LOCK_RECLAIM_INTERVAL_MS) + 1);
+      expect(fs.existsSync(lock)).toBe(true);
+    });
+
+    it("still reclaims a reused PID after the reclaim interval", () => {
+      const { lock, owner, acquire } = setup();
+      vi.spyOn(process, "kill").mockReturnValue(true);
+      const exec = childProcess.execFileSync;
+      let probes = 0;
+      vi.spyOn(childProcess, "execFileSync").mockImplementation((...args: Parameters<typeof exec>) => {
+        if (Array.isArray(args[1]) && args[1].includes(String(owner.pid))) {
+          probes += 1;
+          return probes === 1 ? owner.process_start : "different start";
+        }
+        return exec(...args);
+      });
+      let entered = false;
+      acquire(() => { entered = true; }, 10 * WORK_LOCK_RECLAIM_INTERVAL_MS, 1);
+      expect(entered).toBe(true);
+      expect(probes).toBe(2);
+      expect(fs.existsSync(lock)).toBe(false);
     });
 
     it("rejects a live owner and permits normal release", () => {
