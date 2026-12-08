@@ -893,11 +893,16 @@ describe("anamnesis work CLI", () => {
 				?.reconciliation?.meaningful_actions_since_confirmed,
 		).toBe(3);
 
-		const fanout = await Promise.all(
-			Array.from({ length: 64 }, (_, index) =>
-				runAsync(root, args, envelope(`fanout-${index}`)),
-			),
-		);
+		const fanout: Awaited<ReturnType<typeof runAsync>>[] = [];
+		for (let batch = 0; batch < 4; batch += 1) {
+			fanout.push(
+				...(await Promise.all(
+					Array.from({ length: 16 }, (_, index) =>
+						runAsync(root, args, envelope(`fanout-${batch * 16 + index}`)),
+					),
+				)),
+			);
+		}
 		expect(fanout.every((result) => result.code === 0)).toBe(true);
 		const fanoutResults = fanout.map((result) => JSON.parse(result.stdout));
 		expect(

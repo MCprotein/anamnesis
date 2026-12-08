@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import { isHash, sha256 } from "../util/hash.js";
 import { syncsToDisk, type WorkDurabilityOptions } from "./work_durability.js";
 import { reclaimWorkLock } from "./work_lock_reclaim.js";
+import { WorkLockWait } from "./work_lock_wait.js";
 
 export const WORK_LEDGER_SCHEMA_VERSION = "anamnesis.work-ledger.v1";
 
@@ -406,14 +407,14 @@ export function withWorkLedgerLock<T>(
   const lockPath = `${safeLedgerPath}.lock`;
   const owner = currentLockOwner();
   const deadline = Date.now() + (options.lockTimeoutMs ?? DEFAULT_LOCK_TIMEOUT_MS);
-  const retry = options.lockRetryMs ?? DEFAULT_LOCK_RETRY_MS;
+  const wait = new WorkLockWait(options.lockRetryMs ?? DEFAULT_LOCK_RETRY_MS);
   while (true) {
     if (tryAcquireDurableLock(lockPath, owner, options)) break;
-    reclaimDeadLock(lockPath);
+    if (wait.shouldReclaim()) reclaimDeadLock(lockPath);
     if (Date.now() >= deadline) {
       throw new Error(`timed out acquiring work ledger lock: ${lockPath}`);
     }
-    sleepSync(retry);
+    sleepSync(wait.nextSleepMs());
   }
   try {
     return operation();

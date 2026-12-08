@@ -5,6 +5,7 @@ import * as path from "node:path";
 import { sha256 } from "../util/hash.js";
 import { syncsToDisk, type WorkDurabilityOptions } from "./work_durability.js";
 import { reclaimWorkLock } from "./work_lock_reclaim.js";
+import { WorkLockWait } from "./work_lock_wait.js";
 import {
 	parseTypedWorkEvent,
 	type SourceFreeWorkEvidenceEvent,
@@ -1339,16 +1340,16 @@ export function withWorkSourceEventLock<T>(
   ensurePrivateDirectories(path.dirname(lockPath));
   assertNoSymlinkPath(lockPath, true);
   const timeout = options.lockTimeoutMs ?? DEFAULT_LOCK_TIMEOUT_MS;
-  const retry = options.lockRetryMs ?? DEFAULT_LOCK_RETRY_MS;
+  const wait = new WorkLockWait(options.lockRetryMs ?? DEFAULT_LOCK_RETRY_MS);
   const deadline = Date.now() + timeout;
   const owner = currentSourceLockOwner();
   while (true) {
     if (tryAcquireSourceLock(lockPath, owner, options)) break;
-    reclaimDeadSourceLock(lockPath);
+    if (wait.shouldReclaim()) reclaimDeadSourceLock(lockPath);
     if (Date.now() >= deadline) {
       throw new Error(`timed out acquiring source-event lock: ${lockPath}`);
     }
-    sleepSync(retry);
+    sleepSync(wait.nextSleepMs());
   }
   try {
     options.onSourceLockAcquired?.();
