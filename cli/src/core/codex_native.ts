@@ -116,7 +116,18 @@ const GIT_LOCATION_ENV_KEYS = [
   "GIT_DISCOVERY_ACROSS_FILESYSTEM",
 ];
 
-const SAFE_PREFIX_SEGMENT = /^[A-Za-z0-9._@+ -]+$/;
+const SHELL_UNSAFE_PREFIX_CHARS = new Set(["'", '"', "$", "`", "\\"]);
+
+function prefixSegmentIsSafe(segment: string): boolean {
+  if (segment === "" || segment === "." || segment === "..") return false;
+  if (segment === ".anamnesis") return false;
+  for (const char of segment) {
+    const code = char.codePointAt(0) ?? 0;
+    if (code < 0x20 || code === 0x7f) return false;
+    if (SHELL_UNSAFE_PREFIX_CHARS.has(char)) return false;
+  }
+  return true;
+}
 
 export function codexHookProjectPrefix(projectRoot: string): string {
   const env = { ...process.env };
@@ -127,23 +138,16 @@ export function codexHookProjectPrefix(projectRoot: string): string {
       "git",
       ["-C", projectRoot, "rev-parse", "--show-prefix"],
       { encoding: "utf8", env, stdio: ["ignore", "pipe", "ignore"] },
-    ).trim();
+    ).replace(/\r?\n$/, "");
   } catch {
     return "";
   }
   if (prefix === "") return "";
   const segments = prefix.replace(/\/$/, "").split("/");
-  for (const segment of segments) {
-    if (
-      !SAFE_PREFIX_SEGMENT.test(segment) ||
-      segment === "." ||
-      segment === ".." ||
-      segment === ".anamnesis"
-    ) {
-      throw new Error(
-        `Codex native hooks cannot be registered: the project folder path below the git root (${JSON.stringify(prefix)}) has a part that is not safe in a shell command. Use only letters, digits, space, and . _ @ + - in folder names below the git root.`,
-      );
-    }
+  if (!segments.every(prefixSegmentIsSafe)) {
+    throw new Error(
+      `Codex native hooks cannot be registered: the project folder path below the git root (${JSON.stringify(prefix)}) has a character that is not safe in the hook shell command (' " $ \` \\ or a control character). Rename that folder or install anamnesis at the git root.`,
+    );
   }
   return `${segments.join("/")}/`;
 }

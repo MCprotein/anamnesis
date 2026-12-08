@@ -131,7 +131,27 @@ describe("codexHookProjectPrefix", () => {
     }
   });
 
-  it.each(["a'b", 'a"b', "a$b", "a`b", "a\\b", "a;b"])(
+  it.each(["한글 (a)", " leading", "a;b&c#d"])(
+    "keeps a folder name that is safe inside the quoted command (%s)",
+    (name) => {
+      const home = tmpDir();
+      const repo = tmpDir();
+      git(repo, home, ["init", "-q"]);
+      fs.mkdirSync(path.join(repo, name));
+      const prefix = codexHookProjectPrefix(path.join(repo, name));
+      expect(prefix).toBe(`${name}/`);
+      writeWrapper(path.join(repo, name), "safe-wrapper");
+      expect(
+        runHookCommand(
+          codexNativeNodeCommand(WRAPPER, prefix),
+          path.join(repo, name),
+          home,
+        ),
+      ).toBe("safe-wrapper");
+    },
+  );
+
+  it.each(["a'b", 'a"b', "a$b", "a`b", "a\\b", "a\nb"])(
     "refuses a folder name that is not safe in the shell command (%s)",
     (name) => {
       const home = tmpDir();
@@ -250,12 +270,16 @@ describe("Codex hook registration with a project prefix", () => {
     );
     expect(current.warnings).toEqual([]);
 
-    const atRoot = analyzeCodexHookOwnership(
-      hooks(codexNativeNodeCommand(WRAPPER)),
-      { projectRoot: tmpDir() },
+    writeWrapper(repo, "root-wrapper");
+    const movedWithWrapper = analyzeCodexHookOwnership(
+      hooks(codexNativeNodeCommand(WRAPPER, "apps/api/")),
+      { projectRoot: repo },
     );
-    expect(atRoot.warnings.map((w) => w.kind)).toEqual([
-      "stale-managed-command",
+    expect(movedWithWrapper.warnings).toEqual([
+      expect.objectContaining({
+        kind: "stale-managed-command",
+        detail: expect.stringContaining('resolves "apps/api/"'),
+      }),
     ]);
   });
 });

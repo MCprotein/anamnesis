@@ -85,8 +85,13 @@ when Git fails. `<prefix>` is the project folder below the Git root when
 `init`/`apply` runs (from `git rev-parse --show-prefix`), and is empty when the
 project is the Git root. An empty prefix gives the same command as before, so
 those hooks keep their Codex trust. A project folder below the Git root whose
-path has a character other than letters, digits, space, and `. _ @ + -` cannot
-get native hooks, because the path is written into a shell command.
+path has `'`, `"`, `$`, `` ` ``, `\`, or a control character stops
+`init`/`apply`, because the path is written into a quoted shell command.
+
+The prefix selects the wrapper only. The wrappers choose their data folder from
+the payload: the shell-hook bridge uses the Git root of the payload `cwd`, and
+`session-start.mjs` uses the payload `cwd`. For a project below the Git root,
+these can still differ from the project folder.
 
 Codex behavior checked in the Codex source (codex-cli 0.172.0):
 

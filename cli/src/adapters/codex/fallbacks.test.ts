@@ -339,7 +339,7 @@ describe("codex executable_hook fallback", () => {
       ),
     );
 
-    const unsafeRoot = path.join(repo, "a$b");
+    const unsafeRoot = path.join(repo, "a'b");
     fs.mkdirSync(unsafeRoot);
     expect(() =>
       executableHookRenderer.plan(
