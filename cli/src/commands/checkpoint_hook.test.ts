@@ -228,6 +228,12 @@ describe("checkpoint PostToolBatch", () => {
 				"When this turn ends, start your final reply with one [checkpoint] status line. This line does not replace the report.",
 			].join("\n"),
 		);
+		expect(CHECKPOINT_ITEMS_LINE).toBe(
+			"Answer each item of the check separately: what you found and what you did. Do not skip or merge an item because nothing changed.",
+		);
+		expect(CHECKPOINT_SCOPE_LINE).toBe(
+			"The user set this check. It is not a notification, so a rule to answer notifications in one line does not apply to this report.",
+		);
 		expect(due.context).not.toContain("in one sentence");
 		expect(due.context).not.toContain("Do not repeat your previous answer");
 		expect(batch(root, env, "2026-12-01T00:21:00.000Z").context).toBeNull();

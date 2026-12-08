@@ -333,11 +333,12 @@ anamnesis checkpoint resume
 Then the lead runs the wait command from the last output line in the
 background.
 
-Each injection (PostToolBatch, Stop reason, wait output) has the line "Re-check
-the current state with tools. Base every answer on what you find now, not on an
-earlier answer." after its header, so a woken session checks state instead of
-repeating its last report. The PostToolBatch context, the Stop reasons, and the
-wait output also tell the agent to answer each item of the check separately,
+The PostToolBatch context, the Stop hold reason, the timer re-arm reason, and
+the wait output have the line "Re-check the current state with tools. Base
+every answer on what you find now, not on an earlier answer." after their
+header, so a woken session checks state instead of repeating its last report.
+The PostToolBatch context, the Stop hold reason, the missing-report Stop
+reason, and the wait output also tell the agent to answer each item of the check separately,
 and state that the user set the check and that it is not a notification, so a
 rule to answer notifications in one line does not apply to the report. The
 `[checkpoint]` line at the start of the final reply is a status line and does
