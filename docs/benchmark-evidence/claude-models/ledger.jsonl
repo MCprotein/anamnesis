@@ -1,0 +1,6 @@
+{"phase": "work-sonnet", "exit": 0, "cost_usd": 4.081, "tokens": 2920839, "estimate_usd": 2.9, "cumulative_cost_usd": 4.081, "cumulative_estimate_usd": 2.9, "cumulative_tokens": 2920839}
+{"phase": "work-haiku", "exit": 0, "cost_usd": 0.1239, "tokens": 1357193, "estimate_usd": 0.08, "cumulative_cost_usd": 4.2049, "cumulative_estimate_usd": 2.98, "cumulative_tokens": 4278032}
+{"phase": "work-opus", "exit": 0, "cost_usd": 3.2045, "tokens": 1192065, "estimate_usd": 2.3, "cumulative_cost_usd": 7.4094, "cumulative_estimate_usd": 5.279999999999999, "cumulative_tokens": 5470097}
+{"phase": "retrieval-haiku", "exit": 0, "cost_usd": 0.1336, "tokens": 3104772, "estimate_usd": 0.13, "cumulative_cost_usd": 7.543, "cumulative_estimate_usd": 5.409999999999999, "cumulative_tokens": 8574869}
+{"phase": "retrieval-sonnet", "exit": 0, "cost_usd": 2.7848, "tokens": 3673747, "estimate_usd": 3.0, "cumulative_cost_usd": 10.3278, "cumulative_estimate_usd": 8.41, "cumulative_tokens": 12248616}
+{"phase": "retrieval-opus", "exit": 0, "cost_usd": 3.4077, "tokens": 2224280, "estimate_usd": 3.5, "cumulative_cost_usd": 13.7354, "cumulative_estimate_usd": 11.91, "cumulative_tokens": 14472896}

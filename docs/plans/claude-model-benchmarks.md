@@ -1,6 +1,6 @@
 # Claude 모델 벤치마크 계획
 
-상태: 1단계(실행기 구현, 파일럿, Work·Parallel smoke)를 마쳤다. 전체 측정은 아직 하지 않았다.
+상태: 2단계 전체 측정을 2026-12-08에 마쳤다. Work A/B와 Retrieval batching을 세 모델로 측정했다. 결과는 `docs/benchmark-evidence/claude-models/README.md`에 있다. 사용자 결정으로 Parallel A/B는 측정하지 않았다.
 
 ## 목표
 
@@ -139,6 +139,9 @@ Codex `high`와 Claude `high`는 같은 뜻이 아니다. 결과에 적용 값�
   - 파일럿의 cache write는 1시간 TTL(`ephemeral_1h`)로 잡혔다.
   - 1시간 기준은 run마다 `cache_creation_1h_input_tokens`로 확인될 때만 쓴다.
 - cold 기준: 그 모델 warm run의 cache write 중앙값의 2배를 넘는 run이다. cold run은 빼지 않는다. 민감도 분석에 쓴다.
+  - 측정 뒤 바꿈(AI 시니어 합의): 이 기준은 run 안 모든 호출의 cache write 합을 본다. 그래서 교정 호출과 큰 시나리오를 cold로 잡았다. 캐시를 놓친 run이 아니었다.
+  - 새 기준: 첫 호출의 cache read가 그 모델 첫 호출 cache read 중앙값의 절반보다 작은 run이다.
+  - 두 기준의 결과를 모두 결과 README에 적는다.
 - 시드와 temperature는 통제하지 못한다. 이 한계를 결과에 적는다.
 
 ## 반복 수와 판정(측정 전에 고정)
@@ -253,7 +256,15 @@ Codex Luna와 방향이 같다. 하지만 3쌍, 시나리오 1개뿐이다. 그�
 - 워밍업, 5분 넘는 쉬는 시간 뒤의 재워밍업, Parallel `final`의 커밋·깨끗한 worktree 준비 시간은 넣지 않았다.
 - 비용은 Claude Code가 계산한 정가 추정이다. 구독 계정에서는 청구액이 아니라 사용 한도를 쓴다.
 
-## 2단계 할 일
+## 2단계 결과(2026-12-08)
+
+- 토큰(`CLAUDE_CODE_OAUTH_TOKEN`) 없이 기존 로그인으로 한 번에 하나씩 실행했다. 측정 뒤 사용자 history, file-history, `.claude.json`에 fixture 흔적이 없었다.
+- 실제 비용은 $13.74, 토큰은 14.47M이다. Parallel A/B를 뺀 추정은 $11.91이었다.
+- Work A/B는 세 모델 모두 계약을 통과했다. sonnet strict total −44.1%, cost −40.7%다.
+- Retrieval batching은 세 모델 모두 전체 효과가 없었다. missing-evidence만 sonnet −19.2%, opus −18.8%였다.
+- 자세한 해석과 한계는 결과 README에 있다.
+
+## 2단계 할 일(계획 당시 기록)
 
 1. 사용자가 `claude setup-token`으로 토큰을 만든다. 실행 환경에 `CLAUDE_CODE_OAUTH_TOKEN`으로 넣는다.
 2. 측정 전에 판정 기준과 반복 수를 고정 기록에 남긴다.

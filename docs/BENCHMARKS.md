@@ -131,6 +131,13 @@ three-pair results are directional diagnostics rather than model-independent
 performance guarantees. See the
 [`sol-3pair` artifact](benchmark-evidence/work-agent-ab/sol-3pair/README.md).
 
+The same Work A/B and the retrieval batching scenarios were also run in Claude
+Code 2.1.337 with `claude-haiku-5-5`, `claude-sonnet-5-5` (strict, 10 pairs),
+and `claude-opus-5-5`. Work reduced paired total tokens by 44.1% (Sonnet strict),
+48.6% (Haiku), and 46.2% (Opus). The retrieval batching candidate reduced tokens
+only for missing/stale evidence (Sonnet −19.2%, Opus −18.8%). See the
+[Claude model results](benchmark-evidence/claude-models/README.md).
+
 Use `benchmark work-parallel-agent-ab --protocol validate` for the free local
 preflight and `--protocol final --write` for the claim-eligible real-Codex run.
 The frozen v3 final is three scenario families by three pairs: a clean

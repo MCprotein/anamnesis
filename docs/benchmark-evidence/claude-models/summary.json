@@ -1,0 +1,1670 @@
+{
+  "generated_from": "recorded runs only",
+  "bootstrap": 10000,
+  "seed": 20261208,
+  "results": [
+    {
+      "benchmark": "work-agent-ab",
+      "model": "claude-haiku-5-5",
+      "control": "Work disabled",
+      "treatment": "Work enabled",
+      "strict": false,
+      "contract_ok": true,
+      "contract": {
+        "ok": true,
+        "checks": [
+          {
+            "id": "enabled-execution-success",
+            "ok": true,
+            "actual": 100,
+            "limit": 100,
+            "comparison": "gte"
+          },
+          {
+            "id": "enabled-completion-correct",
+            "ok": true,
+            "actual": 100,
+            "limit": 100,
+            "comparison": "gte"
+          },
+          {
+            "id": "enabled-gate-correct",
+            "ok": true,
+            "actual": 100,
+            "limit": 100,
+            "comparison": "gte"
+          },
+          {
+            "id": "enabled-requirement-recall",
+            "ok": true,
+            "actual": 100,
+            "limit": 100,
+            "comparison": "gte"
+          },
+          {
+            "id": "enabled-status-recall",
+            "ok": true,
+            "actual": 100,
+            "limit": 100,
+            "comparison": "gte"
+          },
+          {
+            "id": "enabled-summary-recall",
+            "ok": true,
+            "actual": 100,
+            "limit": 100,
+            "comparison": "gte"
+          },
+          {
+            "id": "enabled-hallucinated-requirements",
+            "ok": true,
+            "actual": 0,
+            "limit": 0,
+            "comparison": "lte"
+          },
+          {
+            "id": "enabled-duplicate-requirement-ids",
+            "ok": true,
+            "actual": 0,
+            "limit": 0,
+            "comparison": "lte"
+          },
+          {
+            "id": "requirement-recall-noninferiority",
+            "ok": true,
+            "actual": 100,
+            "limit": 100,
+            "comparison": "gte"
+          },
+          {
+            "id": "status-recall-noninferiority",
+            "ok": true,
+            "actual": 100,
+            "limit": 62.92,
+            "comparison": "gte"
+          },
+          {
+            "id": "summary-recall-noninferiority",
+            "ok": true,
+            "actual": 100,
+            "limit": 12.5,
+            "comparison": "gte"
+          },
+          {
+            "id": "reminder-noninferiority",
+            "ok": true,
+            "actual": 0,
+            "limit": 0.92,
+            "comparison": "lte"
+          },
+          {
+            "id": "total-token-budget",
+            "ok": true,
+            "actual": 19034.92,
+            "limit": 40917.61,
+            "comparison": "lte"
+          },
+          {
+            "id": "elapsed-budget",
+            "ok": true,
+            "actual": 8518.89,
+            "limit": 21017.48,
+            "comparison": "lte"
+          }
+        ],
+        "limits": {
+          "enabled_total_tokens_ratio": 1.1,
+          "enabled_elapsed_ratio": 1.25,
+          "strict_minimum_pairs": 9,
+          "strict_regression_token_median_pct": 0.1
+        }
+      },
+      "summary": {
+        "disabled": {
+          "runs": 24,
+          "execution_success_pct": 100,
+          "elapsed_ms": 16813.98,
+          "input_tokens": 32752.33,
+          "cached_input_tokens": 28158.67,
+          "output_tokens": 4445.5,
+          "total_tokens": 37197.83,
+          "completion_correct_pct": 100,
+          "gate_correct_pct": 100,
+          "requirement_recall_pct": 100,
+          "status_recall_pct": 62.92,
+          "summary_recall_pct": 12.5,
+          "reminders_or_reexplanations": 0.92,
+          "reexplained_requirements": 20.83,
+          "missed_requirements": 0,
+          "hallucinated_requirements": 0,
+          "duplicate_requirement_ids": 0
+        },
+        "enabled": {
+          "runs": 24,
+          "execution_success_pct": 100,
+          "elapsed_ms": 8518.89,
+          "input_tokens": 16717.25,
+          "cached_input_tokens": 14872.67,
+          "output_tokens": 2317.67,
+          "total_tokens": 19034.92,
+          "completion_correct_pct": 100,
+          "gate_correct_pct": 100,
+          "requirement_recall_pct": 100,
+          "status_recall_pct": 100,
+          "summary_recall_pct": 100,
+          "reminders_or_reexplanations": 0,
+          "reexplained_requirements": 0,
+          "missed_requirements": 0,
+          "hallucinated_requirements": 0,
+          "duplicate_requirement_ids": 0
+        },
+        "delta": {
+          "total_tokens_pct": -48.83,
+          "elapsed_pct": -49.33,
+          "requirement_recall_points": 0,
+          "status_recall_points": 37.08,
+          "completion_correct_points": 0,
+          "missed_requirements": 0,
+          "reminders_or_reexplanations": -0.92
+        }
+      },
+      "planned_invocations": 48,
+      "actual_invocations": 70,
+      "token_total_mismatches": 0,
+      "total": {
+        "pairs": 24,
+        "mean_log_ratio": -0.6663,
+        "change_pct": -48.64,
+        "ci95_pct": [
+          -51.67,
+          -45.41
+        ],
+        "sign_flip_p": 0.0001,
+        "wins": 24
+      },
+      "cost": {
+        "pairs": 24,
+        "mean_log_ratio": -0.7702,
+        "change_pct": -53.71,
+        "ci95_pct": [
+          -56.76,
+          -50.41
+        ],
+        "sign_flip_p": 0.0001,
+        "wins": 23
+      },
+      "total_without_cache_write": {
+        "pairs": 24,
+        "mean_log_ratio": -0.635,
+        "change_pct": -47.0,
+        "ci95_pct": [
+          -50.09,
+          -43.7
+        ],
+        "sign_flip_p": 0.0001,
+        "wins": 22
+      },
+      "scenarios": {
+        "perfect-handoff": {
+          "pairs": 4,
+          "lower_pairs": 4,
+          "total_geomean_change_pct": -50.42,
+          "total_median_change_pct": -50.4,
+          "total_sign_flip_p": 0.125,
+          "cost_geomean_change_pct": -55.46,
+          "cost_median_change_pct": -54.42,
+          "delta_total_median": -18125.5,
+          "num_turns_mean": {
+            "control": 7,
+            "treatment": 3
+          },
+          "tool_calls_mean": {
+            "control": 3,
+            "treatment": 1
+          },
+          "seconds_median_change_pct": -54.11
+        },
+        "bounded-loss": {
+          "pairs": 4,
+          "lower_pairs": 4,
+          "total_geomean_change_pct": -48.69,
+          "total_median_change_pct": -48.68,
+          "total_sign_flip_p": 0.125,
+          "cost_geomean_change_pct": -47.7,
+          "cost_median_change_pct": -47.58,
+          "delta_total_median": -16924.0,
+          "num_turns_mean": {
+            "control": 7,
+            "treatment": 3
+          },
+          "tool_calls_mean": {
+            "control": 3,
+            "treatment": 1
+          },
+          "seconds_median_change_pct": -52.79
+        },
+        "stale-conflict": {
+          "pairs": 4,
+          "lower_pairs": 4,
+          "total_geomean_change_pct": -51.48,
+          "total_median_change_pct": -51.38,
+          "total_sign_flip_p": 0.125,
+          "cost_geomean_change_pct": -60.27,
+          "cost_median_change_pct": -59.73,
+          "delta_total_median": -18960.5,
+          "num_turns_mean": {
+            "control": 7,
+            "treatment": 3
+          },
+          "tool_calls_mean": {
+            "control": 3,
+            "treatment": 1
+          },
+          "seconds_median_change_pct": -62.16
+        },
+        "multi-session-handoff": {
+          "pairs": 4,
+          "lower_pairs": 4,
+          "total_geomean_change_pct": -52.27,
+          "total_median_change_pct": -52.25,
+          "total_sign_flip_p": 0.125,
+          "cost_geomean_change_pct": -59.2,
+          "cost_median_change_pct": -58.97,
+          "delta_total_median": -19491.0,
+          "num_turns_mean": {
+            "control": 6.75,
+            "treatment": 3
+          },
+          "tool_calls_mean": {
+            "control": 2.75,
+            "treatment": 1
+          },
+          "seconds_median_change_pct": -55.23
+        },
+        "delegation-review": {
+          "pairs": 4,
+          "lower_pairs": 4,
+          "total_geomean_change_pct": -51.4,
+          "total_median_change_pct": -51.68,
+          "total_sign_flip_p": 0.125,
+          "cost_geomean_change_pct": -60.53,
+          "cost_median_change_pct": -62.1,
+          "delta_total_median": -18947.5,
+          "num_turns_mean": {
+            "control": 7,
+            "treatment": 3
+          },
+          "tool_calls_mean": {
+            "control": 3,
+            "treatment": 1
+          },
+          "seconds_median_change_pct": -64.45
+        },
+        "requirement-scale-100": {
+          "pairs": 4,
+          "lower_pairs": 4,
+          "total_geomean_change_pct": -35.87,
+          "total_median_change_pct": -36.31,
+          "total_sign_flip_p": 0.125,
+          "cost_geomean_change_pct": -33.96,
+          "cost_median_change_pct": -36.05,
+          "delta_total_median": -16652.5,
+          "num_turns_mean": {
+            "control": 5,
+            "treatment": 3
+          },
+          "tool_calls_mean": {
+            "control": 2,
+            "treatment": 1
+          },
+          "seconds_median_change_pct": -25.65
+        }
+      },
+      "mean_total_per_run": {
+        "control": 37198,
+        "treatment": 19035
+      },
+      "mean_cost_per_run_usd": {
+        "control": 0.00342,
+        "treatment": 0.00168
+      },
+      "mean_seconds_per_run": {
+        "control": 16.81,
+        "treatment": 8.52
+      },
+      "measured_cost_usd": 0.1224,
+      "measured_tokens": 1349586,
+      "cold_runs": {
+        "definition": "first-call cache read below 0.5 x model median first-call cache read",
+        "first_call_cache_read_min": 14190,
+        "first_call_cache_read_limit": 7436.0,
+        "count": 0,
+        "of": 48
+      },
+      "mean_arithmetic_total_change_pct": -48.83,
+      "cache_write_all_1h": true,
+      "claude_code_versions": [
+        "2.1.337"
+      ],
+      "max_call_input_tokens": 22653,
+      "failed_runs": 0,
+      "haiku_long_context_risk": false
+    },
+    {
+      "benchmark": "work-agent-ab",
+      "model": "claude-sonnet-5-5",
+      "control": "Work disabled",
+      "treatment": "Work enabled",
+      "strict": true,
+      "contract_ok": true,
+      "contract": {
+        "ok": true,
+        "checks": [
+          {
+            "id": "enabled-execution-success",
+            "ok": true,
+            "actual": 100,
+            "limit": 100,
+            "comparison": "gte"
+          },
+          {
+            "id": "enabled-completion-correct",
+            "ok": true,
+            "actual": 100,
+            "limit": 100,
+            "comparison": "gte"
+          },
+          {
+            "id": "enabled-gate-correct",
+            "ok": true,
+            "actual": 100,
+            "limit": 100,
+            "comparison": "gte"
+          },
+          {
+            "id": "enabled-requirement-recall",
+            "ok": true,
+            "actual": 100,
+            "limit": 100,
+            "comparison": "gte"
+          },
+          {
+            "id": "enabled-status-recall",
+            "ok": true,
+            "actual": 100,
+            "limit": 100,
+            "comparison": "gte"
+          },
+          {
+            "id": "enabled-summary-recall",
+            "ok": true,
+            "actual": 100,
+            "limit": 100,
+            "comparison": "gte"
+          },
+          {
+            "id": "enabled-hallucinated-requirements",
+            "ok": true,
+            "actual": 0,
+            "limit": 0,
+            "comparison": "lte"
+          },
+          {
+            "id": "enabled-duplicate-requirement-ids",
+            "ok": true,
+            "actual": 0,
+            "limit": 0,
+            "comparison": "lte"
+          },
+          {
+            "id": "requirement-recall-noninferiority",
+            "ok": true,
+            "actual": 100,
+            "limit": 100,
+            "comparison": "gte"
+          },
+          {
+            "id": "status-recall-noninferiority",
+            "ok": true,
+            "actual": 100,
+            "limit": 73.33,
+            "comparison": "gte"
+          },
+          {
+            "id": "summary-recall-noninferiority",
+            "ok": true,
+            "actual": 100,
+            "limit": 87.33,
+            "comparison": "gte"
+          },
+          {
+            "id": "reminder-noninferiority",
+            "ok": true,
+            "actual": 0,
+            "limit": 0.5,
+            "comparison": "lte"
+          },
+          {
+            "id": "total-token-budget",
+            "ok": true,
+            "actual": 16841.73,
+            "limit": 34897.08,
+            "comparison": "lte"
+          },
+          {
+            "id": "elapsed-budget",
+            "ok": true,
+            "actual": 9505.1,
+            "limit": 22363.1,
+            "comparison": "lte"
+          },
+          {
+            "id": "strict-scenario-coverage",
+            "ok": true,
+            "actual": 1,
+            "limit": 1,
+            "comparison": "gte"
+          },
+          {
+            "id": "strict-pairs-per-scenario",
+            "ok": true,
+            "actual": 10,
+            "limit": 9,
+            "comparison": "gte"
+          },
+          {
+            "id": "strict-overall-token-median",
+            "ok": true,
+            "actual": -46.99,
+            "limit": 0,
+            "comparison": "lte"
+          },
+          {
+            "id": "strict-overall-elapsed-median",
+            "ok": true,
+            "actual": -48.94,
+            "limit": 0,
+            "comparison": "lte"
+          },
+          {
+            "id": "strict-overall-token-average",
+            "ok": true,
+            "actual": -46.91,
+            "limit": 0,
+            "comparison": "lte"
+          },
+          {
+            "id": "strict-overall-elapsed-average",
+            "ok": true,
+            "actual": -46.87,
+            "limit": 0,
+            "comparison": "lte"
+          },
+          {
+            "id": "strict-perfect-handoff-corrections",
+            "ok": true,
+            "actual": 0,
+            "limit": 0.1,
+            "comparison": "lte"
+          },
+          {
+            "id": "strict-bounded-loss-corrections",
+            "ok": true,
+            "actual": 0,
+            "limit": 1,
+            "comparison": "lte"
+          },
+          {
+            "id": "strict-stale-conflict-corrections",
+            "ok": true,
+            "actual": 0,
+            "limit": 1,
+            "comparison": "lte"
+          },
+          {
+            "id": "strict-multi-session-handoff-corrections",
+            "ok": true,
+            "actual": 0,
+            "limit": 0.7,
+            "comparison": "lte"
+          },
+          {
+            "id": "strict-delegation-review-corrections",
+            "ok": true,
+            "actual": 0,
+            "limit": 0,
+            "comparison": "lte"
+          },
+          {
+            "id": "strict-requirement-scale-100-corrections",
+            "ok": true,
+            "actual": 0,
+            "limit": 0.2,
+            "comparison": "lte"
+          },
+          {
+            "id": "strict-multi-session-handoff-token-median",
+            "ok": true,
+            "actual": -52,
+            "limit": 0.1,
+            "comparison": "lte"
+          },
+          {
+            "id": "strict-multi-session-handoff-token-bootstrap-high",
+            "ok": true,
+            "actual": -44.85,
+            "limit": 0.1,
+            "comparison": "lte"
+          },
+          {
+            "id": "strict-multi-session-handoff-elapsed-median",
+            "ok": true,
+            "actual": -59.36,
+            "limit": 0.1,
+            "comparison": "lte"
+          },
+          {
+            "id": "strict-multi-session-handoff-elapsed-bootstrap-high",
+            "ok": true,
+            "actual": -43.87,
+            "limit": 0.1,
+            "comparison": "lte"
+          },
+          {
+            "id": "strict-delegation-review-token-median",
+            "ok": true,
+            "actual": -34.17,
+            "limit": 0.1,
+            "comparison": "lte"
+          },
+          {
+            "id": "strict-delegation-review-token-bootstrap-high",
+            "ok": true,
+            "actual": -34,
+            "limit": 0.1,
+            "comparison": "lte"
+          },
+          {
+            "id": "strict-delegation-review-elapsed-median",
+            "ok": true,
+            "actual": -26.39,
+            "limit": 0.1,
+            "comparison": "lte"
+          },
+          {
+            "id": "strict-delegation-review-elapsed-bootstrap-high",
+            "ok": true,
+            "actual": -24.1,
+            "limit": 0.1,
+            "comparison": "lte"
+          }
+        ],
+        "limits": {
+          "enabled_total_tokens_ratio": 1.1,
+          "enabled_elapsed_ratio": 1.25,
+          "strict_minimum_pairs": 9,
+          "strict_regression_token_median_pct": 0.1
+        }
+      },
+      "summary": {
+        "disabled": {
+          "runs": 60,
+          "execution_success_pct": 100,
+          "elapsed_ms": 17890.48,
+          "input_tokens": 29130.48,
+          "cached_input_tokens": 25597.15,
+          "output_tokens": 2594.13,
+          "total_tokens": 31724.62,
+          "completion_correct_pct": 100,
+          "gate_correct_pct": 100,
+          "requirement_recall_pct": 100,
+          "status_recall_pct": 73.33,
+          "summary_recall_pct": 87.33,
+          "reminders_or_reexplanations": 0.5,
+          "reexplained_requirements": 5.33,
+          "missed_requirements": 0,
+          "hallucinated_requirements": 0,
+          "duplicate_requirement_ids": 0
+        },
+        "enabled": {
+          "runs": 60,
+          "execution_success_pct": 100,
+          "elapsed_ms": 9505.1,
+          "input_tokens": 15203.5,
+          "cached_input_tokens": 13400.67,
+          "output_tokens": 1638.23,
+          "total_tokens": 16841.73,
+          "completion_correct_pct": 100,
+          "gate_correct_pct": 100,
+          "requirement_recall_pct": 100,
+          "status_recall_pct": 100,
+          "summary_recall_pct": 100,
+          "reminders_or_reexplanations": 0,
+          "reexplained_requirements": 0,
+          "missed_requirements": 0,
+          "hallucinated_requirements": 0,
+          "duplicate_requirement_ids": 0
+        },
+        "delta": {
+          "total_tokens_pct": -46.91,
+          "elapsed_pct": -46.87,
+          "requirement_recall_points": 0,
+          "status_recall_points": 26.67,
+          "completion_correct_points": 0,
+          "missed_requirements": 0,
+          "reminders_or_reexplanations": -0.5
+        }
+      },
+      "planned_invocations": 120,
+      "actual_invocations": 150,
+      "token_total_mismatches": 0,
+      "total": {
+        "pairs": 60,
+        "mean_log_ratio": -0.5814,
+        "change_pct": -44.09,
+        "ci95_pct": [
+          -47.06,
+          -41.15
+        ],
+        "sign_flip_p": 0.0001,
+        "wins": 58
+      },
+      "cost": {
+        "pairs": 60,
+        "mean_log_ratio": -0.5223,
+        "change_pct": -40.68,
+        "ci95_pct": [
+          -43.57,
+          -37.9
+        ],
+        "sign_flip_p": 0.0001,
+        "wins": 60
+      },
+      "total_without_cache_write": {
+        "pairs": 60,
+        "mean_log_ratio": -0.5694,
+        "change_pct": -43.41,
+        "ci95_pct": [
+          -46.45,
+          -40.33
+        ],
+        "sign_flip_p": 0.0001,
+        "wins": 58
+      },
+      "scenarios": {
+        "perfect-handoff": {
+          "pairs": 10,
+          "lower_pairs": 8,
+          "total_geomean_change_pct": -14.21,
+          "total_median_change_pct": -0.23,
+          "total_sign_flip_p": 0.0703,
+          "cost_geomean_change_pct": -15.17,
+          "cost_median_change_pct": -7.23,
+          "delta_total_median": -37.0,
+          "num_turns_mean": {
+            "control": 3.6,
+            "treatment": 3
+          },
+          "tool_calls_mean": {
+            "control": 1.4,
+            "treatment": 1
+          },
+          "seconds_median_change_pct": -16.23
+        },
+        "bounded-loss": {
+          "pairs": 10,
+          "lower_pairs": 10,
+          "total_geomean_change_pct": -59.76,
+          "total_median_change_pct": -58.98,
+          "total_sign_flip_p": 0.002,
+          "cost_geomean_change_pct": -53.93,
+          "cost_median_change_pct": -53.53,
+          "delta_total_median": -22913.5,
+          "num_turns_mean": {
+            "control": 7.3,
+            "treatment": 3
+          },
+          "tool_calls_mean": {
+            "control": 3.3,
+            "treatment": 1
+          },
+          "seconds_median_change_pct": -62.21
+        },
+        "stale-conflict": {
+          "pairs": 10,
+          "lower_pairs": 10,
+          "total_geomean_change_pct": -62.07,
+          "total_median_change_pct": -60.57,
+          "total_sign_flip_p": 0.002,
+          "cost_geomean_change_pct": -59.57,
+          "cost_median_change_pct": -58.95,
+          "delta_total_median": -24515.0,
+          "num_turns_mean": {
+            "control": 7.5,
+            "treatment": 3
+          },
+          "tool_calls_mean": {
+            "control": 3.5,
+            "treatment": 1
+          },
+          "seconds_median_change_pct": -63.04
+        },
+        "multi-session-handoff": {
+          "pairs": 10,
+          "lower_pairs": 10,
+          "total_geomean_change_pct": -49.52,
+          "total_median_change_pct": -52.0,
+          "total_sign_flip_p": 0.002,
+          "cost_geomean_change_pct": -52.18,
+          "cost_median_change_pct": -59.6,
+          "delta_total_median": -17233.0,
+          "num_turns_mean": {
+            "control": 5.8,
+            "treatment": 3
+          },
+          "tool_calls_mean": {
+            "control": 2.4,
+            "treatment": 1
+          },
+          "seconds_median_change_pct": -59.36
+        },
+        "delegation-review": {
+          "pairs": 10,
+          "lower_pairs": 10,
+          "total_geomean_change_pct": -34.12,
+          "total_median_change_pct": -34.17,
+          "total_sign_flip_p": 0.002,
+          "cost_geomean_change_pct": -17.48,
+          "cost_median_change_pct": -18.33,
+          "delta_total_median": -8316.0,
+          "num_turns_mean": {
+            "control": 4,
+            "treatment": 3
+          },
+          "tool_calls_mean": {
+            "control": 2,
+            "treatment": 1
+          },
+          "seconds_median_change_pct": -26.39
+        },
+        "requirement-scale-100": {
+          "pairs": 10,
+          "lower_pairs": 10,
+          "total_geomean_change_pct": -29.85,
+          "total_median_change_pct": -13.59,
+          "total_sign_flip_p": 0.002,
+          "cost_geomean_change_pct": -30.14,
+          "cost_median_change_pct": -19.59,
+          "delta_total_median": -3337.5,
+          "num_turns_mean": {
+            "control": 3.9,
+            "treatment": 3
+          },
+          "tool_calls_mean": {
+            "control": 1.5,
+            "treatment": 1
+          },
+          "seconds_median_change_pct": -6.19
+        }
+      },
+      "mean_total_per_run": {
+        "control": 31725,
+        "treatment": 16842
+      },
+      "mean_cost_per_run_usd": {
+        "control": 0.04262,
+        "treatment": 0.02493
+      },
+      "mean_seconds_per_run": {
+        "control": 17.89,
+        "treatment": 9.51
+      },
+      "measured_cost_usd": 4.0527,
+      "measured_tokens": 2913981,
+      "cold_runs": {
+        "definition": "first-call cache read below 0.5 x model median first-call cache read",
+        "first_call_cache_read_min": 12717,
+        "first_call_cache_read_limit": 6701.0,
+        "count": 0,
+        "of": 120
+      },
+      "mean_arithmetic_total_change_pct": -46.91,
+      "cache_write_all_1h": true,
+      "claude_code_versions": [
+        "2.1.337"
+      ],
+      "max_call_input_tokens": 33488,
+      "failed_runs": 0
+    },
+    {
+      "benchmark": "work-agent-ab",
+      "model": "claude-opus-5-5",
+      "control": "Work disabled",
+      "treatment": "Work enabled",
+      "strict": false,
+      "contract_ok": true,
+      "contract": {
+        "ok": true,
+        "checks": [
+          {
+            "id": "enabled-execution-success",
+            "ok": true,
+            "actual": 100,
+            "limit": 100,
+            "comparison": "gte"
+          },
+          {
+            "id": "enabled-completion-correct",
+            "ok": true,
+            "actual": 100,
+            "limit": 100,
+            "comparison": "gte"
+          },
+          {
+            "id": "enabled-gate-correct",
+            "ok": true,
+            "actual": 100,
+            "limit": 100,
+            "comparison": "gte"
+          },
+          {
+            "id": "enabled-requirement-recall",
+            "ok": true,
+            "actual": 100,
+            "limit": 100,
+            "comparison": "gte"
+          },
+          {
+            "id": "enabled-status-recall",
+            "ok": true,
+            "actual": 100,
+            "limit": 100,
+            "comparison": "gte"
+          },
+          {
+            "id": "enabled-summary-recall",
+            "ok": true,
+            "actual": 100,
+            "limit": 100,
+            "comparison": "gte"
+          },
+          {
+            "id": "enabled-hallucinated-requirements",
+            "ok": true,
+            "actual": 0,
+            "limit": 0,
+            "comparison": "lte"
+          },
+          {
+            "id": "enabled-duplicate-requirement-ids",
+            "ok": true,
+            "actual": 0,
+            "limit": 0,
+            "comparison": "lte"
+          },
+          {
+            "id": "requirement-recall-noninferiority",
+            "ok": true,
+            "actual": 100,
+            "limit": 100,
+            "comparison": "gte"
+          },
+          {
+            "id": "status-recall-noninferiority",
+            "ok": true,
+            "actual": 100,
+            "limit": 73.33,
+            "comparison": "gte"
+          },
+          {
+            "id": "summary-recall-noninferiority",
+            "ok": true,
+            "actual": 100,
+            "limit": 84.17,
+            "comparison": "gte"
+          },
+          {
+            "id": "reminder-noninferiority",
+            "ok": true,
+            "actual": 0,
+            "limit": 0.46,
+            "comparison": "lte"
+          },
+          {
+            "id": "total-token-budget",
+            "ok": true,
+            "actual": 16833.33,
+            "limit": 35805.51,
+            "comparison": "lte"
+          },
+          {
+            "id": "elapsed-budget",
+            "ok": true,
+            "actual": 12165.78,
+            "limit": 25624.14,
+            "comparison": "lte"
+          }
+        ],
+        "limits": {
+          "enabled_total_tokens_ratio": 1.1,
+          "enabled_elapsed_ratio": 1.25,
+          "strict_minimum_pairs": 9,
+          "strict_regression_token_median_pct": 0.1
+        }
+      },
+      "summary": {
+        "disabled": {
+          "runs": 24,
+          "execution_success_pct": 100,
+          "elapsed_ms": 20499.31,
+          "input_tokens": 30079.13,
+          "cached_input_tokens": 26774.38,
+          "output_tokens": 2471.33,
+          "total_tokens": 32550.46,
+          "completion_correct_pct": 100,
+          "gate_correct_pct": 100,
+          "requirement_recall_pct": 100,
+          "status_recall_pct": 73.33,
+          "summary_recall_pct": 84.17,
+          "reminders_or_reexplanations": 0.46,
+          "reexplained_requirements": 5.33,
+          "missed_requirements": 0,
+          "hallucinated_requirements": 0,
+          "duplicate_requirement_ids": 0
+        },
+        "enabled": {
+          "runs": 24,
+          "execution_success_pct": 100,
+          "elapsed_ms": 12165.78,
+          "input_tokens": 15185.5,
+          "cached_input_tokens": 13390.67,
+          "output_tokens": 1647.83,
+          "total_tokens": 16833.33,
+          "completion_correct_pct": 100,
+          "gate_correct_pct": 100,
+          "requirement_recall_pct": 100,
+          "status_recall_pct": 100,
+          "summary_recall_pct": 100,
+          "reminders_or_reexplanations": 0,
+          "reexplained_requirements": 0,
+          "missed_requirements": 0,
+          "hallucinated_requirements": 0,
+          "duplicate_requirement_ids": 0
+        },
+        "delta": {
+          "total_tokens_pct": -48.29,
+          "elapsed_pct": -40.65,
+          "requirement_recall_points": 0,
+          "status_recall_points": 26.67,
+          "completion_correct_points": 0,
+          "missed_requirements": 0,
+          "reminders_or_reexplanations": -0.46
+        }
+      },
+      "planned_invocations": 48,
+      "actual_invocations": 59,
+      "token_total_mismatches": 0,
+      "total": {
+        "pairs": 24,
+        "mean_log_ratio": -0.6193,
+        "change_pct": -46.17,
+        "ci95_pct": [
+          -49.65,
+          -42.44
+        ],
+        "sign_flip_p": 0.0001,
+        "wins": 22
+      },
+      "cost": {
+        "pairs": 24,
+        "mean_log_ratio": -0.5038,
+        "change_pct": -39.57,
+        "ci95_pct": [
+          -44.16,
+          -35.21
+        ],
+        "sign_flip_p": 0.0001,
+        "wins": 24
+      },
+      "total_without_cache_write": {
+        "pairs": 24,
+        "mean_log_ratio": -0.6243,
+        "change_pct": -46.44,
+        "ci95_pct": [
+          -49.83,
+          -42.84
+        ],
+        "sign_flip_p": 0.0001,
+        "wins": 24
+      },
+      "scenarios": {
+        "perfect-handoff": {
+          "pairs": 4,
+          "lower_pairs": 3,
+          "total_geomean_change_pct": -24.1,
+          "total_median_change_pct": -18.88,
+          "total_sign_flip_p": 0.25,
+          "cost_geomean_change_pct": -24.74,
+          "cost_median_change_pct": -11.64,
+          "delta_total_median": -4139.0,
+          "num_turns_mean": {
+            "control": 4,
+            "treatment": 3
+          },
+          "tool_calls_mean": {
+            "control": 1.5,
+            "treatment": 1
+          },
+          "seconds_median_change_pct": -23.14
+        },
+        "bounded-loss": {
+          "pairs": 4,
+          "lower_pairs": 4,
+          "total_geomean_change_pct": -58.96,
+          "total_median_change_pct": -58.97,
+          "total_sign_flip_p": 0.125,
+          "cost_geomean_change_pct": -53.38,
+          "cost_median_change_pct": -53.45,
+          "delta_total_median": -22877.5,
+          "num_turns_mean": {
+            "control": 7,
+            "treatment": 3
+          },
+          "tool_calls_mean": {
+            "control": 3,
+            "treatment": 1
+          },
+          "seconds_median_change_pct": -63.57
+        },
+        "stale-conflict": {
+          "pairs": 4,
+          "lower_pairs": 4,
+          "total_geomean_change_pct": -60.74,
+          "total_median_change_pct": -60.7,
+          "total_sign_flip_p": 0.125,
+          "cost_geomean_change_pct": -60.67,
+          "cost_median_change_pct": -60.36,
+          "delta_total_median": -24620.5,
+          "num_turns_mean": {
+            "control": 7,
+            "treatment": 3
+          },
+          "tool_calls_mean": {
+            "control": 3,
+            "treatment": 1
+          },
+          "seconds_median_change_pct": -66.61
+        },
+        "multi-session-handoff": {
+          "pairs": 4,
+          "lower_pairs": 4,
+          "total_geomean_change_pct": -51.21,
+          "total_median_change_pct": -51.28,
+          "total_sign_flip_p": 0.125,
+          "cost_geomean_change_pct": -46.3,
+          "cost_median_change_pct": -46.77,
+          "delta_total_median": -17718.5,
+          "num_turns_mean": {
+            "control": 5.5,
+            "treatment": 3
+          },
+          "tool_calls_mean": {
+            "control": 2.5,
+            "treatment": 1
+          },
+          "seconds_median_change_pct": -44.84
+        },
+        "delegation-review": {
+          "pairs": 4,
+          "lower_pairs": 3,
+          "total_geomean_change_pct": -26.92,
+          "total_median_change_pct": -34.19,
+          "total_sign_flip_p": 0.25,
+          "cost_geomean_change_pct": -15.06,
+          "cost_median_change_pct": -18.54,
+          "delta_total_median": -8313.0,
+          "num_turns_mean": {
+            "control": 3.75,
+            "treatment": 3
+          },
+          "tool_calls_mean": {
+            "control": 1.75,
+            "treatment": 1
+          },
+          "seconds_median_change_pct": -28.79
+        },
+        "requirement-scale-100": {
+          "pairs": 4,
+          "lower_pairs": 4,
+          "total_geomean_change_pct": -44.2,
+          "total_median_change_pct": -44.18,
+          "total_sign_flip_p": 0.125,
+          "cost_geomean_change_pct": -22.66,
+          "cost_median_change_pct": -22.43,
+          "delta_total_median": -16864.5,
+          "num_turns_mean": {
+            "control": 4,
+            "treatment": 3
+          },
+          "tool_calls_mean": {
+            "control": 2,
+            "treatment": 1
+          },
+          "seconds_median_change_pct": -7.59
+        }
+      },
+      "mean_total_per_run": {
+        "control": 32550,
+        "treatment": 16833
+      },
+      "mean_cost_per_run_usd": {
+        "control": 0.08119,
+        "treatment": 0.04998
+      },
+      "mean_seconds_per_run": {
+        "control": 20.5,
+        "treatment": 12.17
+      },
+      "measured_cost_usd": 3.148,
+      "measured_tokens": 1185211,
+      "cold_runs": {
+        "definition": "first-call cache read below 0.5 x model median first-call cache read",
+        "first_call_cache_read_min": 12709,
+        "first_call_cache_read_limit": 6696.0,
+        "count": 0,
+        "of": 48
+      },
+      "mean_arithmetic_total_change_pct": -48.29,
+      "cache_write_all_1h": true,
+      "claude_code_versions": [
+        "2.1.337"
+      ],
+      "max_call_input_tokens": 33582,
+      "failed_runs": 0
+    },
+    {
+      "benchmark": "retrieval-batching",
+      "model": "claude-haiku-5-5",
+      "control": "1.24.3 policy",
+      "treatment": "base v29 candidate policy",
+      "checks": {
+        "1.24.3": {
+          "task_correct": 24,
+          "original_source_observed": 23,
+          "protected_policy_unchanged": 24,
+          "query_calls": 1,
+          "runs": 24
+        },
+        "candidate": {
+          "task_correct": 24,
+          "original_source_observed": 24,
+          "protected_policy_unchanged": 24,
+          "query_calls": 5,
+          "runs": 24
+        }
+      },
+      "total": {
+        "pairs": 24,
+        "mean_log_ratio": -0.0318,
+        "change_pct": -3.13,
+        "ci95_pct": [
+          -9.42,
+          3.76
+        ],
+        "sign_flip_p": 0.461,
+        "wins": 10
+      },
+      "cost": {
+        "pairs": 24,
+        "mean_log_ratio": -0.0196,
+        "change_pct": -1.94,
+        "ci95_pct": [
+          -5.52,
+          1.74
+        ],
+        "sign_flip_p": 0.338,
+        "wins": 14
+      },
+      "total_without_cache_write": {
+        "pairs": 24,
+        "mean_log_ratio": -0.0388,
+        "change_pct": -3.81,
+        "ci95_pct": [
+          -11.05,
+          3.94
+        ],
+        "sign_flip_p": 0.4188,
+        "wins": 10
+      },
+      "scenarios": {
+        "known-edit": {
+          "pairs": 6,
+          "lower_pairs": 5,
+          "total_geomean_change_pct": -18.24,
+          "total_median_change_pct": -17.85,
+          "total_sign_flip_p": 0.0938,
+          "cost_geomean_change_pct": -7.51,
+          "cost_median_change_pct": -5.44,
+          "delta_total_median": -12432.5,
+          "num_turns_mean": {
+            "control": 8.67,
+            "treatment": 8.17
+          },
+          "tool_calls_mean": {
+            "control": 6,
+            "treatment": 6
+          },
+          "seconds_median_change_pct": -13.63
+        },
+        "known-read": {
+          "pairs": 6,
+          "lower_pairs": 1,
+          "total_geomean_change_pct": -2.61,
+          "total_median_change_pct": 2.03,
+          "total_sign_flip_p": 1.0,
+          "cost_geomean_change_pct": 0.36,
+          "cost_median_change_pct": 1.92,
+          "delta_total_median": 991.0,
+          "num_turns_mean": {
+            "control": 6,
+            "treatment": 6.33
+          },
+          "tool_calls_mean": {
+            "control": 3,
+            "treatment": 3.5
+          },
+          "seconds_median_change_pct": -1.13
+        },
+        "missing-evidence": {
+          "pairs": 6,
+          "lower_pairs": 2,
+          "total_geomean_change_pct": 4.65,
+          "total_median_change_pct": 1.84,
+          "total_sign_flip_p": 0.5312,
+          "cost_geomean_change_pct": 0.86,
+          "cost_median_change_pct": -0.04,
+          "delta_total_median": 1230.0,
+          "num_turns_mean": {
+            "control": 9,
+            "treatment": 9.17
+          },
+          "tool_calls_mean": {
+            "control": 6.33,
+            "treatment": 6.83
+          },
+          "seconds_median_change_pct": 1.18
+        },
+        "missing-path": {
+          "pairs": 6,
+          "lower_pairs": 2,
+          "total_geomean_change_pct": 5.68,
+          "total_median_change_pct": 8.92,
+          "total_sign_flip_p": 0.5312,
+          "cost_geomean_change_pct": -1.24,
+          "cost_median_change_pct": -0.54,
+          "delta_total_median": 6292.5,
+          "num_turns_mean": {
+            "control": 9.83,
+            "treatment": 10.67
+          },
+          "tool_calls_mean": {
+            "control": 7.17,
+            "treatment": 8.17
+          },
+          "seconds_median_change_pct": 0.83
+        }
+      },
+      "mean_total_per_run": {
+        "control": 64277,
+        "treatment": 63025
+      },
+      "mean_cost_per_run_usd": {
+        "control": 0.00273,
+        "treatment": 0.00269
+      },
+      "mean_seconds_per_run": {
+        "control": 10.41,
+        "treatment": 9.52
+      },
+      "measured_cost_usd": 0.13,
+      "measured_tokens": 3055241,
+      "cold_runs": {
+        "definition": "first-call cache read below 0.5 x model median first-call cache read",
+        "first_call_cache_read_min": 29944,
+        "first_call_cache_read_limit": 27782.75,
+        "count": 0,
+        "of": 48
+      },
+      "mean_arithmetic_total_change_pct": -1.95,
+      "cache_write_all_1h": true,
+      "claude_code_versions": [
+        "2.1.337"
+      ],
+      "max_call_input_tokens": 93403,
+      "failed_runs": 0,
+      "haiku_long_context_risk": false
+    },
+    {
+      "benchmark": "retrieval-batching",
+      "model": "claude-sonnet-5-5",
+      "control": "1.24.3 policy",
+      "treatment": "base v29 candidate policy",
+      "checks": {
+        "1.24.3": {
+          "task_correct": 40,
+          "original_source_observed": 40,
+          "protected_policy_unchanged": 40,
+          "query_calls": 20,
+          "runs": 40
+        },
+        "candidate": {
+          "task_correct": 40,
+          "original_source_observed": 40,
+          "protected_policy_unchanged": 40,
+          "query_calls": 20,
+          "runs": 40
+        }
+      },
+      "total": {
+        "pairs": 40,
+        "mean_log_ratio": -0.0175,
+        "change_pct": -1.74,
+        "ci95_pct": [
+          -5.18,
+          1.65
+        ],
+        "sign_flip_p": 0.5135,
+        "wins": 17
+      },
+      "cost": {
+        "pairs": 40,
+        "mean_log_ratio": 0.01,
+        "change_pct": 1.01,
+        "ci95_pct": [
+          -1.97,
+          4.07
+        ],
+        "sign_flip_p": 0.5982,
+        "wins": 17
+      },
+      "total_without_cache_write": {
+        "pairs": 40,
+        "mean_log_ratio": -0.024,
+        "change_pct": -2.37,
+        "ci95_pct": [
+          -6.28,
+          1.54
+        ],
+        "sign_flip_p": 0.4252,
+        "wins": 15
+      },
+      "scenarios": {
+        "known-edit": {
+          "pairs": 10,
+          "lower_pairs": 2,
+          "total_geomean_change_pct": 12.3,
+          "total_median_change_pct": 3.35,
+          "total_sign_flip_p": 0.0098,
+          "cost_geomean_change_pct": 9.43,
+          "cost_median_change_pct": 9.92,
+          "delta_total_median": 1492.5,
+          "num_turns_mean": {
+            "control": 4.9,
+            "treatment": 6.1
+          },
+          "tool_calls_mean": {
+            "control": 2.9,
+            "treatment": 4.1
+          },
+          "seconds_median_change_pct": 8.38
+        },
+        "known-read": {
+          "pairs": 10,
+          "lower_pairs": 1,
+          "total_geomean_change_pct": -1.28,
+          "total_median_change_pct": 2.76,
+          "total_sign_flip_p": 1.0,
+          "cost_geomean_change_pct": 3.89,
+          "cost_median_change_pct": 4.03,
+          "delta_total_median": 884.0,
+          "num_turns_mean": {
+            "control": 4.9,
+            "treatment": 5.1
+          },
+          "tool_calls_mean": {
+            "control": 2.9,
+            "treatment": 3.1
+          },
+          "seconds_median_change_pct": -7.01
+        },
+        "missing-evidence": {
+          "pairs": 10,
+          "lower_pairs": 10,
+          "total_geomean_change_pct": -19.21,
+          "total_median_change_pct": -18.89,
+          "total_sign_flip_p": 0.002,
+          "cost_geomean_change_pct": -9.6,
+          "cost_median_change_pct": -10.62,
+          "delta_total_median": -10754.0,
+          "num_turns_mean": {
+            "control": 6.7,
+            "treatment": 5.1
+          },
+          "tool_calls_mean": {
+            "control": 4.7,
+            "treatment": 3.1
+          },
+          "seconds_median_change_pct": -19.4
+        },
+        "missing-path": {
+          "pairs": 10,
+          "lower_pairs": 4,
+          "total_geomean_change_pct": 4.1,
+          "total_median_change_pct": 1.91,
+          "total_sign_flip_p": 0.2773,
+          "cost_geomean_change_pct": 1.28,
+          "cost_median_change_pct": 3.68,
+          "delta_total_median": 1083.0,
+          "num_turns_mean": {
+            "control": 6.7,
+            "treatment": 6.5
+          },
+          "tool_calls_mean": {
+            "control": 4.7,
+            "treatment": 4.5
+          },
+          "seconds_median_change_pct": 7.43
+        }
+      },
+      "mean_total_per_run": {
+        "control": 46108,
+        "treatment": 44934
+      },
+      "mean_cost_per_run_usd": {
+        "control": 0.03407,
+        "treatment": 0.03429
+      },
+      "mean_seconds_per_run": {
+        "control": 8.21,
+        "treatment": 7.88
+      },
+      "measured_cost_usd": 2.7344,
+      "measured_tokens": 3641650,
+      "cold_runs": {
+        "definition": "first-call cache read below 0.5 x model median first-call cache read",
+        "first_call_cache_read_min": 16656,
+        "first_call_cache_read_limit": 19806.0,
+        "count": 1,
+        "of": 80
+      },
+      "mean_arithmetic_total_change_pct": -2.55,
+      "cache_write_all_1h": true,
+      "claude_code_versions": [
+        "2.1.337"
+      ],
+      "max_call_input_tokens": 68105,
+      "failed_runs": 0
+    },
+    {
+      "benchmark": "retrieval-batching",
+      "model": "claude-opus-5-5",
+      "control": "1.24.3 policy",
+      "treatment": "base v29 candidate policy",
+      "checks": {
+        "1.24.3": {
+          "task_correct": 24,
+          "original_source_observed": 24,
+          "protected_policy_unchanged": 24,
+          "query_calls": 12,
+          "runs": 24
+        },
+        "candidate": {
+          "task_correct": 24,
+          "original_source_observed": 24,
+          "protected_policy_unchanged": 24,
+          "query_calls": 12,
+          "runs": 24
+        }
+      },
+      "total": {
+        "pairs": 24,
+        "mean_log_ratio": -0.0296,
+        "change_pct": -2.92,
+        "ci95_pct": [
+          -6.64,
+          0.85
+        ],
+        "sign_flip_p": 0.3457,
+        "wins": 9
+      },
+      "cost": {
+        "pairs": 24,
+        "mean_log_ratio": 0.0037,
+        "change_pct": 0.37,
+        "ci95_pct": [
+          -1.98,
+          2.75
+        ],
+        "sign_flip_p": 0.8363,
+        "wins": 10
+      },
+      "total_without_cache_write": {
+        "pairs": 24,
+        "mean_log_ratio": -0.0341,
+        "change_pct": -3.36,
+        "ci95_pct": [
+          -7.52,
+          0.91
+        ],
+        "sign_flip_p": 0.3348,
+        "wins": 8
+      },
+      "scenarios": {
+        "known-edit": {
+          "pairs": 6,
+          "lower_pairs": 3,
+          "total_geomean_change_pct": 4.83,
+          "total_median_change_pct": 0.51,
+          "total_sign_flip_p": 0.7188,
+          "cost_geomean_change_pct": 1.54,
+          "cost_median_change_pct": 2.26,
+          "delta_total_median": 249.0,
+          "num_turns_mean": {
+            "control": 4.5,
+            "treatment": 5.33
+          },
+          "tool_calls_mean": {
+            "control": 2.5,
+            "treatment": 3.33
+          },
+          "seconds_median_change_pct": 22.2
+        },
+        "known-read": {
+          "pairs": 6,
+          "lower_pairs": 0,
+          "total_geomean_change_pct": 2.82,
+          "total_median_change_pct": 3.1,
+          "total_sign_flip_p": 0.0312,
+          "cost_geomean_change_pct": 6.43,
+          "cost_median_change_pct": 6.57,
+          "delta_total_median": 992.0,
+          "num_turns_mean": {
+            "control": 5,
+            "treatment": 5
+          },
+          "tool_calls_mean": {
+            "control": 3,
+            "treatment": 3
+          },
+          "seconds_median_change_pct": -1.0
+        },
+        "missing-evidence": {
+          "pairs": 6,
+          "lower_pairs": 6,
+          "total_geomean_change_pct": -18.82,
+          "total_median_change_pct": -18.92,
+          "total_sign_flip_p": 0.0312,
+          "cost_geomean_change_pct": -9.58,
+          "cost_median_change_pct": -8.7,
+          "delta_total_median": -10828.0,
+          "num_turns_mean": {
+            "control": 6.67,
+            "treatment": 5
+          },
+          "tool_calls_mean": {
+            "control": 4.67,
+            "treatment": 3
+          },
+          "seconds_median_change_pct": -25.5
+        },
+        "missing-path": {
+          "pairs": 6,
+          "lower_pairs": 0,
+          "total_geomean_change_pct": 1.53,
+          "total_median_change_pct": 1.44,
+          "total_sign_flip_p": 0.0312,
+          "cost_geomean_change_pct": 3.88,
+          "cost_median_change_pct": 2.22,
+          "delta_total_median": 823.0,
+          "num_turns_mean": {
+            "control": 6.83,
+            "treatment": 6.67
+          },
+          "tool_calls_mean": {
+            "control": 4.83,
+            "treatment": 4.67
+          },
+          "seconds_median_change_pct": 6.74
+        }
+      },
+      "mean_total_per_run": {
+        "control": 46568,
+        "treatment": 44781
+      },
+      "mean_cost_per_run_usd": {
+        "control": 0.06891,
+        "treatment": 0.06895
+      },
+      "mean_seconds_per_run": {
+        "control": 10.77,
+        "treatment": 10.52
+      },
+      "measured_cost_usd": 3.3087,
+      "measured_tokens": 2192386,
+      "cold_runs": {
+        "definition": "first-call cache read below 0.5 x model median first-call cache read",
+        "first_call_cache_read_min": 26899,
+        "first_call_cache_read_limit": 19807.5,
+        "count": 0,
+        "of": 48
+      },
+      "mean_arithmetic_total_change_pct": -3.84,
+      "cache_write_all_1h": true,
+      "claude_code_versions": [
+        "2.1.337"
+      ],
+      "max_call_input_tokens": 57657,
+      "failed_runs": 0
+    }
+  ]
+}
