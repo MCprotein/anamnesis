@@ -197,6 +197,43 @@ export function takeBriefingPending(
 	}
 }
 
+const BRIEFING_PENDING_FILE = /^briefing-[0-9a-f]+\.json$/u;
+const BRIEFING_PENDING_SCRATCH = /^briefing-[0-9a-f]+\.json\.\d+\.(tmp|take)$/u;
+const BRIEFING_SCRATCH_MAX_AGE_MS = 60 * 60_000;
+
+export function discardBriefingPending(stateRoot: string, key: string): void {
+	fs.rmSync(briefingPendingPath(stateRoot, key), { force: true });
+}
+
+export function pruneBriefingPending(
+	stateRoot: string,
+	nowMs: number,
+	maxAgeMs: number,
+): void {
+	const dir = checkpointStateDir(stateRoot);
+	let names: string[];
+	try {
+		names = fs.readdirSync(dir);
+	} catch {
+		return;
+	}
+	for (const name of names) {
+		const limit = BRIEFING_PENDING_FILE.test(name)
+			? maxAgeMs
+			: BRIEFING_PENDING_SCRATCH.test(name)
+				? BRIEFING_SCRATCH_MAX_AGE_MS
+				: null;
+		if (limit === null) continue;
+		const file = path.join(dir, name);
+		try {
+			// comment: mtime, not injected_at, so a file another session rewrites between read and delete is not removed.
+			if (nowMs - fs.statSync(file).mtimeMs >= limit) {
+				fs.rmSync(file, { force: true, recursive: true });
+			}
+		} catch {}
+	}
+}
+
 export function recordCheckpoint(
 	state: CheckpointSessionState,
 	input: { now: string; prompt_hash: string },

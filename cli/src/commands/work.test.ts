@@ -846,7 +846,7 @@ describe("Work command service", () => {
 		);
 		expect(() =>
 			closeWork({ ...base, draft: closeDraft("src_unknown") }),
-		).toThrow(/authority source/);
+		).toThrow(/source_event_id must be a source referenced by the current contract; a requirement waiver source/);
 		expect(readWorkLedger(created.ledger_path).records).toHaveLength(1);
 	});
 
@@ -884,7 +884,7 @@ describe("Work command service", () => {
 			closeWork(
 				closeInput(projectRoot, waived.projection, abandonDraft("src_unrelated")),
 			),
-		).toThrow(/current requirement waiver/);
+		).toThrow(/or the waiver source of a current requirement$/);
 		const input = closeInput(
 			projectRoot,
 			waived.projection,
@@ -1022,7 +1022,7 @@ describe("Work command service", () => {
 					"evt_close_completed_waiver_source",
 				),
 			),
-		).toThrow(/referenced by the current contract$/);
+		).toThrow(/waiver source is accepted only for lifecycle abandoned$/);
 		expect(
 			closeWork(
 				closeInput(

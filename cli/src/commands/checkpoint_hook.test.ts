@@ -873,6 +873,72 @@ describe("checkpoint Stop", () => {
 		expect(offStop.reason).toBe(CheckpointStopReason.StopContinueOff);
 	});
 
+	it("removes the pending report when stop_continue or the checkpoint is turned off before Stop", () => {
+		for (const [settings, reason] of [
+			[
+				{ ...stopOn, stop_continue: false },
+				CheckpointStopReason.StopContinueOff,
+			],
+			[{ ...stopOn, enabled: false }, CheckpointStopReason.Disabled],
+		] as const) {
+			const { root, env } = fixture(stopOn);
+			injectInTurn(root, env);
+			expect(pendingExists(root)).toBe(true);
+			fs.writeFileSync(
+				path.join(env.ANAMNESIS_HOME!, "settings.yaml"),
+				YAML.stringify({ checkpoint: settings }),
+			);
+			const result = stop(
+				root,
+				env,
+				{ briefing_present: false },
+				afterInjection,
+			);
+			expect(result.decision).toBe(CheckpointStopDecision.Allow);
+			expect(result.reason).toBe(reason);
+			expect(pendingExists(root)).toBe(false);
+		}
+	});
+
+	it("prunes pending reports that no Stop consumed once they pass the age limit", () => {
+		const { root, env } = fixture(stopOn);
+		const dir = path.join(resolveWorkStateRoot(root).state_root, "checkpoints");
+		batch(root, env, "2026-12-01T00:00:00.000Z");
+		const now = Date.parse("2026-12-03T00:20:00.000Z");
+		const old = new Date(now - 25 * 60 * 60_000);
+		const recent = new Date(now - 60 * 60_000);
+		const stale = path.join(dir, `briefing-${"a".repeat(64)}.json`);
+		const fresh = path.join(dir, `briefing-${"b".repeat(64)}.json`);
+		const staleScratch = path.join(
+			dir,
+			`briefing-${"c".repeat(64)}.json.1.take`,
+		);
+		const freshScratch = path.join(
+			dir,
+			`briefing-${"d".repeat(64)}.json.2.tmp`,
+		);
+		const unrelated = path.join(dir, "other.json");
+		for (const [file, time] of [
+			[stale, old],
+			[fresh, recent],
+			[staleScratch, new Date(now - 2 * 60 * 60_000)],
+			[freshScratch, new Date(now - 10 * 60_000)],
+			[unrelated, old],
+		] as const) {
+			fs.writeFileSync(file, "{}");
+			fs.utimesSync(file, time, time);
+		}
+		expect(batch(root, env, "2026-12-03T00:20:00.000Z").checkpoint).toBe(
+			CheckpointBatchStatus.Injected,
+		);
+		expect(fs.existsSync(stale)).toBe(false);
+		expect(fs.existsSync(staleScratch)).toBe(false);
+		expect(fs.existsSync(fresh)).toBe(true);
+		expect(fs.existsSync(freshScratch)).toBe(true);
+		expect(fs.existsSync(unrelated)).toBe(true);
+		expect(pendingExists(root)).toBe(true);
+	});
+
 	function pendingPath(root: string): string {
 		return briefingPendingPath(
 			resolveWorkStateRoot(root).state_root,
