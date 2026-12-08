@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import {
   analyzeCodexHookOwnership,
+  codexHookProjectPrefix,
   codexNativeNodeCommand,
   codexHooksPath,
   type CodexHookOwnershipEntry,
@@ -731,6 +732,12 @@ function authorizedLocalEntries(
   } catch {
     return new Set();
   }
+  let projectPrefix: string;
+  try {
+    projectPrefix = codexHookProjectPrefix(projectRoot);
+  } catch {
+    return new Set();
+  }
   const authorized = new Set<string>();
   for (const entry of ownership.entries.filter(isAnamnesisCommand)) {
     const relativePath = exactManagedHookPath(entry.command);
@@ -738,7 +745,7 @@ function authorizedLocalEntries(
     if (
       !relativePath ||
       !expectedHash ||
-      entry.command !== codexNativeNodeCommand(relativePath)
+      entry.command !== codexNativeNodeCommand(relativePath, projectPrefix)
     ) {
       continue;
     }

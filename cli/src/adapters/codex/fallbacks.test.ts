@@ -292,6 +292,69 @@ describe("codex executable_hook fallback", () => {
     }
   });
 
+  it("registers the project folder below the git root in the native hook command", () => {
+    fs.mkdirSync(path.join(fragmentDir, "adapters/codex/hooks"), {
+      recursive: true,
+    });
+    fs.writeFileSync(
+      path.join(fragmentDir, "adapters/claude-code/hooks/inject-ontology.sh"),
+      "#!/bin/bash\necho ontology\n",
+    );
+    fs.writeFileSync(
+      path.join(fragmentDir, "adapters/codex/hooks/session-start.mjs"),
+      "console.log('{}');\n",
+    );
+    const repo = tmpDir("anamnesis-codex-prefix-repo-");
+    expect(spawnSync("git", ["init", "-q", repo]).status).toBe(0);
+    const projectRoot = path.join(repo, "services", "api");
+    fs.mkdirSync(projectRoot, { recursive: true });
+    const fragment: FragmentDefinition = {
+      id: "base",
+      version: 9,
+      requires: [],
+      conflicts: [],
+      owns: [],
+      capabilities: [],
+    };
+
+    const actions = executableHookRenderer.plan(
+      {
+        type: "executable_hook",
+        event: "SessionStart",
+        source: "adapters/claude-code/hooks/inject-ontology.sh",
+        adapters_supported: ["codex"],
+      },
+      makeContext(fragmentDir, fragment, ".", projectRoot),
+    );
+
+    const wrapper = actions.find(
+      (a) =>
+        a.kind === "file" &&
+        a.path === ".anamnesis/codex-native-hooks/session-start.mjs",
+    );
+    expect(wrapper?.kind === "file" ? wrapper.codexHook?.command : null).toBe(
+      codexNativeNodeCommand(
+        ".anamnesis/codex-native-hooks/session-start.mjs",
+        "services/api/",
+      ),
+    );
+
+    const unsafeRoot = path.join(repo, "a$b");
+    fs.mkdirSync(unsafeRoot);
+    expect(() =>
+      executableHookRenderer.plan(
+        {
+          type: "executable_hook",
+          event: "SessionStart",
+          source: "adapters/claude-code/hooks/inject-ontology.sh",
+          adapters_supported: ["codex"],
+        },
+        makeContext(fragmentDir, fragment, ".", unsafeRoot),
+      ),
+    ).toThrow(RenderError);
+    fs.rmSync(repo, { recursive: true, force: true });
+  });
+
   it("selects the dedicated base UserPromptSubmit wrapper", () => {
     fs.mkdirSync(path.join(fragmentDir, "adapters/codex/hooks"), {
       recursive: true,

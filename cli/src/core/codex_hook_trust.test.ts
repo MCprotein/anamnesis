@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
@@ -401,6 +402,34 @@ describe("explicit Codex hook trust", () => {
     expect(inspection.error).toContain("method not found");
     expect(transport.writes).toHaveLength(0);
   });
+
+  it.each([
+    { label: "prefixed", prefix: "apps/api/", authorized: true },
+    { label: "unprefixed", prefix: "", authorized: false },
+  ])(
+    "authorizes only the $label command for a project below the git root",
+    async ({ prefix, authorized }) => {
+      const command = codexNativeNodeCommand(
+        ".anamnesis/codex-native-hooks/session-start.mjs",
+        prefix,
+      );
+      const fixture = project([{ command, matcher: "startup|resume" }]);
+      const repo = fs.mkdtempSync(path.join(os.tmpdir(), "anamnesis-hook-trust-repo-"));
+      tempDirs.push(repo);
+      const init = spawnSync("git", ["init", "-q", repo], { encoding: "utf8" });
+      expect(init.status).toBe(0);
+      const root = path.join(repo, "apps", "api");
+      fs.mkdirSync(path.dirname(root), { recursive: true });
+      fs.renameSync(fixture.root, root);
+      const hooksPath = path.join(root, ".codex/hooks.json");
+      const listed = response(root, [runtimeHook(hooksPath, command)]);
+      const transport = new FakeTransport([listed]);
+
+      const inspection = await inspectCodexHookTrust(root, { transport });
+
+      expect(inspection.hooks[0]?.authorizedForTrust).toBe(authorized);
+    },
+  );
 
   it("does not authorize a substring-spoofed command absent from the manifest", async () => {
     const spoof = codexNativeNodeCommand(

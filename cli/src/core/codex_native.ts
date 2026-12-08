@@ -7,6 +7,7 @@
 // anamnesis owns only the command entries that point at its generated wrapper
 // scripts. User hooks in the same JSON file are preserved.
 
+import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 
@@ -97,9 +98,54 @@ export function codexHooksPath(projectRoot: string): string {
   return path.join(projectRoot, CODEX_HOOKS_PATH);
 }
 
-export function codexNativeNodeCommand(scriptPath: string): string {
+export function codexNativeNodeCommand(
+  scriptPath: string,
+  projectPrefix = "",
+): string {
   const normalized = scriptPath.replace(/\\/g, "/");
-  return `sh -lc 'root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"; exec node "$root/${normalized}"'`;
+  return `sh -lc 'root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"; exec node "$root/${projectPrefix}${normalized}"'`;
+}
+
+const GIT_LOCATION_ENV_KEYS = [
+  "GIT_DIR",
+  "GIT_WORK_TREE",
+  "GIT_PREFIX",
+  "GIT_COMMON_DIR",
+  "GIT_INDEX_FILE",
+  "GIT_CEILING_DIRECTORIES",
+  "GIT_DISCOVERY_ACROSS_FILESYSTEM",
+];
+
+const SAFE_PREFIX_SEGMENT = /^[A-Za-z0-9._@+ -]+$/;
+
+export function codexHookProjectPrefix(projectRoot: string): string {
+  const env = { ...process.env };
+  for (const key of GIT_LOCATION_ENV_KEYS) delete env[key];
+  let prefix: string;
+  try {
+    prefix = execFileSync(
+      "git",
+      ["-C", projectRoot, "rev-parse", "--show-prefix"],
+      { encoding: "utf8", env, stdio: ["ignore", "pipe", "ignore"] },
+    ).trim();
+  } catch {
+    return "";
+  }
+  if (prefix === "") return "";
+  const segments = prefix.replace(/\/$/, "").split("/");
+  for (const segment of segments) {
+    if (
+      !SAFE_PREFIX_SEGMENT.test(segment) ||
+      segment === "." ||
+      segment === ".." ||
+      segment === ".anamnesis"
+    ) {
+      throw new Error(
+        `Codex native hooks cannot be registered: the project folder path below the git root (${JSON.stringify(prefix)}) has a part that is not safe in a shell command. Use only letters, digits, space, and . _ @ + - in folder names below the git root.`,
+      );
+    }
+  }
+  return `${segments.join("/")}/`;
 }
 
 export function codexHooksFeatureEnabled(content: string): boolean {
@@ -114,6 +160,20 @@ export function analyzeCodexHookOwnership(
 ): CodexHookOwnershipReport {
   const entries: CodexHookOwnershipEntry[] = [];
   const warnings: CodexHookOwnershipWarning[] = [];
+  let cachedProjectPrefix: string | null | undefined;
+  const projectPrefix = (): string | null => {
+    if (cachedProjectPrefix === undefined) {
+      try {
+        cachedProjectPrefix =
+          opts.projectRoot === undefined
+            ? null
+            : codexHookProjectPrefix(opts.projectRoot);
+      } catch {
+        cachedProjectPrefix = null;
+      }
+    }
+    return cachedProjectPrefix;
+  };
   const emptySummary = (): CodexHookOwnershipReport["summary"] => ({
     total: 0,
     anamnesis: 0,
@@ -258,6 +318,7 @@ export function analyzeCodexHookOwnership(
           opts.projectRoot !== undefined
         ) {
           const relPath = managedAnamnesisHookRelPath(command);
+          const commandPrefix = managedCommandProjectPrefix(command);
           if (
             relPath !== null &&
             !fs.existsSync(path.join(opts.projectRoot, relPath))
@@ -268,6 +329,18 @@ export function analyzeCodexHookOwnership(
               matcher,
               command,
               detail: `anamnesis-managed Codex hook command points to missing ${relPath}`,
+            });
+          } else if (
+            commandPrefix !== null &&
+            projectPrefix() !== null &&
+            commandPrefix !== projectPrefix()
+          ) {
+            warnings.push({
+              kind: "stale-managed-command",
+              event,
+              matcher,
+              command,
+              detail: `anamnesis-managed Codex hook command resolves ${JSON.stringify(commandPrefix)} below the git root, but this project is at ${JSON.stringify(projectPrefix())}; refresh it so it runs this project's hook.`,
             });
           }
         }
@@ -352,6 +425,13 @@ function codexManagedCommandIsRelative(command: string): boolean {
     !normalized.includes("git rev-parse --show-toplevel") &&
     !normalized.includes("$root/.anamnesis/")
   );
+}
+
+function managedCommandProjectPrefix(command: string): string | null {
+  const match = command
+    .replace(/\\/g, "/")
+    .match(/"\$root\/([^"]*?)\.anamnesis\/codex-native-hooks\//);
+  return match ? (match[1] ?? "") : null;
 }
 
 function managedAnamnesisHookRelPath(command: string): string | null {

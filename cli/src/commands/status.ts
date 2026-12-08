@@ -71,6 +71,7 @@ import {
   analyzeCodexHookOwnership,
   codexHookRegistrationPresent,
   codexHooksFeatureEnabled,
+  codexHookProjectPrefix,
   codexNativeNodeCommand,
   type CodexHookOwnershipReport,
 } from "../core/codex_native.js";
@@ -805,7 +806,7 @@ function computeContinuityStatus(opts: {
     targets: activeHandoff.targets,
   });
 
-  const adapterTargets = adapterContinuityTargets(tools);
+  const adapterTargets = adapterContinuityTargets(tools, projectRoot);
   const missingAdapterTargets = adapterTargets.filter(
     (target) => !targetClean(projectRoot, entries, target),
   );
@@ -948,7 +949,10 @@ function resolveProjectPath(projectRoot: string, rel: string): string | undefine
   return resolved;
 }
 
-function adapterContinuityTargets(tools: Agentfile["tools"]): string[] {
+function adapterContinuityTargets(
+  tools: Agentfile["tools"],
+  projectRoot: string,
+): string[] {
   const targets: string[] = [];
   if (tools.includes("claude-code")) {
     targets.push(
@@ -965,12 +969,20 @@ function adapterContinuityTargets(tools: Agentfile["tools"]): string[] {
     );
   }
   if (tools.includes("codex")) {
+    let projectPrefix = "";
+    try {
+      projectPrefix = codexHookProjectPrefix(projectRoot);
+    } catch {
+      projectPrefix = "";
+    }
+    const hookCommand = (scriptPath: string): string =>
+      codexNativeNodeCommand(scriptPath, projectPrefix);
     targets.push(
       ".anamnesis/codex-native-hooks/session-start.mjs",
       CODEX_HOOKS_FEATURE_TARGET,
-      `${CODEX_HOOKS_PATH} [hook:SessionStart:${codexNativeNodeCommand(".anamnesis/codex-native-hooks/session-start.mjs")}]`,
-      `${CODEX_HOOKS_PATH} [hook:PostToolUse:${codexNativeNodeCommand(".anamnesis/codex-native-hooks/base-PostToolUse-Edit-remind-uncommitted.mjs")}]`,
-      `${CODEX_HOOKS_PATH} [hook:Stop:${codexNativeNodeCommand(".anamnesis/codex-native-hooks/base-Stop-handoff-reminder.mjs")}]`,
+      `${CODEX_HOOKS_PATH} [hook:SessionStart:${hookCommand(".anamnesis/codex-native-hooks/session-start.mjs")}]`,
+      `${CODEX_HOOKS_PATH} [hook:PostToolUse:${hookCommand(".anamnesis/codex-native-hooks/base-PostToolUse-Edit-remind-uncommitted.mjs")}]`,
+      `${CODEX_HOOKS_PATH} [hook:Stop:${hookCommand(".anamnesis/codex-native-hooks/base-Stop-handoff-reminder.mjs")}]`,
       ".codex/skills/load-context/SKILL.md",
       ".codex/skills/ontology-enrich/SKILL.md",
       ".codex/skills/anamnesis-init/SKILL.md",
