@@ -237,10 +237,12 @@ Three points use the setting:
    PostToolBatch injection is checked. The `checkpoint wait` output and the
    other `Stop` holds ask for the report but do not check it.
 
-   A PostToolBatch injection writes its turn hash and time to
-   `briefing-<session key>.json` next to the session state file. It does not
-   change the session state file, so an older CLI still reads that file. At
-   the next `Stop` that reaches the CLI, the CLI reads and deletes this file.
+   With `stop_continue: true`, a PostToolBatch injection writes its turn hash
+   and time to `briefing-<session key>.json` next to the session state file.
+   It does not change the session state file, so an older CLI still reads
+   that file. When this write fails, the checkpoint text is still injected.
+   At the next `Stop` that reaches the CLI, the CLI moves this file to a
+   private name, reads it, and deletes it.
    The hook checks only whether a line of `last_assistant_message` starts
    with `[checkpoint]` (case does not matter). Before the tag, it skips
    spaces, a list or quote head (`-`, `*`, `+`, `>`, `1.`), heading `#`, and

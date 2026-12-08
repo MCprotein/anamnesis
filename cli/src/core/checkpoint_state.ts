@@ -158,12 +158,16 @@ export function writeBriefingPending(
 	ensureCheckpointStateDir(stateRoot);
 	const target = briefingPendingPath(stateRoot, key);
 	const temp = `${target}.${process.pid}.tmp`;
-	fs.writeFileSync(
-		temp,
-		`${JSON.stringify(briefingPendingSchema.parse(pending))}\n`,
-		"utf8",
-	);
-	fs.renameSync(temp, target);
+	try {
+		fs.writeFileSync(
+			temp,
+			`${JSON.stringify(briefingPendingSchema.parse(pending))}\n`,
+			"utf8",
+		);
+		fs.renameSync(temp, target);
+	} finally {
+		fs.rmSync(temp, { force: true });
+	}
 }
 
 export function takeBriefingPending(
@@ -171,13 +175,20 @@ export function takeBriefingPending(
 	key: string,
 ): BriefingPending | null {
 	const target = briefingPendingPath(stateRoot, key);
+	const taken = `${target}.${process.pid}.take`;
 	let raw: string;
 	try {
-		raw = fs.readFileSync(target, "utf8");
+		fs.renameSync(target, taken);
 	} catch {
 		return null;
 	}
-	fs.rmSync(target, { force: true });
+	try {
+		raw = fs.readFileSync(taken, "utf8");
+	} catch {
+		return null;
+	} finally {
+		fs.rmSync(taken, { force: true, recursive: true });
+	}
 	try {
 		const parsed = briefingPendingSchema.safeParse(JSON.parse(raw));
 		return parsed.success ? parsed.data : null;

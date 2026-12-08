@@ -196,11 +196,15 @@ function evaluateBatchCheckpoint(
 			next_probe_at: addMs(now, intervalMs),
 		});
 		const turn = validStableId(payload?.prompt_id);
-		if (turn) {
-			writeBriefingPending(session.state.state_root, session.key, {
-				turn: sha256(turn),
-				injected_at: now,
-			});
+		if (turn && policy.stop_continue) {
+			try {
+				writeBriefingPending(session.state.state_root, session.key, {
+					turn: sha256(turn),
+					injected_at: now,
+				});
+			} catch {
+				// comment: the report check is optional; a failed pending write must not drop this interval's checkpoint text.
+			}
 		}
 		return {
 			status: CheckpointBatchStatus.Injected,

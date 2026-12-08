@@ -844,6 +844,12 @@ describe("checkpoint Stop", () => {
 			env: paused.env,
 			session_id: "session-1",
 		});
+		const stateFile = path.join(
+			resolveWorkStateRoot(paused.root).state_root,
+			"checkpoints",
+			`session-${sessionKey()}.json`,
+		);
+		const before = fs.readFileSync(stateFile, "utf8");
 		const pausedStop = stop(
 			paused.root,
 			paused.env,
@@ -853,8 +859,10 @@ describe("checkpoint Stop", () => {
 		expect(pausedStop.decision).toBe(CheckpointStopDecision.Allow);
 		expect(pausedStop.reason).toBe(CheckpointStopReason.Paused);
 		expect(pendingExists(paused.root)).toBe(false);
+		expect(fs.readFileSync(stateFile, "utf8")).toBe(before);
 		const off = fixture({ prompt: "Check the rules." });
 		injectInTurn(off.root, off.env);
+		expect(pendingExists(off.root)).toBe(false);
 		const offStop = stop(
 			off.root,
 			off.env,
@@ -863,6 +871,58 @@ describe("checkpoint Stop", () => {
 		);
 		expect(offStop.decision).toBe(CheckpointStopDecision.Allow);
 		expect(offStop.reason).toBe(CheckpointStopReason.StopContinueOff);
+	});
+
+	function pendingPath(root: string): string {
+		return briefingPendingPath(
+			resolveWorkStateRoot(root).state_root,
+			sessionKey(),
+		);
+	}
+
+	it("does not hold for the report when the pending file is broken or cannot be read", () => {
+		for (const spoil of [
+			(file: string) => fs.writeFileSync(file, "{not json"),
+			(file: string) => {
+				fs.rmSync(file, { force: true });
+				fs.mkdirSync(file);
+			},
+		]) {
+			const { root, env } = fixture(stopOn);
+			injectInTurn(root, env);
+			spoil(pendingPath(root));
+			const result = stop(
+				root,
+				env,
+				{ briefing_present: false },
+				afterInjection,
+			);
+			expect(result.decision).toBe(CheckpointStopDecision.Block);
+			expect(result.reason).toBe(CheckpointStopReason.RearmTimer);
+			expect(fs.existsSync(pendingPath(root))).toBe(false);
+			expect(
+				fs
+					.readdirSync(path.dirname(pendingPath(root)))
+					.filter((name) => name.includes(".take")),
+			).toEqual([]);
+		}
+	});
+
+	it("still injects the checkpoint text when the pending file cannot be written", () => {
+		const { root, env } = fixture(stopOn);
+		batch(root, env, "2026-12-01T00:00:00.000Z");
+		fs.mkdirSync(path.join(pendingPath(root), "blocker"), { recursive: true });
+		const due = batch(root, env, "2026-12-01T00:20:00.000Z");
+		expect(due.checkpoint).toBe(CheckpointBatchStatus.Injected);
+		expect(due.context).toContain("Check the rules.");
+		expect(sessionState(root)?.last_checkpoint_at).toBe(
+			"2026-12-01T00:20:00.000Z",
+		);
+		expect(
+			fs
+				.readdirSync(path.dirname(pendingPath(root)))
+				.filter((name) => name.endsWith(".tmp")),
+		).toEqual([]);
 	});
 
 	it("counts only held stops toward max_unproductive and resets on progress", () => {
