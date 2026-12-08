@@ -7,6 +7,8 @@ import { delimiter, isAbsolute, join, resolve } from "node:path";
 const MAX_STABLE_ID_LENGTH = 512;
 const STOP_CONTINUE_ON = /(^|[\s{,])stop_continue\s*:\s*true\b/m;
 const QUESTION_MARK = /[?？]/u;
+const BRIEFING_MARKER = /^\s*\[checkpoint\]/iu;
+const CODE_FENCE = /^\s*(```|~~~)/u;
 
 function isExecutable(candidate) {
   if (!candidate) return false;
@@ -100,6 +102,18 @@ function lastParagraphAsks(message) {
   return QUESTION_MARK.test(paragraphs[paragraphs.length - 1] ?? "");
 }
 
+function hasBriefingMarker(message) {
+  let fenced = false;
+  for (const line of message.split("\n")) {
+    if (CODE_FENCE.test(line)) {
+      fenced = !fenced;
+      continue;
+    }
+    if (!fenced && BRIEFING_MARKER.test(line)) return true;
+  }
+  return false;
+}
+
 function childEnv() {
   const env = { ...process.env, NO_COLOR: "1" };
   delete env.FORCE_COLOR;
@@ -125,6 +139,9 @@ async function main() {
     ...(validStableId(payload.prompt_id) ? { prompt_id: payload.prompt_id } : {}),
     stop_hook_active: false,
     ends_with_question: false,
+    ...(typeof payload.last_assistant_message === "string"
+      ? { briefing_present: hasBriefingMarker(payload.last_assistant_message) }
+      : {}),
   };
   const result = spawnSync(
     executable,

@@ -75,7 +75,7 @@ export interface CheckpointPolicy {
 
 export const DEFAULT_CHECKPOINT_PROMPT = [
 	"1. Re-check the instructions you are following and fix any drift now.",
-	"2. Re-check the work status and the remaining tasks, report them briefly, and run the next action now.",
+	"2. Re-check the work status and the remaining tasks, report them to the user briefly, and run the next action now.",
 ].join("\n");
 
 export const PRODUCT_CHECKPOINT_POLICY: Readonly<CheckpointPolicy> =

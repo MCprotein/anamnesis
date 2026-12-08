@@ -257,7 +257,7 @@ checkpoint:
   interval: PT20M          # ISO duration, PT1M 이상
   prompt: |                # 그대로 주입한다. 4,000자 이하
     1. Re-check the instructions you are following and fix any drift now.
-    2. Re-check the work status and the remaining tasks, report them briefly, and run the next action now.
+    2. Re-check the work status and the remaining tasks, report them to the user briefly, and run the next action now.
   stop_continue: false
   wake_timer: true
   max_unproductive: 3
@@ -290,6 +290,7 @@ checkpoint:
 9. 타이머 lock은 세션당 하나다. pid가 죽었거나 기다림 시간의 2배를 넘긴 lock은 정리한다.
 10. hook 하위 명령은 `NO_COLOR=1`로 실행하고 `FORCE_COLOR`를 지운다.
 11. wrapper는 assistant 글과 transcript를 CLI에 넘기지 않는다. 상태 파일에는 prompt 원문 대신 hash만 둔다.
+12. 보고 확인: 모든 점검 글(PostToolBatch, Stop, wait 출력)은 사용자에게 보이는 보고를 요구한다. 보고 첫 줄은 `[checkpoint]`로 시작한다. PostToolBatch 주입은 그 턴을 `briefing_pending_turn`에 적는다. 같은 턴의 Stop에서 wrapper는 마지막 assistant 글에 이 표지로 시작하는 줄(코드 펜스 밖)이 있는지만 보고, 예/아니오 값(`briefing_present`)만 CLI에 넘긴다. 표지가 없으면 1회 막고(`briefing_missing`), 대기 턴을 지운다. 이 막기는 한 턴 1회 규칙을 쓰고, 무진행으로 세지 않고, 마지막 점검 시각을 바꾸지 않는다. 다른 턴의 대기 값은 지우고 막지 않는다. 이유: 주입 글이 "점검 뒤 하던 일을 계속하라"만 요구하고, Stop은 같은 간격 안에서 보고가 나왔는지 보지 않았다. 그래서 에이전트가 조치만 하고 보고를 빠뜨렸다.
 
 ### 8a.5 Codex와 Cursor
 

@@ -213,7 +213,14 @@ describe("checkpoint PostToolBatch", () => {
 		const due = batch(root, env, "2026-12-01T00:20:00.000Z");
 		expect(due.checkpoint).toBe(CheckpointBatchStatus.Injected);
 		expect(due.context).toBe(
-			"anamnesis checkpoint (every PT20M): run this check now, then continue the current task.\nRe-check the current state with tools. Do not repeat your previous answer.\nCheck the rules.\nReport the status.",
+			[
+				"anamnesis checkpoint (every PT20M): run this check now and report the result to the user.",
+				"Re-check the current state with tools. Do not repeat your previous answer.",
+				"Check the rules.",
+				"Report the status.",
+				"Write the report as visible text to the user before you continue the task. Start it with a line that begins with `[checkpoint]`. Keep that tag as it is and write the rest in the user's language.",
+				"Then continue the current task. Do not stop only because of this check.",
+			].join("\n"),
 		);
 		expect(batch(root, env, "2026-12-01T00:21:00.000Z").context).toBeNull();
 		expect(batch(root, env, "2026-12-01T00:40:00.000Z").checkpoint).toBe(
@@ -679,6 +686,98 @@ describe("checkpoint Stop", () => {
 				"anamnesis checkpoint: the linked Work is closed or waits for the user; no next timer.",
 			);
 		});
+	});
+
+	function injectInTurn(root: string, env: NodeJS.ProcessEnv): void {
+		batch(root, env, "2026-12-01T00:00:00.000Z");
+		expect(batch(root, env, "2026-12-01T00:20:00.000Z").checkpoint).toBe(
+			CheckpointBatchStatus.Injected,
+		);
+	}
+
+	function pendingTurn(root: string): string | null | undefined {
+		return readCheckpointSessionState(
+			resolveWorkStateRoot(root).state_root,
+			checkpointSessionKey("claude", "session-1"),
+		)?.briefing_pending_turn;
+	}
+
+	const afterInjection = "2026-12-01T00:25:00.000Z";
+
+	it("holds the stop once when the final reply of the injected turn has no report", () => {
+		const { root, env } = fixture(stopOn);
+		injectInTurn(root, env);
+		expect(pendingTurn(root)).not.toBeNull();
+		const held = stop(root, env, { briefing_present: false }, afterInjection);
+		expect(held.decision).toBe(CheckpointStopDecision.Block);
+		expect(held.reason).toBe(CheckpointStopReason.BriefingMissing);
+		expect(held.block_reason).toContain("`[checkpoint]`");
+		expect(held.block_reason).toContain("Check the rules.");
+		expect(held.block_reason).toContain(
+			"Do not start new tool work only for this report.",
+		);
+		expect(held.block_reason).not.toContain(
+			"Re-check the current state with tools.",
+		);
+		expect(pendingTurn(root)).toBeNull();
+		expect(
+			stop(root, env, { briefing_present: false }, afterInjection).reason,
+		).toBe(CheckpointStopReason.AlreadyBlockedThisTurn);
+		const state = readCheckpointSessionState(
+			resolveWorkStateRoot(root).state_root,
+			checkpointSessionKey("claude", "session-1"),
+		);
+		expect(state?.unproductive_count).toBe(0);
+		expect(state?.last_checkpoint_at).toBe("2026-12-01T00:20:00.000Z");
+	});
+
+	it("does not hold for the report when the final reply has it", () => {
+		const { root, env } = fixture(stopOn);
+		injectInTurn(root, env);
+		const result = stop(root, env, { briefing_present: true }, afterInjection);
+		expect(result.reason).not.toBe(CheckpointStopReason.BriefingMissing);
+		expect(result.block_reason ?? "").not.toContain("checkpoint report");
+		expect(pendingTurn(root)).toBeNull();
+	});
+
+	it("ignores a pending report from an earlier turn and an adapter without the field", () => {
+		const { root, env } = fixture(stopOn);
+		injectInTurn(root, env);
+		expect(
+			stop(
+				root,
+				env,
+				{ prompt_id: "prompt-2", briefing_present: false },
+				afterInjection,
+			).reason,
+		).not.toBe(CheckpointStopReason.BriefingMissing);
+		expect(pendingTurn(root)).toBeNull();
+		const other = fixture(stopOn);
+		injectInTurn(other.root, other.env);
+		expect(stop(other.root, other.env, {}, afterInjection).reason).not.toBe(
+			CheckpointStopReason.BriefingMissing,
+		);
+	});
+
+	it("does not hold for the report while the checkpoint is paused or stop_continue is off", () => {
+		const paused = fixture(stopOn);
+		injectInTurn(paused.root, paused.env);
+		pauseCheckpoint({
+			project_root: paused.root,
+			env: paused.env,
+			session_id: "session-1",
+		});
+		expect(
+			stop(paused.root, paused.env, { briefing_present: false }, afterInjection)
+				.reason,
+		).toBe(CheckpointStopReason.Paused);
+		expect(pendingTurn(paused.root)).toBeNull();
+		const off = fixture({ prompt: "Check the rules." });
+		injectInTurn(off.root, off.env);
+		expect(
+			stop(off.root, off.env, { briefing_present: false }, afterInjection)
+				.reason,
+		).toBe(CheckpointStopReason.StopContinueOff);
 	});
 
 	it("counts only held stops toward max_unproductive and resets on progress", () => {

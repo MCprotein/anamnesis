@@ -144,7 +144,7 @@ checkpoint:
   interval: PT20M          # ISO duration, at least PT1M
   prompt: |                # sent as written, at most 4,000 characters
     1. Re-check the instructions you are following and fix any drift now.
-    2. Re-check the work status and the remaining tasks, report them briefly, and run the next action now.
+    2. Re-check the work status and the remaining tasks, report them to the user briefly, and run the next action now.
   stop_continue: false     # true: hold one Stop for a check (user layer only)
   wake_timer: true         # mention `anamnesis checkpoint wait` in the Stop reason
   max_unproductive: 3      # stop holding Stop after this many checks without progress
@@ -229,6 +229,25 @@ Three points use the setting:
    paused for no progress, or the re-arm hold was already used, the hook allows
    the stop (reason `within_interval`, or `same_progress` for the same
    fingerprint).
+
+   Report check: every checkpoint text (PostToolBatch, Stop, wake) asks the
+   agent to write a report to the user that starts with a line beginning with
+   `[checkpoint]`. A PostToolBatch injection records its turn in the session
+   state (`briefing_pending_turn`). At the `Stop` of that same turn, the hook
+   checks only whether a line of `last_assistant_message`, outside code
+   fences, starts with `[checkpoint]` (case does not matter). It sends only
+   this yes/no value (`briefing_present`) to the CLI, never the message text.
+   When the tag is missing, the hook holds the stop once (reason
+   `briefing_missing`) and asks for the report as the final reply, with the
+   prompt text and without a tool re-check. Then the pending turn is cleared.
+   This hold uses the one-hold-per-turn rule, does not count toward
+   `max_unproductive`, and does not change the last checkpoint time. It does
+   not happen when the rules above allow the stop first (for example a
+   question, `stop_hook_active`, a paused checkpoint, or a Work that waits for
+   the user). A pending turn from an earlier turn, for example after the user
+   interrupted, is cleared and does not hold a stop. A report written only
+   between tool calls is not seen, because `last_assistant_message` holds
+   only the final reply; the agent then repeats the report once at the end.
 
    Limit: a request for a user answer without a question mark (for example
    "Tell me which option to use.") is not detected. End such a message with a

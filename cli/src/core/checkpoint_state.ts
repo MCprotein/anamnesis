@@ -25,6 +25,7 @@ const checkpointSessionStateSchema = z
 		paused: z.boolean().default(false),
 		session_id: z.string().nullable().default(null),
 		last_rearm_at: z.string().nullable().default(null),
+		briefing_pending_turn: z.string().nullable().default(null),
 	})
 	.strict();
 
@@ -72,6 +73,7 @@ export function newCheckpointSessionState(now: string): CheckpointSessionState {
 		paused: false,
 		session_id: null,
 		last_rearm_at: null,
+		briefing_pending_turn: null,
 	};
 }
 
