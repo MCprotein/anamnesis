@@ -39,6 +39,7 @@ import { parseIsoDurationMilliseconds } from "../core/work_reconciliation.js";
 import { resolveWorkStateRoot } from "../core/work_storage.js";
 import { sha256 } from "../util/hash.js";
 import {
+	CHECKPOINT_BRIEFING_LINE,
 	CHECKPOINT_CLIENT_KEY,
 	CHECKPOINT_RECHECK_LINE,
 	checkpointWaitCommand,
@@ -424,9 +425,10 @@ export async function waitCheckpoint(
 	return {
 		status,
 		output: [
-			`anamnesis checkpoint (wake timer, ${input.for_duration ?? after.interval}): run this check now, then continue or wait again.`,
+			`anamnesis checkpoint (wake timer, ${input.for_duration ?? after.interval}): run this check now, report the result to the user, then continue or wait again.`,
 			CHECKPOINT_RECHECK_LINE,
 			after.prompt.trimEnd(),
+			CHECKPOINT_BRIEFING_LINE,
 			lastLine,
 		].join("\n"),
 		lock_path: lockPath,

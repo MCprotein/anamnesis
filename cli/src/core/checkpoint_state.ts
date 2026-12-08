@@ -140,6 +140,63 @@ export function writeCheckpointSessionState(
 	fs.renameSync(temp, target);
 }
 
+const briefingPendingSchema = z
+	.object({ turn: z.string(), injected_at: z.string() })
+	.strict();
+
+export type BriefingPending = z.infer<typeof briefingPendingSchema>;
+
+export function briefingPendingPath(stateRoot: string, key: string): string {
+	return path.join(checkpointStateDir(stateRoot), `briefing-${key}.json`);
+}
+
+export function writeBriefingPending(
+	stateRoot: string,
+	key: string,
+	pending: BriefingPending,
+): void {
+	ensureCheckpointStateDir(stateRoot);
+	const target = briefingPendingPath(stateRoot, key);
+	const temp = `${target}.${process.pid}.tmp`;
+	try {
+		fs.writeFileSync(
+			temp,
+			`${JSON.stringify(briefingPendingSchema.parse(pending))}\n`,
+			"utf8",
+		);
+		fs.renameSync(temp, target);
+	} finally {
+		fs.rmSync(temp, { force: true });
+	}
+}
+
+export function takeBriefingPending(
+	stateRoot: string,
+	key: string,
+): BriefingPending | null {
+	const target = briefingPendingPath(stateRoot, key);
+	const taken = `${target}.${process.pid}.take`;
+	let raw: string;
+	try {
+		fs.renameSync(target, taken);
+	} catch {
+		return null;
+	}
+	try {
+		raw = fs.readFileSync(taken, "utf8");
+	} catch {
+		return null;
+	} finally {
+		fs.rmSync(taken, { force: true, recursive: true });
+	}
+	try {
+		const parsed = briefingPendingSchema.safeParse(JSON.parse(raw));
+		return parsed.success ? parsed.data : null;
+	} catch {
+		return null;
+	}
+}
+
 export function recordCheckpoint(
 	state: CheckpointSessionState,
 	input: { now: string; prompt_hash: string },

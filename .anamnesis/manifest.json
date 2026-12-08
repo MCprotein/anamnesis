@@ -447,9 +447,9 @@
     {
       "path": ".claude/hooks/work-checkpoint-stop.mjs",
       "fragment_id": "base",
-      "fragment_version": 33,
-      "last_applied_hash": "sha256:d8e1b9d72ef304423c1569232fee4f053e51969087568797516c7a23941bcaf8",
-      "current_user_hash": "sha256:d8e1b9d72ef304423c1569232fee4f053e51969087568797516c7a23941bcaf8"
+      "fragment_version": 34,
+      "last_applied_hash": "sha256:674c35b52fdf1e7a6a3b91cf8c4c57ca4fa9c12a67a3022e84ebe0d35221fa49",
+      "current_user_hash": "sha256:674c35b52fdf1e7a6a3b91cf8c4c57ca4fa9c12a67a3022e84ebe0d35221fa49"
     },
     {
       "path": ".anamnesis/codex-instructions/file-AGENTS.md/codex-cmd-load-context.md",
