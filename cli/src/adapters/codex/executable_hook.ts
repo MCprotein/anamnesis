@@ -12,7 +12,10 @@ import {
   formatSideEffects,
   mergeSideEffects,
 } from "../../core/capability_side_effects.js";
-import { codexNativeNodeCommand } from "../../core/codex_native.js";
+import {
+  codexHookProjectPrefix,
+  codexNativeNodeCommand,
+} from "../../core/codex_native.js";
 import type { CapabilitySideEffect } from "../../core/fragments.js";
 import type { CapabilityRenderer, RenderAction } from "../../core/render.js";
 import { RenderError } from "../../core/render.js";
@@ -105,6 +108,15 @@ export const executableHookRenderer: CapabilityRenderer = {
       fragmentDir: ctx.fragmentDir,
     });
     const nativeShellHook = codexNativeShellHookSupported(capability.event);
+    let projectPrefix: string | undefined;
+    const nativeCommand = (scriptPath: string): string => {
+      try {
+        projectPrefix ??= codexHookProjectPrefix(ctx.projectRoot);
+      } catch (error) {
+        throw new RenderError((error as Error).message);
+      }
+      return codexNativeNodeCommand(scriptPath, projectPrefix);
+    };
 
     const nativeSessionStart = baseNativeSessionStartSupported({
       fragmentId: ctx.fragment.id,
@@ -154,7 +166,7 @@ export const executableHookRenderer: CapabilityRenderer = {
         codexHook: {
           event: "SessionStart",
           matcher: CODEX_NATIVE_SESSION_START_MATCHER,
-          command: codexNativeNodeCommand(CODEX_NATIVE_SESSION_START_WRAPPER),
+          command: nativeCommand(CODEX_NATIVE_SESSION_START_WRAPPER),
         },
       });
     }
@@ -170,7 +182,7 @@ export const executableHookRenderer: CapabilityRenderer = {
         sideEffects,
         codexHook: {
           event: "UserPromptSubmit",
-          command: codexNativeNodeCommand(
+          command: nativeCommand(
             CODEX_NATIVE_WORK_USER_PROMPT_WRAPPER,
           ),
         },
@@ -189,7 +201,7 @@ export const executableHookRenderer: CapabilityRenderer = {
         codexHook: {
           event: "PostToolUse",
           matcher: CODEX_NATIVE_WORK_POST_TOOL_MATCHER,
-          command: codexNativeNodeCommand(CODEX_NATIVE_WORK_POST_TOOL_WRAPPER),
+          command: nativeCommand(CODEX_NATIVE_WORK_POST_TOOL_WRAPPER),
           additionalContextLimit: 4000,
         },
       });
@@ -235,7 +247,7 @@ export const executableHookRenderer: CapabilityRenderer = {
         codexHook: {
           event: nativeShellHook.event,
           matcher: nativeShellHook.matcher,
-          command: codexNativeNodeCommand(wrapperPath),
+          command: nativeCommand(wrapperPath),
           statusMessage: nativeShellHook.statusMessage,
         },
       });

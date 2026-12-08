@@ -75,3 +75,43 @@ process identity and unsafe records remain unavailable; acquisition deadlines
 are unchanged. If a reclaimer crashes while holding its claim, later automatic
 reclamation for that nonce fails closed. Do not blindly delete a claim or mix
 old and upgraded processes writing the same Work state during recovery.
+
+### Native hook command root
+
+Each `.codex/hooks.json` command that anamnesis registers runs
+`node "$root/<prefix>.anamnesis/codex-native-hooks/<wrapper>.mjs"`, where `$root`
+is `git rev-parse --show-toplevel` in the hook process folder, or that folder
+when Git fails. `<prefix>` is the project folder below the Git root when
+`init`/`apply` runs (from `git rev-parse --show-prefix`), and is empty when the
+project is the Git root. An empty prefix gives the same command as before, so
+those hooks keep their Codex trust. A project folder below the Git root whose
+path has `'`, `"`, `$`, `` ` ``, `\`, or a control character stops
+`init`/`apply`, because the path is written into a quoted shell command.
+
+The prefix selects the wrapper only. The wrappers choose their data folder from
+the payload: the shell-hook bridge uses the Git root of the payload `cwd`, and
+`session-start.mjs` uses the payload `cwd`. For a project below the Git root,
+these can still differ from the project folder.
+
+Codex behavior checked in the Codex source (codex-cli 0.172.0):
+
+- Codex finds the project root as the nearest folder above the session folder
+  that holds `.git`. It reads `.codex/` only from that root down to the session
+  folder, and only for a trusted project. A parent repository's
+  `.codex/hooks.json` is not read in a submodule or a nested repository, so its
+  command cannot run the nested repository's wrapper.
+- A local command hook runs in the session folder. For tool hooks, the payload
+  `cwd` can be the tool's working folder; the process folder does not change.
+  Codex gives project hooks no project folder variable.
+- In a linked worktree, Codex reads the hooks of the main checkout. The command
+  then runs the worktree's wrapper, which matches the worktree's data.
+- Codex trust covers the hook declaration (event, matcher, command, and
+  options), not the wrapper file. A pull, a branch switch, or a worktree of
+  another branch can change the wrapper without a new trust prompt. A check
+  stored in the same checkout cannot detect this, so anamnesis does not add one.
+
+An absolute path in the command was rejected: `.codex/hooks.json` is often
+committed, so the path would leak a local folder name and break in other
+clones and after a move. `anamnesis doctor` reports a command whose prefix no
+longer matches the project folder; run `anamnesis apply --allow-exec-adapters`
+to refresh it.
