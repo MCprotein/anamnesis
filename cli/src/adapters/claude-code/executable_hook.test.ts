@@ -1618,8 +1618,20 @@ describe("work-checkpoint-stop.mjs (claude-code)", () => {
     const cases: Array<[Record<string, unknown>, boolean | undefined]> = [
       [{ last_assistant_message: "Done.\n\n[checkpoint] PRIVATE status" }, true],
       [{ last_assistant_message: "  [CHECKPOINT]\n- a: done" }, true],
+      [{ last_assistant_message: "`[checkpoint]` status" }, true],
+      [{ last_assistant_message: "**[checkpoint]** status" }, true],
+      [{ last_assistant_message: "## [checkpoint] status" }, true],
+      [{ last_assistant_message: "- [checkpoint] status" }, true],
+      [{ last_assistant_message: "> [checkpoint] status" }, true],
+      [{ last_assistant_message: "1. [checkpoint] status" }, true],
+      [{ last_assistant_message: "- a\n    - [checkpoint] nested" }, true],
+      [{ last_assistant_message: "Done.\r\n[checkpoint] status" }, true],
       [{ last_assistant_message: "See the [checkpoint] tag later." }, false],
       [{ last_assistant_message: "```\n[checkpoint] sample\n```\nDone." }, false],
+      [{ last_assistant_message: "````\n```\n[checkpoint] sample\n````\nDone." }, false],
+      [{ last_assistant_message: "~~~\n```\n[checkpoint] sample\n~~~" }, false],
+      [{ last_assistant_message: "```\nx\n```\n[checkpoint] after" }, true],
+      [{ last_assistant_message: "Code:\n\n    [checkpoint] sample" }, false],
       [{ last_assistant_message: 42 }, undefined],
     ];
     for (const [payload, expected] of cases) {

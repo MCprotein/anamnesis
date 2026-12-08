@@ -25,7 +25,6 @@ const checkpointSessionStateSchema = z
 		paused: z.boolean().default(false),
 		session_id: z.string().nullable().default(null),
 		last_rearm_at: z.string().nullable().default(null),
-		briefing_pending_turn: z.string().nullable().default(null),
 	})
 	.strict();
 
@@ -73,7 +72,6 @@ export function newCheckpointSessionState(now: string): CheckpointSessionState {
 		paused: false,
 		session_id: null,
 		last_rearm_at: null,
-		briefing_pending_turn: null,
 	};
 }
 
@@ -140,6 +138,52 @@ export function writeCheckpointSessionState(
 		"utf8",
 	);
 	fs.renameSync(temp, target);
+}
+
+const briefingPendingSchema = z
+	.object({ turn: z.string(), injected_at: z.string() })
+	.strict();
+
+export type BriefingPending = z.infer<typeof briefingPendingSchema>;
+
+export function briefingPendingPath(stateRoot: string, key: string): string {
+	return path.join(checkpointStateDir(stateRoot), `briefing-${key}.json`);
+}
+
+export function writeBriefingPending(
+	stateRoot: string,
+	key: string,
+	pending: BriefingPending,
+): void {
+	ensureCheckpointStateDir(stateRoot);
+	const target = briefingPendingPath(stateRoot, key);
+	const temp = `${target}.${process.pid}.tmp`;
+	fs.writeFileSync(
+		temp,
+		`${JSON.stringify(briefingPendingSchema.parse(pending))}\n`,
+		"utf8",
+	);
+	fs.renameSync(temp, target);
+}
+
+export function takeBriefingPending(
+	stateRoot: string,
+	key: string,
+): BriefingPending | null {
+	const target = briefingPendingPath(stateRoot, key);
+	let raw: string;
+	try {
+		raw = fs.readFileSync(target, "utf8");
+	} catch {
+		return null;
+	}
+	fs.rmSync(target, { force: true });
+	try {
+		const parsed = briefingPendingSchema.safeParse(JSON.parse(raw));
+		return parsed.success ? parsed.data : null;
+	} catch {
+		return null;
+	}
 }
 
 export function recordCheckpoint(

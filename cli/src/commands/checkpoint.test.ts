@@ -125,7 +125,7 @@ describe("checkpoint wait", () => {
 				"anamnesis checkpoint (wake timer, PT20M): run this check now, report the result to the user, then continue or wait again.",
 				"Re-check the current state with tools. Do not repeat your previous answer.",
 				"Check now.",
-				"Write the report in your reply to the user. Start it with a line that begins with `[checkpoint]`. Keep that tag as it is and write the rest in the user's language.",
+				"Write the report in your reply to the user. Start it with a line that begins with [checkpoint]. Keep that tag as it is and write the rest in the user's language.",
 				"To wait again, run `anamnesis checkpoint wait --session 'session-1'` in the background and stop.",
 			].join("\n"),
 		);

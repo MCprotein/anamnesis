@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import YAML from "yaml";
 import {
+	briefingPendingPath,
 	checkpointSessionKey,
 	ensureCheckpointStateDir,
 	readCheckpointSessionState,
@@ -218,8 +219,9 @@ describe("checkpoint PostToolBatch", () => {
 				"Re-check the current state with tools. Do not repeat your previous answer.",
 				"Check the rules.",
 				"Report the status.",
-				"Write the report as visible text to the user before you continue the task. Start it with a line that begins with `[checkpoint]`. Keep that tag as it is and write the rest in the user's language.",
+				"Write the report as visible text to the user before you continue the task. Start it with a line that begins with [checkpoint]. Keep that tag as it is and write the rest in the user's language.",
 				"Then continue the current task. Do not stop only because of this check.",
+				"When this turn ends, start your final reply with one [checkpoint] line that states the current status in one sentence.",
 			].join("\n"),
 		);
 		expect(batch(root, env, "2026-12-01T00:21:00.000Z").context).toBeNull();
@@ -695,11 +697,21 @@ describe("checkpoint Stop", () => {
 		);
 	}
 
-	function pendingTurn(root: string): string | null | undefined {
+	function sessionKey(): string {
+		return checkpointSessionKey("claude", "session-1");
+	}
+
+	function pendingExists(root: string): boolean {
+		return fs.existsSync(
+			briefingPendingPath(resolveWorkStateRoot(root).state_root, sessionKey()),
+		);
+	}
+
+	function sessionState(root: string) {
 		return readCheckpointSessionState(
 			resolveWorkStateRoot(root).state_root,
-			checkpointSessionKey("claude", "session-1"),
-		)?.briefing_pending_turn;
+			sessionKey(),
+		);
 	}
 
 	const afterInjection = "2026-12-01T00:25:00.000Z";
@@ -707,11 +719,14 @@ describe("checkpoint Stop", () => {
 	it("holds the stop once when the final reply of the injected turn has no report", () => {
 		const { root, env } = fixture(stopOn);
 		injectInTurn(root, env);
-		expect(pendingTurn(root)).not.toBeNull();
+		expect(pendingExists(root)).toBe(true);
 		const held = stop(root, env, { briefing_present: false }, afterInjection);
 		expect(held.decision).toBe(CheckpointStopDecision.Block);
 		expect(held.reason).toBe(CheckpointStopReason.BriefingMissing);
-		expect(held.block_reason).toContain("`[checkpoint]`");
+		expect(held.block_reason).toContain(
+			"Start it with a line that begins with [checkpoint].",
+		);
+		expect(held.block_reason).not.toContain("`[checkpoint]`");
 		expect(held.block_reason).toContain("Check the rules.");
 		expect(held.block_reason).toContain(
 			"Do not start new tool work only for this report.",
@@ -719,44 +734,106 @@ describe("checkpoint Stop", () => {
 		expect(held.block_reason).not.toContain(
 			"Re-check the current state with tools.",
 		);
-		expect(pendingTurn(root)).toBeNull();
+		expect(pendingExists(root)).toBe(false);
 		expect(
 			stop(root, env, { briefing_present: false }, afterInjection).reason,
 		).toBe(CheckpointStopReason.AlreadyBlockedThisTurn);
-		const state = readCheckpointSessionState(
-			resolveWorkStateRoot(root).state_root,
-			checkpointSessionKey("claude", "session-1"),
-		);
+		const state = sessionState(root);
 		expect(state?.unproductive_count).toBe(0);
 		expect(state?.last_checkpoint_at).toBe("2026-12-01T00:20:00.000Z");
+		expect(state?.last_rearm_at).toBe(afterInjection);
+		const next = stop(
+			root,
+			env,
+			{ prompt_id: "prompt-2", briefing_present: false },
+			"2026-12-01T00:26:00.000Z",
+		);
+		expect(next.decision).toBe(CheckpointStopDecision.Allow);
+	});
+
+	it("keeps last_rearm_at unchanged on a report hold when wake_timer is off", () => {
+		const { root, env } = fixture({ ...stopOn, wake_timer: false });
+		injectInTurn(root, env);
+		const held = stop(root, env, { briefing_present: false }, afterInjection);
+		expect(held.reason).toBe(CheckpointStopReason.BriefingMissing);
+		expect(held.block_reason).not.toContain("checkpoint wait");
+		expect(sessionState(root)?.last_rearm_at).toBeNull();
+	});
+
+	it("keeps the pending report out of the session state file", () => {
+		const { root, env } = fixture(stopOn);
+		injectInTurn(root, env);
+		const file = path.join(
+			resolveWorkStateRoot(root).state_root,
+			"checkpoints",
+			`session-${sessionKey()}.json`,
+		);
+		expect(
+			Object.keys(JSON.parse(fs.readFileSync(file, "utf8"))),
+		).not.toContain("briefing_pending_turn");
 	});
 
 	it("does not hold for the report when the final reply has it", () => {
 		const { root, env } = fixture(stopOn);
 		injectInTurn(root, env);
 		const result = stop(root, env, { briefing_present: true }, afterInjection);
-		expect(result.reason).not.toBe(CheckpointStopReason.BriefingMissing);
-		expect(result.block_reason ?? "").not.toContain("checkpoint report");
-		expect(pendingTurn(root)).toBeNull();
+		expect(result.decision).toBe(CheckpointStopDecision.Block);
+		expect(result.reason).toBe(CheckpointStopReason.RearmTimer);
+		expect(pendingExists(root)).toBe(false);
 	});
 
-	it("ignores a pending report from an earlier turn and an adapter without the field", () => {
+	it("ignores a pending report from another turn, without a turn id, or without the field", () => {
+		for (const payload of [
+			{ prompt_id: "prompt-2", briefing_present: false },
+			{ prompt_id: undefined, briefing_present: false },
+			{},
+		]) {
+			const { root, env } = fixture(stopOn);
+			injectInTurn(root, env);
+			const result = stop(root, env, payload, afterInjection);
+			expect(result.decision).toBe(CheckpointStopDecision.Block);
+			expect(result.reason).toBe(CheckpointStopReason.RearmTimer);
+			expect(pendingExists(root)).toBe(false);
+		}
+	});
+
+	it("ignores a pending report older than the interval", () => {
 		const { root, env } = fixture(stopOn);
 		injectInTurn(root, env);
-		expect(
-			stop(
-				root,
-				env,
-				{ prompt_id: "prompt-2", briefing_present: false },
-				afterInjection,
-			).reason,
-		).not.toBe(CheckpointStopReason.BriefingMissing);
-		expect(pendingTurn(root)).toBeNull();
-		const other = fixture(stopOn);
-		injectInTurn(other.root, other.env);
-		expect(stop(other.root, other.env, {}, afterInjection).reason).not.toBe(
-			CheckpointStopReason.BriefingMissing,
+		const result = stop(
+			root,
+			env,
+			{ briefing_present: false },
+			"2026-12-01T00:41:00.000Z",
 		);
+		expect(result.decision).toBe(CheckpointStopDecision.Block);
+		expect(result.reason).toBe(CheckpointStopReason.Blocked);
+		expect(pendingExists(root)).toBe(false);
+	});
+
+	it("does not hold for the report while a linked Work waits for the user", () => {
+		const { root, env } = fixture(stopOn);
+		const head = linkWork(root, "session-1");
+		transitionWork(
+			mutation(root, {
+				expected_head: head,
+				event_id: "evt_blocked",
+				occurred_at: "2026-12-01T00:10:00.000Z",
+				draft: Buffer.from(
+					YAML.stringify({
+						requirement_id: "req_a",
+						status: "blocked",
+						evidence_refs: [],
+					}),
+				),
+				source_stdin: undefined,
+			}),
+		);
+		injectInTurn(root, env);
+		const result = stop(root, env, { briefing_present: false }, afterInjection);
+		expect(result.decision).toBe(CheckpointStopDecision.Allow);
+		expect(result.reason).toBe(CheckpointStopReason.WaitingForUser);
+		expect(pendingExists(root)).toBe(false);
 	});
 
 	it("does not hold for the report while the checkpoint is paused or stop_continue is off", () => {
@@ -767,17 +844,25 @@ describe("checkpoint Stop", () => {
 			env: paused.env,
 			session_id: "session-1",
 		});
-		expect(
-			stop(paused.root, paused.env, { briefing_present: false }, afterInjection)
-				.reason,
-		).toBe(CheckpointStopReason.Paused);
-		expect(pendingTurn(paused.root)).toBeNull();
+		const pausedStop = stop(
+			paused.root,
+			paused.env,
+			{ briefing_present: false },
+			afterInjection,
+		);
+		expect(pausedStop.decision).toBe(CheckpointStopDecision.Allow);
+		expect(pausedStop.reason).toBe(CheckpointStopReason.Paused);
+		expect(pendingExists(paused.root)).toBe(false);
 		const off = fixture({ prompt: "Check the rules." });
 		injectInTurn(off.root, off.env);
-		expect(
-			stop(off.root, off.env, { briefing_present: false }, afterInjection)
-				.reason,
-		).toBe(CheckpointStopReason.StopContinueOff);
+		const offStop = stop(
+			off.root,
+			off.env,
+			{ briefing_present: false },
+			afterInjection,
+		);
+		expect(offStop.decision).toBe(CheckpointStopDecision.Allow);
+		expect(offStop.reason).toBe(CheckpointStopReason.StopContinueOff);
 	});
 
 	it("counts only held stops toward max_unproductive and resets on progress", () => {

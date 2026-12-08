@@ -7,8 +7,9 @@ import { delimiter, isAbsolute, join, resolve } from "node:path";
 const MAX_STABLE_ID_LENGTH = 512;
 const STOP_CONTINUE_ON = /(^|[\s{,])stop_continue\s*:\s*true\b/m;
 const QUESTION_MARK = /[?？]/u;
-const BRIEFING_MARKER = /^\s*\[checkpoint\]/iu;
-const CODE_FENCE = /^\s*(```|~~~)/u;
+const BRIEFING_MARKER = /^[ \t`*_#>+-]*(\d+[.)][ \t]*)?[`*_]*\[checkpoint\]/iu;
+const CODE_FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/u;
+const INDENTED_CODE = /^( {4}|\t)[ \t]*(?![ \t]|[-*+>]|\d+[.)])/u;
 
 function isExecutable(candidate) {
   if (!candidate) return false;
@@ -103,13 +104,25 @@ function lastParagraphAsks(message) {
 }
 
 function hasBriefingMarker(message) {
-  let fenced = false;
-  for (const line of message.split("\n")) {
-    if (CODE_FENCE.test(line)) {
-      fenced = !fenced;
+  let fence = null;
+  for (const line of message.split(/\r?\n/u)) {
+    const match = CODE_FENCE.exec(line);
+    if (fence === null) {
+      if (match) {
+        fence = match[1];
+        continue;
+      }
+      if (!INDENTED_CODE.test(line) && BRIEFING_MARKER.test(line)) return true;
       continue;
     }
-    if (!fenced && BRIEFING_MARKER.test(line)) return true;
+    if (
+      match &&
+      match[1][0] === fence[0] &&
+      match[1].length >= fence.length &&
+      match[2].trim() === ""
+    ) {
+      fence = null;
+    }
   }
   return false;
 }

@@ -232,22 +232,37 @@ Three points use the setting:
 
    Report check: every checkpoint text (PostToolBatch, Stop, wake) asks the
    agent to write a report to the user that starts with a line beginning with
-   `[checkpoint]`. A PostToolBatch injection records its turn in the session
-   state (`briefing_pending_turn`). At the `Stop` of that same turn, the hook
-   checks only whether a line of `last_assistant_message`, outside code
-   fences, starts with `[checkpoint]` (case does not matter). It sends only
-   this yes/no value (`briefing_present`) to the CLI, never the message text.
-   When the tag is missing, the hook holds the stop once (reason
-   `briefing_missing`) and asks for the report as the final reply, with the
-   prompt text and without a tool re-check. Then the pending turn is cleared.
-   This hold uses the one-hold-per-turn rule, does not count toward
-   `max_unproductive`, and does not change the last checkpoint time. It does
-   not happen when the rules above allow the stop first (for example a
+   `[checkpoint]`. The PostToolBatch text also asks for one `[checkpoint]`
+   status line at the start of the final reply of the turn. Only a
+   PostToolBatch injection is checked. The `checkpoint wait` output and the
+   other `Stop` holds ask for the report but do not check it.
+
+   A PostToolBatch injection writes its turn hash and time to
+   `briefing-<session key>.json` next to the session state file. It does not
+   change the session state file, so an older CLI still reads that file. At
+   the next `Stop` that reaches the CLI, the CLI reads and deletes this file.
+   The hook checks only whether a line of `last_assistant_message` starts
+   with `[checkpoint]` (case does not matter). Before the tag, it skips
+   spaces, a list or quote head (`-`, `*`, `+`, `>`, `1.`), heading `#`, and
+   the emphasis or code marks `` ` ``, `*`, `_`. Lines inside a code fence
+   (closed only by the same fence character with at least the same length)
+   and indented code lines (4 spaces or a tab, not a list or quote item) do
+   not count. The hook sends only this yes/no value (`briefing_present`) to
+   the CLI, never the message text.
+
+   When the file names this turn, is not older than the interval, and the tag
+   is missing, the hook holds the stop once (reason `briefing_missing`). The
+   reason asks for the report as the final reply, with the prompt text and
+   without a tool re-check. This hold uses the one-hold-per-turn rule, does
+   not count toward `max_unproductive`, and does not change the last
+   checkpoint time. With `wake_timer` on, it also counts as the re-arm hold
+   (`last_rearm_at`), because its reason has the `checkpoint wait` line. It
+   does not happen when the rules above allow the stop first (for example a
    question, `stop_hook_active`, a paused checkpoint, or a Work that waits for
-   the user). A pending turn from an earlier turn, for example after the user
-   interrupted, is cleared and does not hold a stop. A report written only
-   between tool calls is not seen, because `last_assistant_message` holds
-   only the final reply; the agent then repeats the report once at the end.
+   the user). A file from another turn, an old file, a `Stop` without a turn
+   id, an adapter without `briefing_present`, or a file that cannot be read
+   does not hold a stop. A report written only between tool calls is not
+   seen, because `last_assistant_message` holds only the final reply.
 
    Limit: a request for a user answer without a question mark (for example
    "Tell me which option to use.") is not detected. End such a message with a

@@ -8,6 +8,7 @@ import {
 	checkpointProgress,
 } from "../core/checkpoint_progress.js";
 import {
+	type BriefingPending,
 	type CheckpointSessionState,
 	checkpointDue,
 	checkpointSessionKey,
@@ -19,7 +20,9 @@ import {
 	recordCheckpoint,
 	recordStopBlock,
 	sameBlockProgress,
+	takeBriefingPending,
 	unproductiveCount,
+	writeBriefingPending,
 	writeCheckpointSessionState,
 } from "../core/checkpoint_state.js";
 import { hasLiveWaitLock, waitLockPath } from "../core/checkpoint_wait_lock.js";
@@ -187,13 +190,18 @@ function evaluateBatchCheckpoint(
 			now,
 			prompt_hash: sha256(policy.prompt),
 		});
-		const turn = validStableId(payload?.prompt_id);
 		writeState(session, {
 			...next,
-			briefing_pending_turn: turn ? sha256(turn) : null,
 			checked_at: now,
 			next_probe_at: addMs(now, intervalMs),
 		});
+		const turn = validStableId(payload?.prompt_id);
+		if (turn) {
+			writeBriefingPending(session.state.state_root, session.key, {
+				turn: sha256(turn),
+				injected_at: now,
+			});
+		}
 		return {
 			status: CheckpointBatchStatus.Injected,
 			context: renderCheckpointContext(policy),
@@ -225,29 +233,24 @@ export function handleCheckpointStop(
 		if (!policy.stop_continue)
 			return allow(CheckpointStopReason.StopContinueOff);
 		const session = sessionContext(input, sessionId);
-		const stored =
-			readCheckpointSessionState(session.state.state_root, session.key) ??
-			newCheckpointSessionState(now);
+		const intervalMs = checkpointIntervalMs(policy);
 		const turn = validStableId(payload.prompt_id);
 		const turnKey = turn ? sha256(turn) : null;
+		const pending = takePending(session);
 		const briefingMissing =
 			turnKey !== null &&
-			stored.briefing_pending_turn === turnKey &&
+			pending?.turn === turnKey &&
+			Date.parse(now) - Date.parse(pending.injected_at) <= intervalMs &&
 			payload.briefing_present === false;
-		const current =
-			stored.briefing_pending_turn === null
-				? stored
-				: { ...stored, briefing_pending_turn: null };
-		const settle = (reason: CheckpointStopReason): CheckpointStopResult => {
-			if (current !== stored) writeState(session, current);
-			return allow(reason);
-		};
 		const projection = linkedWorkProjection(input, session);
 		const workReason = projection ? stopWorkReason(projection) : null;
-		if (workReason) return settle(workReason);
-		if (current.paused) return settle(CheckpointStopReason.Paused);
+		if (workReason) return allow(workReason);
+		const current =
+			readCheckpointSessionState(session.state.state_root, session.key) ??
+			newCheckpointSessionState(now);
+		if (current.paused) return allow(CheckpointStopReason.Paused);
 		if (turnKey !== null && current.last_block_turn === turnKey) {
-			return settle(CheckpointStopReason.AlreadyBlockedThisTurn);
+			return allow(CheckpointStopReason.AlreadyBlockedThisTurn);
 		}
 		if (briefingMissing) {
 			writeState(session, {
@@ -271,9 +274,8 @@ export function handleCheckpointStop(
 					ledger_head: ledgerHead,
 				});
 		if (unproductiveCount(current, progress) >= policy.max_unproductive) {
-			return settle(CheckpointStopReason.Unproductive);
+			return allow(CheckpointStopReason.Unproductive);
 		}
-		const intervalMs = checkpointIntervalMs(policy);
 		const sameProgress = sameBlockProgress(current, progress);
 		const rearm = sameProgress || !checkpointDue(current, now, intervalMs);
 		if (
@@ -283,7 +285,7 @@ export function handleCheckpointStop(
 				sessionWaitLockLive(session, now, policy) ||
 				idleWakesPaused(current, progress, policy.max_idle_wakes))
 		) {
-			return settle(
+			return allow(
 				sameProgress
 					? CheckpointStopReason.SameProgress
 					: CheckpointStopReason.WithinInterval,
@@ -316,6 +318,14 @@ export function handleCheckpointStop(
 	}
 }
 
+function takePending(session: SessionContext): BriefingPending | null {
+	try {
+		return takeBriefingPending(session.state.state_root, session.key);
+	} catch {
+		return null;
+	}
+}
+
 function sessionWaitLockLive(
 	session: SessionContext,
 	now: string,
@@ -344,7 +354,7 @@ export function checkpointWaitCommand(
 
 export const CHECKPOINT_BRIEFING_MARKER = "[checkpoint]";
 
-const BRIEFING_TAG_LINE = `Start it with a line that begins with \`${CHECKPOINT_BRIEFING_MARKER}\`. Keep that tag as it is and write the rest in the user's language.`;
+const BRIEFING_TAG_LINE = `Start it with a line that begins with ${CHECKPOINT_BRIEFING_MARKER}. Keep that tag as it is and write the rest in the user's language.`;
 
 export const CHECKPOINT_BRIEFING_LINE = `Write the report in your reply to the user. ${BRIEFING_TAG_LINE}`;
 
@@ -355,6 +365,7 @@ export function renderCheckpointContext(policy: CheckpointPolicy): string {
 		policy.prompt.trimEnd(),
 		`Write the report as visible text to the user before you continue the task. ${BRIEFING_TAG_LINE}`,
 		"Then continue the current task. Do not stop only because of this check.",
+		`When this turn ends, start your final reply with one ${CHECKPOINT_BRIEFING_MARKER} line that states the current status in one sentence.`,
 	].join("\n");
 }
 
