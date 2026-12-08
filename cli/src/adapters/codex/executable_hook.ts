@@ -393,8 +393,8 @@ function codexNativeShellWrapperContent(params: {
 // Declared side effects: ${params.sideEffects.join(", ")}
 
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { existsSync, realpathSync } from "node:fs";
+import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const CONFIG = ${config};
@@ -423,6 +423,43 @@ async function readStdinJson() {
 
 function safeString(value) {
   return typeof value === "string" ? value : "";
+}
+
+// comment: Codex sets no project folder variable; an installed bridge's project is the folder that holds .anamnesis/codex-native-hooks/.
+function hookProjectRoot(cwd) {
+  const hookDir = dirname(fileURLToPath(import.meta.url));
+  if (
+    basename(hookDir) === "codex-native-hooks" &&
+    basename(dirname(hookDir)) === ".anamnesis"
+  ) {
+    try {
+      return realpathSync(HOOK_ROOT);
+    } catch {
+      // comment: without a real project folder, the bridge falls back to the payload folder.
+    }
+  }
+  return findGitRoot(cwd);
+}
+
+// comment: payload targets are relative to the payload cwd, but the script runs in the project folder.
+function realFolderOf(folderPath) {
+  try {
+    return realpathSync(folderPath);
+  } catch {
+    return folderPath;
+  }
+}
+
+// comment: only the parent folder is resolved, so a symlinked file keeps its project path and name.
+function projectTarget(target, cwd, projectRoot) {
+  if (!target) return target;
+  const joined = resolve(realFolderOf(cwd), target);
+  const absolute = resolve(realFolderOf(dirname(joined)), basename(joined));
+  const rel = relative(projectRoot, absolute);
+  if (rel === "" || rel === ".." || rel.startsWith(".." + sep) || isAbsolute(rel)) {
+    return absolute;
+  }
+  return rel;
 }
 
 function findGitRoot(cwd) {
@@ -495,7 +532,7 @@ async function main() {
       process.env.CLAUDE_PROJECT_DIR ||
       process.cwd(),
   );
-  const projectRoot = findGitRoot(cwd);
+  const projectRoot = hookProjectRoot(cwd);
   const scriptPath = resolve(HOOK_ROOT, CONFIG.scriptPath);
 
   if (!existsSync(scriptPath)) {
@@ -508,12 +545,13 @@ async function main() {
   const messages = [];
 
   for (const target of runs) {
+    const toolPath = projectTarget(target, cwd, projectRoot);
     const env = {
       ...process.env,
       CLAUDE_PROJECT_DIR: projectRoot,
       CODEX_PROJECT_DIR: projectRoot,
-      CLAUDE_TOOL_FILE_PATH: target,
-      CODEX_TOOL_FILE_PATH: target,
+      CLAUDE_TOOL_FILE_PATH: toolPath,
+      CODEX_TOOL_FILE_PATH: toolPath,
       CODEX_HOOK_EVENT_NAME: safeString(payload.hook_event_name) || CONFIG.event,
       CODEX_TOOL_NAME: safeString(payload.tool_name),
       CODEX_TOOL_INPUT: stringify(payload.tool_input),

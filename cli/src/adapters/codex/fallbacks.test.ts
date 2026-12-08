@@ -1667,7 +1667,7 @@ describe("codex executable_hook fallback", () => {
     ).toBe("prisma/schema.prisma\n");
   });
 
-  it("runs the shell script of the wrapper's own project when payload cwd is another repository", () => {
+  it("runs the shell script in the wrapper's own project when payload cwd is another repository", () => {
     const projectRoot = tmpDir("anamnesis-codex-native-wrapper-own-");
     const outside = tmpDir("anamnesis-codex-native-wrapper-outside-");
     fs.writeFileSync(
@@ -1675,7 +1675,7 @@ describe("codex executable_hook fallback", () => {
       [
         "#!/bin/bash",
         'mkdir -p "$CLAUDE_PROJECT_DIR/.probe"',
-        'printf "own\\n" >> "$CLAUDE_PROJECT_DIR/.probe/ran"',
+        'printf "own %s %s %s\\n" "$PWD" "$CODEX_PROJECT_DIR" "$CLAUDE_TOOL_FILE_PATH" >> "$CLAUDE_PROJECT_DIR/.probe/ran"',
         "",
       ].join("\n"),
     );
@@ -1736,9 +1736,36 @@ describe("codex executable_hook fallback", () => {
 
     expect(result.status, result.stderr).toBe(0);
     expect(fs.existsSync(path.join(outside, "outside-ran"))).toBe(false);
-    expect(fs.readFileSync(path.join(outside, ".probe/ran"), "utf8")).toBe(
-      "own\n",
+    expect(fs.existsSync(path.join(outside, ".probe"))).toBe(false);
+    const realProject = fs.realpathSync(projectRoot);
+    const realOutside = fs.realpathSync(outside);
+    expect(fs.readFileSync(path.join(projectRoot, ".probe/ran"), "utf8")).toBe(
+      `own ${realProject} ${realProject} ${path.join(realOutside, "a.txt")}\n`,
     );
+
+    const inside = spawnSync(
+      process.execPath,
+      [
+        path.join(
+          projectRoot,
+          ".anamnesis/codex-native-hooks/myfrag-PostToolUse-Edit-x.mjs",
+        ),
+      ],
+      {
+        cwd: projectRoot,
+        input: JSON.stringify({
+          cwd: path.join(projectRoot, ".probe"),
+          hook_event_name: "PostToolUse",
+          tool_name: "Edit",
+          tool_input: { file_path: "b.txt" },
+        }),
+        encoding: "utf8",
+      },
+    );
+    expect(inside.status, inside.stderr).toBe(0);
+    expect(
+      fs.readFileSync(path.join(projectRoot, ".probe/ran"), "utf8"),
+    ).toContain(`own ${realProject} ${realProject} .probe/b.txt\n`);
   });
 
   it("scopes target file to sub-scope when scopePath given", () => {

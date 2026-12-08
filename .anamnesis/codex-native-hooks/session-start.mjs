@@ -14,9 +14,11 @@ import {
   lstatSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   statSync,
 } from "node:fs";
 import {
+  basename,
   delimiter,
   dirname,
   isAbsolute,
@@ -101,6 +103,27 @@ function trustedExecutableRoot() {
   return resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 }
 
+// comment: Codex sets no project folder variable; an installed wrapper's project is the folder that holds .anamnesis/codex-native-hooks/.
+function hookProjectRoot(payload) {
+  const hookDir = dirname(fileURLToPath(import.meta.url));
+  if (
+    basename(hookDir) === "codex-native-hooks" &&
+    basename(dirname(hookDir)) === ".anamnesis"
+  ) {
+    try {
+      return realpathSync(resolve(hookDir, "..", ".."));
+    } catch {
+      // comment: without a real project folder, the hook falls back to the payload folder.
+    }
+  }
+  return resolve(
+    safeString(payload.cwd).trim() ||
+      process.env.CODEX_PROJECT_DIR ||
+      process.env.CLAUDE_PROJECT_DIR ||
+      process.cwd(),
+  );
+}
+
 function findExecutable(trustedRoot) {
   const explicit = process.env.ANAMNESIS_BIN ?? "";
   if (explicit && isAbsolute(explicit) && isExecutable(explicit)) {
@@ -129,12 +152,7 @@ function findExecutable(trustedRoot) {
 }
 
 function projectRootFromPayload(payload) {
-  return resolve(
-    safeString(payload.cwd).trim() ||
-      process.env.CODEX_PROJECT_DIR ||
-      process.env.CLAUDE_PROJECT_DIR ||
-      process.cwd(),
-  );
+  return hookProjectRoot(payload);
 }
 
 function readBoundedFile(filePath, remainingBudget) {

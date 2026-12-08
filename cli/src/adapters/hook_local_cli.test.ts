@@ -26,7 +26,7 @@ function agentfile(tool: string): string {
 function installFakeCli(root: string, marker: string): void {
 	const bin = path.join(root, "node_modules", ".bin", "anamnesis");
 	fs.mkdirSync(path.dirname(bin), { recursive: true });
-	fs.writeFileSync(bin, `#!/bin/sh\necho ran >> '${marker}'\n`);
+	fs.writeFileSync(bin, `#!/bin/sh\necho "ran $(pwd -P)" >> '${marker}'\n`);
 	fs.chmodSync(bin, 0o755);
 }
 
@@ -180,8 +180,10 @@ describe("hook local CLI lookup", () => {
 		const outside = tempDir("anamnesis-local-cli-outside-");
 		const tool =
 			hookCase.client === HookClient.Claude ? "claude-code" : "codex";
-		fs.writeFileSync(path.join(outside, "Agentfile"), agentfile(tool));
-		hookCase.prepare?.(outside);
+		const dataRoot =
+			hookCase.client === HookClient.Claude ? outside : trustedRoot;
+		fs.writeFileSync(path.join(dataRoot, "Agentfile"), agentfile(tool));
+		hookCase.prepare?.(dataRoot);
 		const outsideMarker = path.join(outside, "outside-ran");
 		installFakeCli(outside, outsideMarker);
 		const dotCli = path.join(outside, "anamnesis");
@@ -198,5 +200,12 @@ describe("hook local CLI lookup", () => {
 		runHook(hookCase, trustedRoot, outside);
 		expect(fs.existsSync(outsideMarker)).toBe(false);
 		expect(fs.existsSync(trustedMarker)).toBe(true);
+		if (hookCase.client === HookClient.Codex) {
+			const lines = fs.readFileSync(trustedMarker, "utf8").trim().split("\n");
+			expect(lines.length).toBeGreaterThan(0);
+			for (const line of lines) {
+				expect(line).toBe(`ran ${fs.realpathSync(trustedRoot)}`);
+			}
+		}
 	});
 });
