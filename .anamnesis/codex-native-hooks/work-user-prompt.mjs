@@ -15,7 +15,7 @@ import {
   realpathSync,
   statSync,
 } from "node:fs";
-import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
+import { basename, delimiter, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const EVENT = "UserPromptSubmit";
@@ -71,6 +71,27 @@ function findOnPath(name) {
 // comment: payload.cwd and CODEX_PROJECT_DIR may be outside; a local CLI comes from this hook's project.
 function trustedExecutableRoot() {
   return resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+}
+
+// comment: Codex sets no project folder variable; an installed wrapper's project is the folder that holds .anamnesis/codex-native-hooks/.
+function hookProjectRoot(payload) {
+  const hookDir = dirname(fileURLToPath(import.meta.url));
+  if (
+    basename(hookDir) === "codex-native-hooks" &&
+    basename(dirname(hookDir)) === ".anamnesis"
+  ) {
+    try {
+      return realpathSync(resolve(hookDir, "..", ".."));
+    } catch {
+      // comment: without a real project folder, the hook falls back to the payload folder.
+    }
+  }
+  return resolve(
+    safeString(payload.cwd).trim() ||
+      process.env.CODEX_PROJECT_DIR ||
+      process.env.CLAUDE_PROJECT_DIR ||
+      process.cwd(),
+  );
 }
 
 function findExecutable(trustedRoot) {
@@ -552,12 +573,7 @@ async function main() {
     failOpen();
     return;
   }
-  const projectRoot = resolve(
-    safeString(payload.cwd).trim() ||
-      process.env.CODEX_PROJECT_DIR ||
-      process.env.CLAUDE_PROJECT_DIR ||
-      process.cwd(),
-  );
+  const projectRoot = hookProjectRoot(payload);
   const policy = projectPolicySignals(projectRoot);
   if (!policy.valid) {
     failOpen();

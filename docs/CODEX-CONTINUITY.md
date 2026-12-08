@@ -88,10 +88,17 @@ those hooks keep their Codex trust. A project folder below the Git root whose
 path has `'`, `"`, `$`, `` ` ``, `\`, or a control character stops
 `init`/`apply`, because the path is written into a quoted shell command.
 
-The prefix selects the wrapper only. The wrappers choose their data folder from
-the payload: the shell-hook bridge uses the Git root of the payload `cwd`, and
-`session-start.mjs` uses the payload `cwd`. For a project below the Git root,
-these can still differ from the project folder.
+An installed wrapper uses the folder above `.anamnesis/codex-native-hooks/`
+(with symlinks resolved) as its project folder. It reads ontology, handoff, the
+Agentfile, and the session cursor there, runs the local CLI there, and gives
+that folder to shell hooks as `CLAUDE_PROJECT_DIR`/`CODEX_PROJECT_DIR`. The
+payload `cwd` does not select data: a session in a sub-folder gets the
+project's context, and a tool hook whose working folder is another repository
+does not read or write that repository. The CLI still resolves the Work state
+folder from the Git primary worktree, so linked worktrees share one Work state.
+The bridge gives a payload target inside the project as a project-relative
+path and any other target as an absolute path. A wrapper that runs from another
+location, such as a source checkout, falls back to the payload `cwd`.
 
 Codex behavior checked in the Codex source (codex-cli 0.172.0):
 
