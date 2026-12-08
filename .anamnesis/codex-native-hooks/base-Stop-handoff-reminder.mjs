@@ -63,21 +63,19 @@ function hookProjectRoot(cwd) {
 }
 
 // comment: payload targets are relative to the payload cwd, but the script runs in the project folder.
-function realPathOf(filePath) {
+function realFolderOf(folderPath) {
   try {
-    return realpathSync(filePath);
+    return realpathSync(folderPath);
   } catch {
-    try {
-      return resolve(realpathSync(dirname(filePath)), basename(filePath));
-    } catch {
-      return filePath;
-    }
+    return folderPath;
   }
 }
 
+// comment: only the parent folder is resolved, so a symlinked file keeps its project path and name.
 function projectTarget(target, cwd, projectRoot) {
   if (!target) return target;
-  const absolute = realPathOf(resolve(realPathOf(cwd), target));
+  const joined = resolve(realFolderOf(cwd), target);
+  const absolute = resolve(realFolderOf(dirname(joined)), basename(joined));
   const rel = relative(projectRoot, absolute);
   if (rel === "" || rel === ".." || rel.startsWith(".." + sep) || isAbsolute(rel)) {
     return absolute;
