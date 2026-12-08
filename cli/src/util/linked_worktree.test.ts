@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { contextSubagentPreamble } from "../commands/context_resume.js";
 import { sessionContextBudget } from "../commands/session_context_budget.js";
 import { isLinkedGitWorktreeRoot } from "./linked_worktree.js";
+import { repoPath } from "./repo_root.test-support.js";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -78,7 +79,7 @@ function fixture(): string {
 function runClaudeHook(projectRoot: string): string {
   const result = spawnSync(
     "bash",
-    [path.resolve("base/adapters/claude-code/hooks/inject-ontology.sh")],
+    [repoPath("base/adapters/claude-code/hooks/inject-ontology.sh")],
     {
       cwd: projectRoot,
       env: { ...process.env, CLAUDE_PROJECT_DIR: projectRoot },
@@ -92,7 +93,7 @@ function runClaudeHook(projectRoot: string): string {
 function runCodexHook(projectRoot: string): string {
   const result = spawnSync(
     process.execPath,
-    [path.resolve("base/adapters/codex/hooks/session-start.mjs")],
+    [repoPath("base/adapters/codex/hooks/session-start.mjs")],
     {
       cwd: projectRoot,
       env: { ...process.env, ANAMNESIS_BIN: "/nonexistent-anamnesis" },

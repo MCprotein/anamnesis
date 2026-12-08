@@ -873,13 +873,14 @@ describe("checkpoint Stop", () => {
 		expect(offStop.reason).toBe(CheckpointStopReason.StopContinueOff);
 	});
 
-	it("removes the pending report when stop_continue or the checkpoint is turned off before Stop", () => {
-		for (const [settings, reason] of [
+	it("removes the pending report when stop_continue is turned off before Stop, but not when the checkpoint is off", () => {
+		for (const [settings, reason, kept] of [
 			[
 				{ ...stopOn, stop_continue: false },
 				CheckpointStopReason.StopContinueOff,
+				false,
 			],
-			[{ ...stopOn, enabled: false }, CheckpointStopReason.Disabled],
+			[{ ...stopOn, enabled: false }, CheckpointStopReason.Disabled, true],
 		] as const) {
 			const { root, env } = fixture(stopOn);
 			injectInTurn(root, env);
@@ -896,47 +897,64 @@ describe("checkpoint Stop", () => {
 			);
 			expect(result.decision).toBe(CheckpointStopDecision.Allow);
 			expect(result.reason).toBe(reason);
-			expect(pendingExists(root)).toBe(false);
+			expect(pendingExists(root)).toBe(kept);
 		}
 	});
 
 	it("prunes pending reports that no Stop consumed once they pass the age limit", () => {
 		const { root, env } = fixture(stopOn);
 		const dir = path.join(resolveWorkStateRoot(root).state_root, "checkpoints");
-		batch(root, env, "2026-12-01T00:00:00.000Z");
-		const now = Date.parse("2026-12-03T00:20:00.000Z");
-		const old = new Date(now - 25 * 60 * 60_000);
-		const recent = new Date(now - 60 * 60_000);
-		const stale = path.join(dir, `briefing-${"a".repeat(64)}.json`);
-		const fresh = path.join(dir, `briefing-${"b".repeat(64)}.json`);
-		const staleScratch = path.join(
+		const hour = 60 * 60_000;
+		const now = Date.now();
+		const iso = (ms: number): string => new Date(ms).toISOString();
+		batch(root, env, iso(now - 48 * hour));
+		const pending = (name: string, expiresAt: number | null): string => {
+			const file = path.join(dir, `briefing-${name.repeat(64)}.json`);
+			fs.writeFileSync(
+				file,
+				JSON.stringify({
+					turn: "sha256:x",
+					injected_at: iso(now - 25 * hour),
+					...(expiresAt === null ? {} : { expires_at: iso(expiresAt) }),
+				}),
+			);
+			return file;
+		};
+		const legacyStale = pending("a", null);
+		const legacyFresh = pending("b", null);
+		const longInterval = pending("c", now + 48 * hour);
+		const expired = pending("d", now - 60_000);
+		const renamedTake = path.join(
 			dir,
-			`briefing-${"c".repeat(64)}.json.1.take`,
-		);
-		const freshScratch = path.join(
-			dir,
-			`briefing-${"d".repeat(64)}.json.2.tmp`,
+			`briefing-${"e".repeat(64)}.json.1.take`,
 		);
 		const unrelated = path.join(dir, "other.json");
-		for (const [file, time] of [
-			[stale, old],
-			[fresh, recent],
-			[staleScratch, new Date(now - 2 * 60 * 60_000)],
-			[freshScratch, new Date(now - 10 * 60_000)],
-			[unrelated, old],
+		fs.writeFileSync(renamedTake, "{}");
+		fs.writeFileSync(unrelated, "{}");
+		for (const [file, age] of [
+			[legacyStale, 25 * hour],
+			[legacyFresh, hour],
+			[longInterval, 25 * hour],
+			[expired, hour],
+			[renamedTake, 48 * hour],
+			[unrelated, 48 * hour],
 		] as const) {
-			fs.writeFileSync(file, "{}");
-			fs.utimesSync(file, time, time);
+			fs.utimesSync(file, new Date(now - age), new Date(now - age));
 		}
-		expect(batch(root, env, "2026-12-03T00:20:00.000Z").checkpoint).toBe(
+		expect(batch(root, env, iso(now)).checkpoint).toBe(
 			CheckpointBatchStatus.Injected,
 		);
-		expect(fs.existsSync(stale)).toBe(false);
-		expect(fs.existsSync(staleScratch)).toBe(false);
-		expect(fs.existsSync(fresh)).toBe(true);
-		expect(fs.existsSync(freshScratch)).toBe(true);
+		expect(fs.existsSync(legacyStale)).toBe(false);
+		expect(fs.existsSync(expired)).toBe(false);
+		expect(fs.existsSync(legacyFresh)).toBe(true);
+		expect(fs.existsSync(longInterval)).toBe(true);
+		expect(fs.existsSync(renamedTake)).toBe(true);
 		expect(fs.existsSync(unrelated)).toBe(true);
-		expect(pendingExists(root)).toBe(true);
+		expect(JSON.parse(fs.readFileSync(pendingPath(root), "utf8"))).toEqual({
+			turn: expect.any(String),
+			injected_at: iso(now),
+			expires_at: iso(now + 24 * hour),
+		});
 	});
 
 	function pendingPath(root: string): string {

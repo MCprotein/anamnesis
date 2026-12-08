@@ -904,7 +904,9 @@ describe("typed Work contract", () => {
 				waived.head,
 				"src_stop",
 			),
-		).toThrow(/source_event_id must be a source referenced by the current contract; a requirement waiver source is accepted only for lifecycle abandoned$/);
+		).toThrow(
+			/source_event_id must be a source referenced by the current contract; a requirement waiver source is accepted only for lifecycle abandoned$/,
+		);
 		expect(() =>
 			appendContractSource(
 				root,
@@ -913,7 +915,9 @@ describe("typed Work contract", () => {
 				waived.head,
 				"src_unrelated",
 			),
-		).toThrow(/source_event_id must be a source referenced by the current contract or the waiver source of a current requirement$/);
+		).toThrow(
+			/source_event_id must be a source referenced by the current contract or the waiver source of a current requirement$/,
+		);
 		appendContractSource(
 			root,
 			ledgerPath,

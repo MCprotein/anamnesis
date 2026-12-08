@@ -846,7 +846,9 @@ describe("Work command service", () => {
 		);
 		expect(() =>
 			closeWork({ ...base, draft: closeDraft("src_unknown") }),
-		).toThrow(/source_event_id must be a source referenced by the current contract; a requirement waiver source/);
+		).toThrow(
+			/source_event_id must be a source referenced by the current contract; a requirement waiver source/,
+		);
 		expect(readWorkLedger(created.ledger_path).records).toHaveLength(1);
 	});
 
