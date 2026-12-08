@@ -66,14 +66,14 @@ function validStableId(value) {
 
 function findOnPath(name) {
   for (const entry of (process.env.PATH ?? "").split(delimiter)) {
-    if (!entry) continue;
+    if (!entry || !isAbsolute(entry)) continue;
     const candidate = join(entry, name);
     if (isExecutable(candidate)) return candidate;
   }
   return "";
 }
 
-// comment: payload.cwd can point outside the project, so a local CLI comes only from the project folder that Claude Code sets.
+// comment: payload.cwd may be outside the project; a local CLI comes only from CLAUDE_PROJECT_DIR.
 function trustedExecutableRoot() {
   const dir = process.env.CLAUDE_PROJECT_DIR ?? "";
   return dir && isAbsolute(dir) ? resolve(dir) : "";

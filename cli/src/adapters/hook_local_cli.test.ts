@@ -143,7 +143,7 @@ function runHook(
 	);
 	let hook = repoPath(hookCase.source);
 	const env: NodeJS.ProcessEnv = {
-		PATH: "/usr/bin:/bin",
+		PATH: "node_modules/.bin:.:/usr/bin:/bin",
 		HOME: home,
 		ANAMNESIS_HOME: home,
 		ANAMNESIS_NODE: process.execPath,
@@ -175,7 +175,7 @@ function runHook(
 describe("hook local CLI lookup", () => {
 	it.each(
 		cases,
-	)("$name runs a local CLI only from the trusted project root", (hookCase) => {
+	)("$name runs a local CLI only from the trusted project root, not from payload cwd or relative PATH entries", (hookCase) => {
 		const trustedRoot = tempDir("anamnesis-local-cli-trusted-");
 		const outside = tempDir("anamnesis-local-cli-outside-");
 		const tool =
@@ -184,6 +184,12 @@ describe("hook local CLI lookup", () => {
 		hookCase.prepare?.(outside);
 		const outsideMarker = path.join(outside, "outside-ran");
 		installFakeCli(outside, outsideMarker);
+		const dotCli = path.join(outside, "anamnesis");
+		fs.copyFileSync(
+			path.join(outside, "node_modules", ".bin", "anamnesis"),
+			dotCli,
+		);
+		fs.chmodSync(dotCli, 0o755);
 		runHook(hookCase, trustedRoot, outside);
 		expect(fs.existsSync(outsideMarker)).toBe(false);
 

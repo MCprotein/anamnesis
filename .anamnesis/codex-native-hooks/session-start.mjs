@@ -89,14 +89,14 @@ function isExecutable(candidate) {
 
 function findOnPath(name) {
   for (const entry of (process.env.PATH ?? "").split(delimiter)) {
-    if (!entry) continue;
+    if (!entry || !isAbsolute(entry)) continue;
     const candidate = join(entry, name);
     if (isExecutable(candidate)) return candidate;
   }
   return "";
 }
 
-// comment: payload.cwd and CODEX_PROJECT_DIR can point outside the project, so a local CLI comes only from the project that holds this installed hook.
+// comment: payload.cwd and CODEX_PROJECT_DIR may be outside; a local CLI comes from this hook's project.
 function trustedExecutableRoot() {
   return resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 }

@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import * as fs from "node:fs";
-import * as path from "node:path";
 import {
   fragmentAdapterEnabled,
   parseAgentfile,
   stringifyAgentfile,
   type Fragment,
 } from "./api.js";
+import { repoPath } from "./util/repo_root.test-support.js";
 
 describe("public API boundary", () => {
   it("exports Agentfile parse/stringify utilities", () => {
@@ -38,7 +38,7 @@ fragments:
 
   it("keeps package exports limited to the public API and package metadata", () => {
     const pkg = JSON.parse(
-      fs.readFileSync(path.join(process.cwd(), "package.json"), "utf8"),
+      fs.readFileSync(repoPath("package.json"), "utf8"),
     ) as { exports: unknown };
 
     expect(pkg.exports).toEqual({

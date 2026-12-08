@@ -18,11 +18,12 @@ import {
   formatSwitchingScenariosMarkdown,
   switchingScenarioId,
 } from "./switching.js";
+import { repoPath } from "../util/repo_root.test-support.js";
 
 const SWITCHING_INTEGRATION_TEST_TIMEOUT_MS = 60_000;
 
 function setupSwitchingProject(): { project: string; library: string } {
-  const library = process.cwd();
+  const library = repoPath();
   const project = fs.mkdtempSync(path.join(os.tmpdir(), "anamnesis-switching-"));
   init({
     projectRoot: project,
@@ -253,7 +254,7 @@ describe("3x3 switching-agent scenarios", () => {
 
   it("keeps the published scenario table synced with the canonical fixture", () => {
     const docs = fs.readFileSync(
-      path.join(process.cwd(), "docs", "SWITCHING-SCENARIOS.md"),
+      repoPath("docs", "SWITCHING-SCENARIOS.md"),
       "utf8",
     );
     const expected = [

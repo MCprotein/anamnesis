@@ -13,6 +13,7 @@ import {
   type RenderAction,
   type RenderContext,
 } from "../core/render.js";
+import { repoPath } from "../util/repo_root.test-support.js";
 
 const SETTINGS = {
   ontology_file: "system_graph.yaml",
@@ -21,7 +22,7 @@ const SETTINGS = {
 };
 
 function renderBase(adapter: ToolName): RenderAction[] {
-  const libraryRoot = process.cwd();
+  const libraryRoot = repoPath();
   const fragmentDir = path.join(libraryRoot, "base");
   const fragment = loadBaseFragment(libraryRoot);
   expect(fragment).not.toBeNull();

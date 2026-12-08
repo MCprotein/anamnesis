@@ -1667,6 +1667,80 @@ describe("codex executable_hook fallback", () => {
     ).toBe("prisma/schema.prisma\n");
   });
 
+  it("runs the shell script of the wrapper's own project when payload cwd is another repository", () => {
+    const projectRoot = tmpDir("anamnesis-codex-native-wrapper-own-");
+    const outside = tmpDir("anamnesis-codex-native-wrapper-outside-");
+    fs.writeFileSync(
+      path.join(fragmentDir, "adapters/claude-code/hooks/x.sh"),
+      [
+        "#!/bin/bash",
+        'mkdir -p "$CLAUDE_PROJECT_DIR/.probe"',
+        'printf "own\\n" >> "$CLAUDE_PROJECT_DIR/.probe/ran"',
+        "",
+      ].join("\n"),
+    );
+    const fragment: FragmentDefinition = {
+      id: "myfrag",
+      version: 1,
+      requires: [],
+      conflicts: [],
+      owns: [],
+      capabilities: [],
+    };
+    const actions = executableHookRenderer.plan(
+      {
+        type: "executable_hook",
+        event: "PostToolUse:Edit",
+        source: "adapters/claude-code/hooks/x.sh",
+        adapters_supported: ["codex"],
+      },
+      makeContext(fragmentDir, fragment, ".", projectRoot),
+    );
+    let scriptPath = "";
+    for (const action of actions) {
+      if (action.kind !== "file") continue;
+      const target = path.join(projectRoot, action.path);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, action.content, "utf8");
+      if (action.mode) fs.chmodSync(target, action.mode);
+      if (action.path.endsWith(".sh")) scriptPath = action.path;
+    }
+    expect(scriptPath).not.toBe("");
+    const outsideScript = path.join(outside, scriptPath);
+    fs.mkdirSync(path.dirname(outsideScript), { recursive: true });
+    fs.writeFileSync(
+      outsideScript,
+      `#!/bin/bash\nprintf "outside\\n" >> '${path.join(outside, "outside-ran")}'\n`,
+    );
+    fs.chmodSync(outsideScript, 0o755);
+
+    const result = spawnSync(
+      process.execPath,
+      [
+        path.join(
+          projectRoot,
+          ".anamnesis/codex-native-hooks/myfrag-PostToolUse-Edit-x.mjs",
+        ),
+      ],
+      {
+        cwd: projectRoot,
+        input: JSON.stringify({
+          cwd: outside,
+          hook_event_name: "PostToolUse",
+          tool_name: "Edit",
+          tool_input: { file_path: "a.txt" },
+        }),
+        encoding: "utf8",
+      },
+    );
+
+    expect(result.status, result.stderr).toBe(0);
+    expect(fs.existsSync(path.join(outside, "outside-ran"))).toBe(false);
+    expect(fs.readFileSync(path.join(outside, ".probe/ran"), "utf8")).toBe(
+      "own\n",
+    );
+  });
+
   it("scopes target file to sub-scope when scopePath given", () => {
     fs.writeFileSync(
       path.join(fragmentDir, "adapters/claude-code/hooks/x.sh"),

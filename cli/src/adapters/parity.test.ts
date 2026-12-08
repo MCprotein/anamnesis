@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import * as fs from "node:fs";
-import * as path from "node:path";
 import { registerClaudeCode } from "./claude-code/index.js";
 import { registerCodex } from "./codex/index.js";
 import { registerCursor } from "./cursor/index.js";
@@ -14,6 +13,7 @@ import {
   formatCheckpointSupportMarkdown,
 } from "./parity.js";
 import { RendererRegistry } from "../core/render.js";
+import { repoPath } from "../util/repo_root.test-support.js";
 
 function registeredRegistry(): RendererRegistry {
   const registry = new RendererRegistry();
@@ -43,7 +43,7 @@ describe("adapter parity matrix", () => {
 
   it("keeps the published docs table synced with the canonical fixture", () => {
     const docs = fs.readFileSync(
-      path.join(process.cwd(), "docs", "ADAPTER-PARITY.md"),
+      repoPath("docs", "ADAPTER-PARITY.md"),
       "utf8",
     );
     const expected = [
@@ -62,7 +62,7 @@ describe("adapter parity matrix", () => {
       wake_timer: CheckpointSupport.Native,
     });
     const docs = fs.readFileSync(
-      path.join(process.cwd(), "docs", "ADAPTER-PARITY.md"),
+      repoPath("docs", "ADAPTER-PARITY.md"),
       "utf8",
     );
     expect(docs).toContain(
