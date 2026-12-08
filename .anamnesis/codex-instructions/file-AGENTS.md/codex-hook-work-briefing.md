@@ -78,17 +78,24 @@ function findOnPath(name) {
   return "";
 }
 
-function findExecutable(projectRoot) {
+// comment: payload.cwd can point outside the project, so a local CLI comes only from the project folder that Claude Code sets.
+function trustedExecutableRoot() {
+  const dir = process.env.CLAUDE_PROJECT_DIR ?? "";
+  return dir && isAbsolute(dir) ? resolve(dir) : "";
+}
+
+function findExecutable(trustedRoot) {
   const explicit = process.env.ANAMNESIS_BIN ?? "";
   if (explicit && isAbsolute(explicit) && isExecutable(explicit)) return explicit;
   const fromPath = findOnPath("anamnesis");
   if (fromPath) return fromPath;
-  const local = join(projectRoot, "node_modules", ".bin", "anamnesis");
+  if (!trustedRoot) return "";
+  const local = join(trustedRoot, "node_modules", ".bin", "anamnesis");
   if (isExecutable(local)) return local;
-  const checkout = join(projectRoot, "cli", "dist", "index.js");
+  const checkout = join(trustedRoot, "cli", "dist", "index.js");
   try {
     const packageJson = JSON.parse(
-      readFileSync(join(projectRoot, "package.json"), "utf8"),
+      readFileSync(join(trustedRoot, "package.json"), "utf8"),
     );
     if (packageJson?.name === "@mcprotein/anamnesis" && isExecutable(checkout)) {
       return checkout;
@@ -561,7 +568,7 @@ async function main() {
     failOpen();
     return;
   }
-  const executable = findExecutable(projectRoot);
+  const executable = findExecutable(trustedExecutableRoot());
   if (!executable) {
     failOpen("executable unavailable");
     return;

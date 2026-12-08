@@ -703,7 +703,15 @@ describe("codex executable_hook fallback", () => {
       path.join(projectRoot, "Agentfile"),
       codexAgentfile("work_prompt_capture:\n  preset: bounded"),
     );
-    const wrapperPath = repoPath("base/adapters/codex/hooks/work-user-prompt.mjs");
+    const wrapperPath = path.join(
+      projectRoot,
+      ".anamnesis/codex-native-hooks/work-user-prompt.mjs",
+    );
+    fs.mkdirSync(path.dirname(wrapperPath), { recursive: true });
+    fs.copyFileSync(
+      repoPath("base/adapters/codex/hooks/work-user-prompt.mjs"),
+      wrapperPath,
+    );
 
     const result = spawnSync(process.execPath, [wrapperPath], {
       cwd: projectRoot,

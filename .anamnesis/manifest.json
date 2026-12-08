@@ -238,8 +238,8 @@
       "path": ".anamnesis/codex-native-hooks/session-start.mjs",
       "fragment_id": "base",
       "fragment_version": 34,
-      "last_applied_hash": "sha256:e1f2cc31f809444608afa4fc18bc07de75fba0aa6a0c7c4b5b77c4b7cc2f03f7",
-      "current_user_hash": "sha256:e1f2cc31f809444608afa4fc18bc07de75fba0aa6a0c7c4b5b77c4b7cc2f03f7"
+      "last_applied_hash": "sha256:d177157836470374ed0332b20048147814c20c44f3de7d938edb87c1c7a28ffe",
+      "current_user_hash": "sha256:d177157836470374ed0332b20048147814c20c44f3de7d938edb87c1c7a28ffe"
     },
     {
       "path": ".anamnesis/codex-hooks/base-PostToolUse-Edit-remind-uncommitted.sh",
@@ -342,30 +342,30 @@
     {
       "path": ".claude/hooks/work-briefing.sh",
       "fragment_id": "base",
-      "fragment_version": 30,
-      "last_applied_hash": "sha256:af9e44dc44358f34e380a5288718e0282b6b89c35742ac2ada39fcbaa4a5308b",
-      "current_user_hash": "sha256:af9e44dc44358f34e380a5288718e0282b6b89c35742ac2ada39fcbaa4a5308b"
+      "fragment_version": 34,
+      "last_applied_hash": "sha256:b28eea94159b408d8a2b53ccfd1460655a01ef18cac14f9dba14b9d4ff34350e",
+      "current_user_hash": "sha256:b28eea94159b408d8a2b53ccfd1460655a01ef18cac14f9dba14b9d4ff34350e"
     },
     {
       "path": ".anamnesis/codex-native-hooks/work-user-prompt.mjs",
       "fragment_id": "base",
-      "fragment_version": 23,
-      "last_applied_hash": "sha256:536f7a4f00033bb5e9a3b8d22d40874bf7e97b2f90fc5e8600ecb783fd69c837",
-      "current_user_hash": "sha256:536f7a4f00033bb5e9a3b8d22d40874bf7e97b2f90fc5e8600ecb783fd69c837"
+      "fragment_version": 34,
+      "last_applied_hash": "sha256:b0d620d69d6680327daf0a862410200e859f9c46dac10873831eaaa77ae18e20",
+      "current_user_hash": "sha256:b0d620d69d6680327daf0a862410200e859f9c46dac10873831eaaa77ae18e20"
     },
     {
       "path": ".claude/hooks/work-post-tool-batch.mjs",
       "fragment_id": "base",
-      "fragment_version": 33,
-      "last_applied_hash": "sha256:06b23a4601fcb4e40429a1da0863533702cc078194ff06bb8370cbb0daf351a7",
-      "current_user_hash": "sha256:06b23a4601fcb4e40429a1da0863533702cc078194ff06bb8370cbb0daf351a7"
+      "fragment_version": 34,
+      "last_applied_hash": "sha256:b7cf19f8f89e789d998bbd3c7d26946608e826c3d60a5230e765cb0e10e532f2",
+      "current_user_hash": "sha256:b7cf19f8f89e789d998bbd3c7d26946608e826c3d60a5230e765cb0e10e532f2"
     },
     {
       "path": ".anamnesis/codex-native-hooks/work-post-tool-use.mjs",
       "fragment_id": "base",
-      "fragment_version": 25,
-      "last_applied_hash": "sha256:c3ee85b7685c43b8b6b9d57c544731a0228e6c796d660c8c27793204ff26ce01",
-      "current_user_hash": "sha256:c3ee85b7685c43b8b6b9d57c544731a0228e6c796d660c8c27793204ff26ce01"
+      "fragment_version": 34,
+      "last_applied_hash": "sha256:0d052549134767532228968e7b57db8e9abc6577d6c5953b9f4385b8bf247fc9",
+      "current_user_hash": "sha256:0d052549134767532228968e7b57db8e9abc6577d6c5953b9f4385b8bf247fc9"
     },
     {
       "path": ".anamnesis/codex-instructions/file-AGENTS.md/codex-hook-inject-ontology.md",
@@ -398,16 +398,16 @@
     {
       "path": ".anamnesis/codex-instructions/file-AGENTS.md/codex-hook-work-briefing.md",
       "fragment_id": "base",
-      "fragment_version": 30,
-      "last_applied_hash": "sha256:3acc4432005620627beaf8b4f99481b55ac33971ae88b8c71dd614d1b3adc45d",
-      "current_user_hash": "sha256:3acc4432005620627beaf8b4f99481b55ac33971ae88b8c71dd614d1b3adc45d"
+      "fragment_version": 34,
+      "last_applied_hash": "sha256:ffedb49ddbe9e595471c153c0ff7a9a577394369909b6e701dbdef2f89733af1",
+      "current_user_hash": "sha256:ffedb49ddbe9e595471c153c0ff7a9a577394369909b6e701dbdef2f89733af1"
     },
     {
       "path": ".anamnesis/codex-instructions/file-AGENTS.md/codex-hook-work-post-tool-use.md",
       "fragment_id": "base",
-      "fragment_version": 27,
-      "last_applied_hash": "sha256:7c5f97c7e4ff717379526b6ad9a8bb3cd1963c9a79aa28777db201754e6cf222",
-      "current_user_hash": "sha256:7c5f97c7e4ff717379526b6ad9a8bb3cd1963c9a79aa28777db201754e6cf222"
+      "fragment_version": 34,
+      "last_applied_hash": "sha256:2530fe8939b3ee1e4047e8ed20cdd5dc07a91ac2fed4660041154063cef38752",
+      "current_user_hash": "sha256:2530fe8939b3ee1e4047e8ed20cdd5dc07a91ac2fed4660041154063cef38752"
     },
     {
       "path": ".anamnesis/codex-instructions/file-AGENTS.md/codex-cmd-handoff-prepare.md",
@@ -448,8 +448,8 @@
       "path": ".claude/hooks/work-checkpoint-stop.mjs",
       "fragment_id": "base",
       "fragment_version": 34,
-      "last_applied_hash": "sha256:674c35b52fdf1e7a6a3b91cf8c4c57ca4fa9c12a67a3022e84ebe0d35221fa49",
-      "current_user_hash": "sha256:674c35b52fdf1e7a6a3b91cf8c4c57ca4fa9c12a67a3022e84ebe0d35221fa49"
+      "last_applied_hash": "sha256:fb3ab00c9ba590f939358cc56d114a981f61dc5b8db57f0ab09c096ae0902d19",
+      "current_user_hash": "sha256:fb3ab00c9ba590f939358cc56d114a981f61dc5b8db57f0ab09c096ae0902d19"
     },
     {
       "path": ".anamnesis/codex-instructions/file-AGENTS.md/codex-cmd-load-context.md",

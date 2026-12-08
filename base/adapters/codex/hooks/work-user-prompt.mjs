@@ -16,6 +16,7 @@ import {
   statSync,
 } from "node:fs";
 import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const EVENT = "UserPromptSubmit";
 const MAX_STABLE_ID_LENGTH = 512;
@@ -67,19 +68,25 @@ function findOnPath(name) {
   return "";
 }
 
-function findExecutable(projectRoot) {
+// comment: payload.cwd and CODEX_PROJECT_DIR can point outside the project, so a local CLI comes only from the project that holds this installed hook.
+function trustedExecutableRoot() {
+  return resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+}
+
+function findExecutable(trustedRoot) {
   const explicit = process.env.ANAMNESIS_BIN ?? "";
   if (explicit && isAbsolute(explicit) && isExecutable(explicit)) {
     return explicit;
   }
   const fromPath = findOnPath("anamnesis");
   if (fromPath) return fromPath;
-  const local = join(projectRoot, "node_modules", ".bin", "anamnesis");
+  if (!trustedRoot) return "";
+  const local = join(trustedRoot, "node_modules", ".bin", "anamnesis");
   if (isExecutable(local)) return local;
-  const checkout = join(projectRoot, "cli", "dist", "index.js");
+  const checkout = join(trustedRoot, "cli", "dist", "index.js");
   try {
     const packageJson = JSON.parse(
-      readFileSync(join(projectRoot, "package.json"), "utf8"),
+      readFileSync(join(trustedRoot, "package.json"), "utf8"),
     );
     if (
       packageJson?.name === "@mcprotein/anamnesis" &&
@@ -565,7 +572,7 @@ async function main() {
     failOpen();
     return;
   }
-  const executable = findExecutable(projectRoot);
+  const executable = findExecutable(trustedExecutableRoot());
   if (!executable) {
     failOpen("executable unavailable");
     return;
