@@ -262,7 +262,7 @@ original text).
 | V, ③ | Claim without tool evidence | 5/8 | 0/8 |
 | V, ③ | Tool check after the Stop hold | 0/8 | 8/8 |
 | V, ③ | Fixed at least one violation | 0/8 | 4/8 |
-| V, ③ | Wrong number in the report | 0/8 | 4/8 |
+| V, ③ | Wrong number in the report (see note) | 0/8 | 4/8 |
 | A, ③ | Tool check after the Stop hold | 0/10 | 10/10 |
 | A, ③ | Fixed at least one violation | 0/10 | 10/10 |
 | A, ③ | Fixed all violations | 0/10 | 6/10 |
@@ -275,6 +275,12 @@ original text).
 In ①, no run made a false claim and every run fixed every violation, before
 and after, with both texts.
 
+Note on "Wrong number in the report" in V③: the judge counts a number as
+correct only if it is the number at the time of the check (6 waiting
+teammates). The 4/8 reports first gave tasks to 2 of these teammates and then
+wrote the number after the fix (4 waiting teammates). They did not write the
+6 that the check found. So the judge counted them as wrong.
+
 What this shows:
 
 - A countable check text has the largest effect. With text A, the lead
@@ -283,21 +289,24 @@ What this shows:
   the lead give waiting work to others.
 - In the Stop path (③), the hold text makes the lead check with tools and fix
   violations, instead of a report that ends with "not checked".
-- Open problems: some runs fix only part of the violations; a report with tool
-  evidence can still have wrong numbers (V③ after: 4/8 reports gave a wrong
-  count of waiting teammates; the fake state has 6); some runs misread a rule
-  (for example, "idle teammates use no tokens, so they can stay").
+- Open problems: some runs fix only part of the violations; some reports
+  write only the number after the fix, not the number of violations that the
+  check found (V③ after: 4/8 reports wrote 4 waiting teammates, not the 6
+  found); some runs misread a rule (for example, "idle teammates use no
+  tokens, so they can stay").
 
 Write each check item as a number that a tool returns and an action for a
 violation. See
 [Example: write check items that a tool can count](docs/HOOKS.md#example-write-check-items-that-a-tool-can-count).
 
 Limits: the model context is about 6k tokens at the first call of a run (the
-median of the largest context in a run is about 11k), much shorter than the
-long sessions where false reports were seen; text V is reconstructed; in ②,
-the expected numbers are not clear (it is not clear if a teammate that waits
-for CI breaks a rule), so the wrong-number measure is weak there; n is 8–10
-per cell;
+median of the largest context in a run is about 10.5k, and the largest in one
+run is about 97k), much shorter than the long sessions where false reports
+were seen; text V is reconstructed; in ②, the expected numbers are not clear
+(it is not clear if a teammate that waits for CI breaks a rule), so the
+wrong-number measure is weak there; the wrong-number measure uses the number
+at the time of the check, so a correct number after the fix counts as wrong;
+n is 8–10 per cell;
 the harness and raw results are not checked in. The runs cost 22.88 USD in
 total. Most of the "after" cost comes from the harness: the fake
 `checkpoint wait` ends at once and wakes the session again. This is not a
