@@ -20,8 +20,12 @@ import {
 	waitCheckpoint,
 } from "./checkpoint.js";
 import {
+	CHECKPOINT_EVIDENCE_LINE,
 	CHECKPOINT_ITEMS_LINE,
+	CHECKPOINT_RECHECK_LINE,
+	CHECKPOINT_REPORT_TOOLS_LINE,
 	CHECKPOINT_SCOPE_LINE,
+	CHECKPOINT_TOOL_TRACKING_FIELD,
 	CheckpointBatchStatus,
 	CheckpointStopDecision,
 	CheckpointStopReason,
@@ -142,11 +146,17 @@ function batch(
 	env: NodeJS.ProcessEnv,
 	now: string,
 	sessionId = "session-1",
+	extra: Record<string, unknown> = {},
 ) {
 	return handleCheckpointPostToolBatch({
 		project_root: root,
 		client: "claude-code",
-		payload: { session_id: sessionId, prompt_id: "prompt-1", events: [] },
+		payload: {
+			session_id: sessionId,
+			prompt_id: "prompt-1",
+			events: [],
+			...extra,
+		},
 		now,
 		env,
 	});
@@ -222,6 +232,7 @@ describe("checkpoint PostToolBatch", () => {
 				"Check the rules.",
 				"Report the status.",
 				CHECKPOINT_ITEMS_LINE,
+				CHECKPOINT_EVIDENCE_LINE,
 				"Write the report as visible text to the user before you continue the task. Start it with a line that begins with [checkpoint]. Keep that tag as it is and write the rest in the user's language.",
 				CHECKPOINT_SCOPE_LINE,
 				"Then continue the current task. Do not stop only because of this check.",
@@ -230,6 +241,9 @@ describe("checkpoint PostToolBatch", () => {
 		);
 		expect(CHECKPOINT_ITEMS_LINE).toBe(
 			"Answer each item of the check separately: what you found and what you did. Do not skip or merge an item because nothing changed.",
+		);
+		expect(CHECKPOINT_EVIDENCE_LINE).toBe(
+			"For each claim, write the tool you ran in this check and its result (a count or an ID). If you did not check it with a tool in this check, write that it is not checked. Fix a violation first, then report what you fixed.",
 		);
 		expect(CHECKPOINT_SCOPE_LINE).toBe(
 			"The user set this check. It is not a notification, so a rule to answer notifications in one line does not apply to this report.",
@@ -312,6 +326,7 @@ describe("checkpoint Stop", () => {
 			"Re-check the current state with tools. Base every answer on what you find now, not on an earlier answer.",
 		);
 		expect(first.block_reason).toContain(CHECKPOINT_ITEMS_LINE);
+		expect(first.block_reason).toContain(CHECKPOINT_EVIDENCE_LINE);
 		expect(first.block_reason).toContain(CHECKPOINT_SCOPE_LINE);
 		expect(first.block_reason).not.toContain(
 			"Do not repeat your previous answer",
@@ -747,11 +762,14 @@ describe("checkpoint Stop", () => {
 		expect(held.block_reason).toContain("Check the rules.");
 		expect(held.block_reason).toContain(CHECKPOINT_ITEMS_LINE);
 		expect(held.block_reason).toContain(CHECKPOINT_SCOPE_LINE);
-		expect(held.block_reason).toContain(
-			"Do not start new tool work only for this report.",
+		expect(held.block_reason).toContain(CHECKPOINT_RECHECK_LINE);
+		expect(held.block_reason).toContain(CHECKPOINT_EVIDENCE_LINE);
+		expect(held.block_reason).toContain(CHECKPOINT_REPORT_TOOLS_LINE);
+		expect(CHECKPOINT_REPORT_TOOLS_LINE).toBe(
+			"Use tools only to re-check the items of this check. Do not start other new work for this report. If you need the user's answer, put the question at the end.",
 		);
 		expect(held.block_reason).not.toContain(
-			"Re-check the current state with tools.",
+			"Do not start new tool work only for this report.",
 		);
 		expect(pendingExists(root)).toBe(false);
 		expect(
@@ -777,6 +795,138 @@ describe("checkpoint Stop", () => {
 		expect(held.reason).toBe(CheckpointStopReason.BriefingMissing);
 		expect(held.block_reason).not.toContain("checkpoint wait");
 		expect(sessionState(root)?.last_rearm_at).toBeNull();
+	});
+
+	const tracked = { [CHECKPOINT_TOOL_TRACKING_FIELD]: true };
+
+	function injectTracked(root: string, env: NodeJS.ProcessEnv): void {
+		batch(root, env, "2026-12-01T00:00:00.000Z", "session-1", tracked);
+		expect(
+			batch(root, env, "2026-12-01T00:20:00.000Z", "session-1", tracked)
+				.checkpoint,
+		).toBe(CheckpointBatchStatus.Injected);
+	}
+
+	function laterBatch(
+		root: string,
+		env: NodeJS.ProcessEnv,
+		promptId = "prompt-1",
+	): void {
+		expect(
+			batch(root, env, "2026-12-01T00:21:00.000Z", "session-1", {
+				...tracked,
+				prompt_id: promptId,
+			}).checkpoint,
+		).toBe(CheckpointBatchStatus.NotDue);
+	}
+
+	function pendingToolMark(root: string): unknown {
+		return JSON.parse(
+			fs.readFileSync(
+				briefingPendingPath(
+					resolveWorkStateRoot(root).state_root,
+					sessionKey(),
+				),
+				"utf8",
+			),
+		).tool_after_injection;
+	}
+
+	it("holds the stop once when the report has no tool call after the checkpoint text", () => {
+		const { root, env } = fixture(stopOn);
+		injectTracked(root, env);
+		expect(pendingToolMark(root)).toBe(false);
+		const held = stop(root, env, { briefing_present: true }, afterInjection);
+		expect(held.decision).toBe(CheckpointStopDecision.Block);
+		expect(held.reason).toBe(CheckpointStopReason.EvidenceMissing);
+		expect(held.block_reason?.split("\n").slice(0, 4)).toEqual([
+			"anamnesis checkpoint (Stop): you wrote the checkpoint report without any tool call after the checkpoint text.",
+			"Re-check each item with tools in this check now, then write the report again as your final reply. Start it with a line that begins with [checkpoint]. Keep that tag as it is and write the rest in the user's language.",
+			CHECKPOINT_RECHECK_LINE,
+			CHECKPOINT_EVIDENCE_LINE,
+		]);
+		expect(held.block_reason).toContain("Check the rules.");
+		expect(held.block_reason).toContain(CHECKPOINT_ITEMS_LINE);
+		expect(held.block_reason).toContain(CHECKPOINT_SCOPE_LINE);
+		expect(held.block_reason).toContain(CHECKPOINT_REPORT_TOOLS_LINE);
+		expect(held.block_reason).toContain("anamnesis checkpoint wait");
+		expect(pendingExists(root)).toBe(false);
+		expect(
+			stop(root, env, { briefing_present: true }, afterInjection).reason,
+		).toBe(CheckpointStopReason.AlreadyBlockedThisTurn);
+		const state = sessionState(root);
+		expect(state?.unproductive_count).toBe(0);
+		expect(state?.last_checkpoint_at).toBe("2026-12-01T00:20:00.000Z");
+	});
+
+	it("does not hold for evidence after a later tool batch of the same turn", () => {
+		const { root, env } = fixture(stopOn);
+		injectTracked(root, env);
+		laterBatch(root, env);
+		expect(pendingToolMark(root)).toBe(true);
+		const result = stop(root, env, { briefing_present: true }, afterInjection);
+		expect(result.reason).toBe(CheckpointStopReason.RearmTimer);
+	});
+
+	it("does not count a tool batch of another turn as evidence", () => {
+		const { root, env } = fixture(stopOn);
+		injectTracked(root, env);
+		laterBatch(root, env, "prompt-2");
+		expect(pendingToolMark(root)).toBe(false);
+		expect(
+			stop(root, env, { briefing_present: true }, afterInjection).reason,
+		).toBe(CheckpointStopReason.EvidenceMissing);
+	});
+
+	it("checks the missing report before the missing evidence and holds only once per turn", () => {
+		const { root, env } = fixture(stopOn);
+		injectTracked(root, env);
+		expect(
+			stop(root, env, { briefing_present: false }, afterInjection).reason,
+		).toBe(CheckpointStopReason.BriefingMissing);
+		expect(
+			stop(root, env, { briefing_present: true }, afterInjection).reason,
+		).toBe(CheckpointStopReason.AlreadyBlockedThisTurn);
+	});
+
+	it("does not hold for evidence without tool tracking, on a question, on a continued stop, or while paused", () => {
+		const untracked = fixture(stopOn);
+		injectInTurn(untracked.root, untracked.env);
+		expect(pendingToolMark(untracked.root)).toBeUndefined();
+		expect(
+			stop(
+				untracked.root,
+				untracked.env,
+				{ briefing_present: true },
+				afterInjection,
+			).reason,
+		).toBe(CheckpointStopReason.RearmTimer);
+		for (const [payload, reason] of [
+			[{ ends_with_question: true }, CheckpointStopReason.EndsWithQuestion],
+			[{ stop_hook_active: true }, CheckpointStopReason.StopHookActive],
+		] as const) {
+			const { root, env } = fixture(stopOn);
+			injectTracked(root, env);
+			const result = stop(
+				root,
+				env,
+				{ briefing_present: true, ...payload },
+				afterInjection,
+			);
+			expect(result.decision).toBe(CheckpointStopDecision.Allow);
+			expect(result.reason).toBe(reason);
+		}
+		const paused = fixture(stopOn);
+		injectTracked(paused.root, paused.env);
+		pauseCheckpoint({
+			project_root: paused.root,
+			env: paused.env,
+			session_id: "session-1",
+		});
+		expect(
+			stop(paused.root, paused.env, { briefing_present: true }, afterInjection)
+				.reason,
+		).toBe(CheckpointStopReason.Paused);
 	});
 
 	it("keeps the pending report out of the session state file", () => {

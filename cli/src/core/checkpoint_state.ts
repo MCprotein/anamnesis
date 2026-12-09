@@ -145,6 +145,7 @@ const briefingPendingSchema = z
 		turn: z.string(),
 		injected_at: z.string(),
 		expires_at: z.string().optional(),
+		tool_after_injection: z.boolean().optional(),
 	})
 	.strict();
 
@@ -199,6 +200,31 @@ export function takeBriefingPending(
 	} catch {
 		return null;
 	}
+}
+
+export function markBriefingToolUse(
+	stateRoot: string,
+	key: string,
+	turn: string,
+): boolean {
+	let pending: BriefingPending;
+	try {
+		const parsed = briefingPendingSchema.safeParse(
+			JSON.parse(fs.readFileSync(briefingPendingPath(stateRoot, key), "utf8")),
+		);
+		if (!parsed.success) return false;
+		pending = parsed.data;
+	} catch {
+		return false;
+	}
+	if (pending.turn !== turn || pending.tool_after_injection !== false) {
+		return false;
+	}
+	writeBriefingPending(stateRoot, key, {
+		...pending,
+		tool_after_injection: true,
+	});
+	return true;
 }
 
 const BRIEFING_PENDING_FILE = /^briefing-[0-9a-f]+\.json$/u;

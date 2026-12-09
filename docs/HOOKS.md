@@ -254,9 +254,10 @@ Three points use the setting:
 
    When the file names this turn, is not older than the interval, and the tag
    is missing, the hook holds the stop once (reason `briefing_missing`). The
-   reason asks for the report as the final reply, with the prompt text and
-   without a tool re-check. This hold uses the one-hold-per-turn rule, does
-   not count toward `max_unproductive`, and does not change the last
+   reason asks for the report as the final reply, with the prompt text, the
+   re-check line, and the evidence line. It lets the agent use tools only to
+   re-check the items of the check, and no other new work. This hold uses
+   the one-hold-per-turn rule, does not count toward `max_unproductive`, and does not change the last
    checkpoint time. With `wake_timer` on, it also counts as the re-arm hold
    (`last_rearm_at`), because its reason has the `checkpoint wait` line. It
    does not happen when the rules above allow the stop first (for example a
@@ -265,6 +266,47 @@ Three points use the setting:
    id, an adapter without `briefing_present`, or a file that cannot be read
    does not hold a stop. A report written only between tool calls is not
    seen, because `last_assistant_message` holds only the final reply.
+
+   Evidence check: a report that the agent writes from memory says "kept" for
+   rules that it did not check. To find this without reading the transcript,
+   the PostToolBatch wrapper adds `checkpoint_tool_tracking: true` to the
+   envelope that it sends to the checkpoint CLI. Only then does the injection
+   write `tool_after_injection: false` to the pending file. The batch that
+   injects the text does not count. At each later PostToolBatch of the same
+   turn, the wrapper reads the pending file. When it names this turn and the
+   value is `false`, the wrapper runs the CLI once, also before the next probe
+   time, and the CLI sets the value to `true`. Any tool batch counts,
+   including a batch of read-only tools.
+
+   When the file names this turn, is not older than the interval, the tag is
+   present, and the value is still `false`, the hook holds the stop once
+   (reason `evidence_missing`). The reason asks the agent to re-check each
+   item with tools and to write the report again, with the re-check line, the
+   evidence line, and the prompt text. The missing-report check comes first,
+   and both checks share the one-hold-per-turn rule. A question,
+   `stop_hook_active`, a paused or disabled checkpoint, and a Work that waits
+   for the user allow the stop as before. A pending file without
+   `tool_after_injection` (written for an older wrapper) never causes this
+   hold, so a new CLI with an older installed wrapper does not hold a stop for
+   evidence. When the CLI cannot write the mark, one extra hold can occur.
+   In that case the value stays `false`, so the wrapper runs the CLI again at
+   each later tool batch of the same turn (for example, when a newer CLI wrote
+   a pending field that this CLI's strict schema rejects). This cost stays in
+   that one turn, and the one-hold-per-turn rule still applies.
+
+   Like the missing-report hold, this hold does not count toward
+   `max_unproductive` and does not change the last checkpoint time. It
+   records the turn (`last_block_turn`) and the check time (`checked_at`).
+   With `wake_timer` on, it also counts as the re-arm hold (`last_rearm_at`),
+   because its reason has the `checkpoint wait` line.
+
+   Limit: the evidence check sees only whether a tool batch ran after the
+   injection. It does not see which tool ran or whether the report uses its
+   result. A report written before a later tool batch for other work passes
+   the check. The evidence line in the text covers the rest: "For each claim,
+   write the tool you ran in this check and its result (a count or an ID). If
+   you did not check it with a tool in this check, write that it is not
+   checked. Fix a violation first, then report what you fixed."
 
    Limit: a request for a user answer without a question mark (for example
    "Tell me which option to use.") is not detected. End such a message with a
@@ -342,7 +384,35 @@ reason, and the wait output also tell the agent to answer each item of the check
 and state that the user set the check and that it is not a notification, so a
 rule to answer notifications in one line does not apply to the report. The
 `[checkpoint]` line at the start of the final reply is a status line and does
-not replace the report.
+not replace the report. The PostToolBatch context, the Stop hold reason, the
+missing-report reason, and the missing-evidence reason also have the evidence
+line: each claim names the tool that ran in this check and its result, an
+unchecked claim says that it is not checked, and a violation is fixed before
+the report.
+
+### Example: write check items that a tool can count
+
+A question such as "Did you keep the rules?" lets the agent answer from
+memory. Write each item as a number that a tool returns and the action for a
+violation:
+
+```yaml
+checkpoint:
+  prompt: |
+    1. Idle teammates: count teammates that finished but still run (team
+       status tool). Target: 0. Violation: shut them down, then report the
+       count before and after.
+    2. Open pull requests of this flow: count them with `gh pr list --head
+       <branch>`. Target: 1. Violation: push to the open pull request and close
+       the extra one.
+    3. Failed checks: count failed checks with `gh pr checks`. Target: 0.
+       Violation: find the cause and fix it before the report.
+    4. Uncommitted files: count lines of `git status --porcelain`. Report the
+       number and the reason when it is not 0.
+```
+
+Each item gives a tool, a number, and an action, so the report can show
+"tool, result, action" and a claim without a tool result is visible.
 
 The wrappers send the CLI only the session ID, prompt ID, and booleans; the
 assistant message and transcript stay in the wrapper. Per-session timing lives
