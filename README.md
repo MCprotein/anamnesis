@@ -275,7 +275,7 @@ original text).
 In ①, no run made a false claim and every run fixed every violation, before
 and after, with both texts.
 
-Note on "Wrong number in the report" in V③: the judge counts a number as
+Note on "Number marked wrong by the judge" in V③: the judge counts a number as
 correct only if it is the number at the time of the check (6 waiting
 teammates). In the 4/8 reports, the judge marked only the token-saving item.
 These runs first gave tasks to 2 of these teammates. Then, in the token-saving
@@ -292,7 +292,8 @@ What this shows:
   the lead give waiting work to others.
 - In the Stop path (③), the hold text makes the lead check with tools and fix
   violations, instead of a report that ends with "not checked".
-- Open problems: some runs fix only part of the violations; some runs misread a rule (for example, "idle teammates use no
+- Open problems: some runs fix only part of the violations; some runs
+  misread a rule (for example, "idle teammates use no
   tokens, so they can stay").
 
 Write each check item as a number that a tool returns and an action for a
