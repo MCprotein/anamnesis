@@ -15,6 +15,7 @@ import {
 	checkpointStateDir,
 	discardBriefingPending,
 	idleWakesPaused,
+	markBriefingToolUse,
 	newCheckpointSessionState,
 	pruneBriefingPending,
 	readCheckpointSessionState,
@@ -52,6 +53,8 @@ const DISABLED_PROBE_MS = 5 * 60_000;
 const MAX_STABLE_ID_LENGTH = 512;
 // comment: a fixed floor keeps a pending file without expires_at (older CLI) from being deleted by a session with a shorter interval.
 const BRIEFING_PENDING_MAX_AGE_MS = 24 * 60 * 60_000;
+// comment: only a PostToolBatch hook that reports later batches sets this, so an older installed hook never causes an evidence hold.
+export const CHECKPOINT_TOOL_TRACKING_FIELD = "checkpoint_tool_tracking";
 
 export const CheckpointBatchStatus = {
 	Injected: "injected",
@@ -81,6 +84,7 @@ export const CheckpointStopReason = {
 	WaitingForUser: "waiting_for_user",
 	AlreadyBlockedThisTurn: "already_blocked_this_turn",
 	BriefingMissing: "briefing_missing",
+	EvidenceMissing: "evidence_missing",
 	SameProgress: "same_progress",
 	Unproductive: "unproductive_limit",
 	Paused: "paused",
@@ -160,6 +164,8 @@ function evaluateBatchCheckpoint(
 	try {
 		const now = input.now ?? new Date().toISOString();
 		const session = sessionContext(input, sessionId);
+		const turn = validStableId(payload?.prompt_id);
+		if (turn) markToolUse(session, sha256(turn));
 		const policy = resolveCheckpointPolicy(
 			input.project_root,
 			input.env,
@@ -200,13 +206,15 @@ function evaluateBatchCheckpoint(
 			next_probe_at: addMs(now, intervalMs),
 		});
 		prunePending(session, now, intervalMs);
-		const turn = validStableId(payload?.prompt_id);
 		if (turn && policy.stop_continue) {
 			try {
 				writeBriefingPending(session.state.state_root, session.key, {
 					turn: sha256(turn),
 					injected_at: now,
 					expires_at: addMs(now, pendingMaxAgeMs(intervalMs)),
+					...(payload?.[CHECKPOINT_TOOL_TRACKING_FIELD] === true
+						? { tool_after_injection: false }
+						: {}),
 				});
 			} catch {
 				// comment: the report check is optional; a failed pending write must not drop this interval's checkpoint text.
@@ -250,11 +258,12 @@ export function handleCheckpointStop(
 		const turn = validStableId(payload.prompt_id);
 		const turnKey = turn ? sha256(turn) : null;
 		const pending = takePending(session);
-		const briefingMissing =
+		const reportHold =
 			turnKey !== null &&
 			pending?.turn === turnKey &&
-			Date.parse(now) - Date.parse(pending.injected_at) <= intervalMs &&
-			payload.briefing_present === false;
+			Date.parse(now) - Date.parse(pending.injected_at) <= intervalMs
+				? reportHoldReason(pending, payload.briefing_present)
+				: null;
 		const projection = linkedWorkProjection(input, session);
 		const workReason = projection ? stopWorkReason(projection) : null;
 		if (workReason) return allow(workReason);
@@ -265,7 +274,7 @@ export function handleCheckpointStop(
 		if (turnKey !== null && current.last_block_turn === turnKey) {
 			return allow(CheckpointStopReason.AlreadyBlockedThisTurn);
 		}
-		if (briefingMissing) {
+		if (reportHold) {
 			writeState(session, {
 				...current,
 				last_block_turn: turnKey,
@@ -275,8 +284,11 @@ export function handleCheckpointStop(
 			return {
 				schema_version: "anamnesis.checkpoint-stop-result.v1",
 				decision: CheckpointStopDecision.Block,
-				reason: CheckpointStopReason.BriefingMissing,
-				block_reason: renderBriefingReason(policy, sessionId),
+				reason: reportHold,
+				block_reason:
+					reportHold === CheckpointStopReason.BriefingMissing
+						? renderBriefingReason(policy, sessionId)
+						: renderEvidenceReason(policy, sessionId),
 			};
 		}
 		const ledgerHead = projection?.ledger_head ?? null;
@@ -328,6 +340,25 @@ export function handleCheckpointStop(
 		};
 	} catch {
 		return allow(CheckpointStopReason.Unavailable);
+	}
+}
+
+function reportHoldReason(
+	pending: BriefingPending,
+	briefingPresent: unknown,
+): CheckpointStopReason | null {
+	if (briefingPresent === false) return CheckpointStopReason.BriefingMissing;
+	if (briefingPresent === true && pending.tool_after_injection === false) {
+		return CheckpointStopReason.EvidenceMissing;
+	}
+	return null;
+}
+
+function markToolUse(session: SessionContext, turn: string): void {
+	try {
+		markBriefingToolUse(session.state.state_root, session.key, turn);
+	} catch {
+		// comment: a failed mark can only cause one extra report hold; it must not drop the checkpoint text.
 	}
 }
 
@@ -383,6 +414,9 @@ function sessionWaitLockLive(
 export const CHECKPOINT_RECHECK_LINE =
 	"Re-check the current state with tools. Base every answer on what you find now, not on an earlier answer.";
 
+export const CHECKPOINT_EVIDENCE_LINE =
+	"For each claim, write the tool you ran in this check and its result (a count or an ID). If you did not check it with a tool in this check, write that it is not checked. Fix a violation first, then report what you fixed.";
+
 export const CHECKPOINT_ITEMS_LINE =
 	"Answer each item of the check separately: what you found and what you did. Do not skip or merge an item because nothing changed.";
 
@@ -412,6 +446,7 @@ export function renderCheckpointContext(policy: CheckpointPolicy): string {
 		CHECKPOINT_RECHECK_LINE,
 		policy.prompt.trimEnd(),
 		CHECKPOINT_ITEMS_LINE,
+		CHECKPOINT_EVIDENCE_LINE,
 		`Write the report as visible text to the user before you continue the task. ${BRIEFING_TAG_LINE}`,
 		CHECKPOINT_SCOPE_LINE,
 		"Then continue the current task. Do not stop only because of this check.",
@@ -428,16 +463,16 @@ export function renderStopReason(
 		CHECKPOINT_RECHECK_LINE,
 		policy.prompt.trimEnd(),
 		CHECKPOINT_ITEMS_LINE,
+		CHECKPOINT_EVIDENCE_LINE,
 		CHECKPOINT_SCOPE_LINE,
 		`Write the report in your final reply to the user. ${BRIEFING_TAG_LINE}`,
 		"If you need the user's answer, leave the question and stop.",
-		...(policy.wake_timer
-			? [
-					`If you are waiting for other work, run \`${checkpointWaitCommand(sessionId)}\` in the background and stop.`,
-				]
-			: []),
+		...waitLine(policy, sessionId),
 	].join("\n");
 }
+
+export const CHECKPOINT_REPORT_TOOLS_LINE =
+	"Use tools only to re-check the items of this check. Do not start other new work for this report. If you need the user's answer, put the question at the end.";
 
 export function renderBriefingReason(
 	policy: CheckpointPolicy,
@@ -446,16 +481,42 @@ export function renderBriefingReason(
 	return [
 		"anamnesis checkpoint (Stop): your final reply has no checkpoint report for the user.",
 		`Write the report now as your final reply. ${BRIEFING_TAG_LINE}`,
+		CHECKPOINT_RECHECK_LINE,
+		policy.prompt.trimEnd(),
+		CHECKPOINT_ITEMS_LINE,
+		CHECKPOINT_EVIDENCE_LINE,
+		CHECKPOINT_SCOPE_LINE,
+		CHECKPOINT_REPORT_TOOLS_LINE,
+		...waitLine(policy, sessionId),
+	].join("\n");
+}
+
+export function renderEvidenceReason(
+	policy: CheckpointPolicy,
+	sessionId: string | null,
+): string {
+	return [
+		"anamnesis checkpoint (Stop): you wrote the checkpoint report without any tool call after the checkpoint text.",
+		`Re-check each item with tools in this check now, then write the report again as your final reply. ${BRIEFING_TAG_LINE}`,
+		CHECKPOINT_RECHECK_LINE,
+		CHECKPOINT_EVIDENCE_LINE,
 		policy.prompt.trimEnd(),
 		CHECKPOINT_ITEMS_LINE,
 		CHECKPOINT_SCOPE_LINE,
-		"Do not start new tool work only for this report. If you need the user's answer, put the question at the end.",
-		...(policy.wake_timer
-			? [
-					`If you are waiting for other work, run \`${checkpointWaitCommand(sessionId)}\` in the background and stop.`,
-				]
-			: []),
+		CHECKPOINT_REPORT_TOOLS_LINE,
+		...waitLine(policy, sessionId),
 	].join("\n");
+}
+
+function waitLine(
+	policy: CheckpointPolicy,
+	sessionId: string | null,
+): string[] {
+	return policy.wake_timer
+		? [
+				`If you are waiting for other work, run \`${checkpointWaitCommand(sessionId)}\` in the background and stop.`,
+			]
+		: [];
 }
 
 export function renderRearmReason(sessionId: string | null): string {

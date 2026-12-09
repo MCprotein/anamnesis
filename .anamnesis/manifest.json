@@ -356,9 +356,9 @@
     {
       "path": ".claude/hooks/work-post-tool-batch.mjs",
       "fragment_id": "base",
-      "fragment_version": 34,
-      "last_applied_hash": "sha256:f742b5334a7d7270522aca2d94263c8efa6824ed679721ffcc53ced51a85ef3a",
-      "current_user_hash": "sha256:f742b5334a7d7270522aca2d94263c8efa6824ed679721ffcc53ced51a85ef3a"
+      "fragment_version": 35,
+      "last_applied_hash": "sha256:a1ce8fbb775d5ef0d555870e9cff0cb2ba92edf486a2b7da7494b19130808364",
+      "current_user_hash": "sha256:a1ce8fbb775d5ef0d555870e9cff0cb2ba92edf486a2b7da7494b19130808364"
     },
     {
       "path": ".anamnesis/codex-native-hooks/work-post-tool-use.mjs",

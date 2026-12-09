@@ -158,14 +158,39 @@ function checkpointConfigured(projectRoot) {
   });
 }
 
-function checkpointMayBeDue(projectRoot, sessionId) {
+// comment: a report check of this turn waits for a later tool batch, so the CLI must run once to record it.
+function reportCheckWaitsForTool(stateRoot, envelope) {
+  try {
+    const pending = JSON.parse(
+      readFileSync(
+        join(
+          stateRoot,
+          "checkpoints",
+          `briefing-${sessionDigest(envelope.session_id)}.json`,
+        ),
+        "utf8",
+      ),
+    );
+    const turn = `sha256:${createHash("sha256").update(envelope.prompt_id, "utf8").digest("hex")}`;
+    return pending?.tool_after_injection === false && pending?.turn === turn;
+  } catch {
+    return false;
+  }
+}
+
+function checkpointMayBeDue(projectRoot, envelope) {
   const stateRoot = canonicalStateRoot(projectRoot);
   if (!stateRoot) return true;
+  if (reportCheckWaitsForTool(stateRoot, envelope)) return true;
   let state;
   try {
     state = JSON.parse(
       readFileSync(
-        join(stateRoot, "checkpoints", `session-${sessionDigest(sessionId)}.json`),
+        join(
+          stateRoot,
+          "checkpoints",
+          `session-${sessionDigest(envelope.session_id)}.json`,
+        ),
         "utf8",
       ),
     );
@@ -270,7 +295,7 @@ async function main() {
     sessionCursorMayExist(projectRoot, envelope.session_id);
   const checkpointNeeded =
     checkpointConfigured(projectRoot) &&
-    checkpointMayBeDue(projectRoot, envelope.session_id);
+    checkpointMayBeDue(projectRoot, envelope);
   if (!workNeeded && !checkpointNeeded) return;
   const executable = findExecutable(trustedExecutableRoot());
   if (!executable) {
@@ -280,7 +305,11 @@ async function main() {
   const args = checkpointNeeded
     ? ["checkpoint", "hook-post-tool-batch", "--client", "claude-code"]
     : ["work", "hook-post-tool-use", "--client", "claude-code"];
-  const forwarded = workNeeded ? envelope : { ...envelope, events: [] };
+  const forwarded = {
+    ...envelope,
+    events: workNeeded ? envelope.events : [],
+    ...(checkpointNeeded ? { checkpoint_tool_tracking: true } : {}),
+  };
   const result = spawnSync(
     executable,
     args,
