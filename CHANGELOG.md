@@ -12,7 +12,7 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
-- Docs: the README checkpoint benchmark adds a measurement of the 1.28.5 report evidence check with real model calls (`claude-opus-5-5`, judged by `claude-sonnet-5-5`, n = 8–10 per cell). With a vague check text in the missing-report Stop path, false "kept" claims fell from 5/8 to 1/8 and claims without tool evidence from 5/8 to 0/8; with a countable check text, every run checked with tools and fixed at least one violation after the hold (0/10 before). A countable check text has the largest effect; the README links the `docs/HOOKS.md` example. No CLI behavior changes.
+- Docs: the README checkpoint benchmark adds a measurement of the 1.28.5 report evidence check with real model calls (`claude-opus-5-5`, judged by `claude-sonnet-5-5`, n = 8–10 per cell). With a vague check text in the missing-report Stop path, false "kept" claims fell from 5/8 to 1/8 and claims without tool evidence from 5/8 to 0/8; with a countable check text, every run checked with tools and fixed at least one violation after the hold (0/10 before). Tool evidence does not make the numbers correct: with the vague text, 4/8 reports after the hold had a wrong count (0/8 before, when reports gave no numbers). A countable check text has the largest effect; the README links the `docs/HOOKS.md` example. No CLI behavior changes.
 
 ## [1.28.5] — 2026-12-09
 

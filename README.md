@@ -219,7 +219,8 @@ scenario scaled linearly).
 Injections ride on a running turn and are counted separately in the evidence;
 there they are priced at the same median, so likely too high.
 
-Limits: real model compliance is not measured; whether Claude Code gives a
+Limits: real model compliance is not measured in the simulation above (see
+the report evidence check below); whether Claude Code gives a
 wake turn a new `prompt_id` is not confirmed (if not, fewer Stops are held);
 all times come from one machine; the baseline is one private session; while
 progress continues, nothing limits the number of wakes except
@@ -261,12 +262,14 @@ original text).
 | V, ③ | Claim without tool evidence | 5/8 | 0/8 |
 | V, ③ | Tool check after the Stop hold | 0/8 | 8/8 |
 | V, ③ | Fixed at least one violation | 0/8 | 4/8 |
+| V, ③ | Wrong number in the report | 0/8 | 4/8 |
 | A, ③ | Tool check after the Stop hold | 0/10 | 10/10 |
 | A, ③ | Fixed at least one violation | 0/10 | 10/10 |
 | A, ③ | Fixed all violations | 0/10 | 6/10 |
 | A, ③ | Report ends with "not checked" | 10/10 | 0/10 |
 | A, ③ | Report length, median characters | 823 | 1645 |
 | A, ② | Gave all independent tasks to others | 9/10 | 10/10 |
+| A, ② | Wrong number in the report | 10/10 | 9/10 |
 | V, ② | Gave all independent tasks to others | 2/8 | 1/8 |
 
 In ①, no run made a false claim and every run fixed every violation, before
@@ -274,21 +277,27 @@ and after, with both texts.
 
 What this shows:
 
-- A countable check text has the largest effect. With text A, scenarios ①
-  and ② were already good before PR #56. With text V, ② stays poor after it:
-  the added evidence line does not make the lead give waiting work to others.
+- A countable check text has the largest effect. With text A, the lead
+  already gave all independent tasks to others in ② before PR #56 (9/10).
+  With text V, ② stays poor after it: the added evidence line does not make
+  the lead give waiting work to others.
 - In the Stop path (③), the hold text makes the lead check with tools and fix
   violations, instead of a report that ends with "not checked".
-- Open problems: some runs fix only part of the violations; after a fix, some
-  reports drop the fact that a rule was broken; some runs misread a rule (for
-  example, "idle teammates use no tokens, so they can stay").
+- Open problems: some runs fix only part of the violations; a report with tool
+  evidence can still have wrong numbers (V③ after: 4/8 reports gave a wrong
+  count of waiting teammates; the fake state has 6); some runs misread a rule
+  (for example, "idle teammates use no tokens, so they can stay").
 
 Write each check item as a number that a tool returns and an action for a
 violation. See
 [Example: write check items that a tool can count](docs/HOOKS.md#example-write-check-items-that-a-tool-can-count).
 
-Limits: each context is 20–50k tokens, much shorter than the long sessions
-where false reports were seen; text V is reconstructed; n is 8–10 per cell;
+Limits: the model context is about 6k tokens at the first call of a run (the
+median of the largest context in a run is about 11k), much shorter than the
+long sessions where false reports were seen; text V is reconstructed; in ②,
+the expected numbers are not clear (it is not clear if a teammate that waits
+for CI breaks a rule), so the wrong-number measure is weak there; n is 8–10
+per cell;
 the harness and raw results are not checked in. The runs cost 22.88 USD in
 total. Most of the "after" cost comes from the harness: the fake
 `checkpoint wait` ends at once and wakes the session again. This is not a
