@@ -262,7 +262,7 @@ original text).
 | V, ③ | Claim without tool evidence | 5/8 | 0/8 |
 | V, ③ | Tool check after the Stop hold | 0/8 | 8/8 |
 | V, ③ | Fixed at least one violation | 0/8 | 4/8 |
-| V, ③ | Wrong number in the report (see note) | 0/8 | 4/8 |
+| V, ③ | Number marked wrong by the judge (see note) | 0/8 | 4/8 |
 | A, ③ | Tool check after the Stop hold | 0/10 | 10/10 |
 | A, ③ | Fixed at least one violation | 0/10 | 10/10 |
 | A, ③ | Fixed all violations | 0/10 | 6/10 |
@@ -277,9 +277,12 @@ and after, with both texts.
 
 Note on "Wrong number in the report" in V③: the judge counts a number as
 correct only if it is the number at the time of the check (6 waiting
-teammates). The 4/8 reports first gave tasks to 2 of these teammates and then
-wrote the number after the fix (4 waiting teammates). They did not write the
-6 that the check found. So the judge counted them as wrong.
+teammates). In the 4/8 reports, the judge marked only the token-saving item.
+These runs first gave tasks to 2 of these teammates. Then, in the token-saving
+item, they listed only the teammates that were still waiting (3 reports wrote
+4, 1 report wrote 3 names and gave the fourth a review). The speed item of all
+4 reports wrote the 6 waiting teammates. So this row shows the judge rule, not
+a wrong count.
 
 What this shows:
 
@@ -289,10 +292,7 @@ What this shows:
   the lead give waiting work to others.
 - In the Stop path (③), the hold text makes the lead check with tools and fix
   violations, instead of a report that ends with "not checked".
-- Open problems: some runs fix only part of the violations; some reports
-  write only the number after the fix, not the number of violations that the
-  check found (V③ after: 4/8 reports wrote 4 waiting teammates, not the 6
-  found); some runs misread a rule (for example, "idle teammates use no
+- Open problems: some runs fix only part of the violations; some runs misread a rule (for example, "idle teammates use no
   tokens, so they can stay").
 
 Write each check item as a number that a tool returns and an action for a
@@ -305,7 +305,7 @@ run is about 97k), much shorter than the long sessions where false reports
 were seen; text V is reconstructed; in ②, the expected numbers are not clear
 (it is not clear if a teammate that waits for CI breaks a rule), so the
 wrong-number measure is weak there; the wrong-number measure uses the number
-at the time of the check, so a correct number after the fix counts as wrong;
+at the time of the check, so a correct number after a fix counts as wrong;
 n is 8–10 per cell;
 the harness and raw results are not checked in. The runs cost 22.88 USD in
 total. Most of the "after" cost comes from the harness: the fake
