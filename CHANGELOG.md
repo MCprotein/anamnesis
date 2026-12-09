@@ -12,6 +12,8 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+## [1.28.5] — 2026-12-09
+
 - Fix: checkpoint reports written from memory now meet an evidence rule and a Stop check. The PostToolBatch context, the Stop hold reason, and the missing-report Stop reason add the line "For each claim, write the tool you ran in this check and its result (a count or an ID). If you did not check it with a tool in this check, write that it is not checked. Fix a violation first, then report what you fixed." The missing-report reason now has the re-check line and lets the agent use tools only to re-check the items of the check. The PostToolBatch wrapper marks the pending report file when a later tool batch of the same turn runs after the injection, and the Stop hook holds the stop once (reason `evidence_missing`) when the report is present but no tool batch ran after the injection. The missing-report check comes first, and both share the one-hold-per-turn rule. The wrapper reads no transcript; a pending file from an older wrapper never causes this hold. `docs/HOOKS.md` adds an example of check items that a tool can count.
 
 ## [1.28.4] — 2026-12-08
