@@ -8,6 +8,14 @@ import { executableHookRenderer } from "./executable_hook.js";
 import { RenderError, type RenderContext } from "../../core/render.js";
 import type { FragmentDefinition } from "../../core/fragments.js";
 import { repoPath } from "../../util/repo_root.test-support.js";
+import { sha256 } from "../../util/hash.js";
+import {
+  checkpointSessionKey,
+  checkpointSessionPath,
+  markBriefingToolUse,
+  writeBriefingPending,
+} from "../../core/checkpoint_state.js";
+import { CHECKPOINT_CLIENT_KEY } from "../../commands/checkpoint_hook.js";
 
 function tmpDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), "anamnesis-hook-"));
@@ -455,6 +463,55 @@ describe("executableHookRenderer (claude-code)", () => {
       expect(result.status).toBe(0);
       expect(fs.existsSync(marker)).toBe(launched);
     }
+  });
+
+  it("reads the turn hash that the CLI writes for a waiting report check", () => {
+    const projectRoot = tmpDir();
+    const home = tmpDir();
+    fs.writeFileSync(path.join(home, "settings.yaml"), "checkpoint:\n  prompt: Check now.\n");
+    const binDir = path.join(projectRoot, "bin");
+    const marker = path.join(projectRoot, "cli-call");
+    fs.mkdirSync(binDir);
+    fs.writeFileSync(
+      path.join(binDir, "anamnesis"),
+      `#!/bin/sh\n/usr/bin/touch ${JSON.stringify(marker)}\nexit 0\n`,
+      "utf8",
+    );
+    fs.chmodSync(path.join(binDir, "anamnesis"), 0o755);
+    const stateRoot = path.join(fs.realpathSync(projectRoot), ".anamnesis");
+    const key = checkpointSessionKey(CHECKPOINT_CLIENT_KEY, "session-c");
+    const now = Date.now();
+    writeBriefingPending(stateRoot, key, {
+      turn: sha256("prompt-c"),
+      injected_at: new Date(now).toISOString(),
+      tool_after_injection: false,
+    });
+    fs.writeFileSync(
+      checkpointSessionPath(stateRoot, key),
+      JSON.stringify({
+        checked_at: new Date(now + 1_000).toISOString(),
+        next_probe_at: new Date(now + 600_000).toISOString(),
+      }),
+    );
+    const hook = repoPath("base/adapters/claude-code/hooks/work-post-tool-batch.mjs");
+    const run = () =>
+      spawnSync(process.execPath, [hook], {
+        cwd: projectRoot,
+        env: { ...process.env, PATH: binDir, ANAMNESIS_HOME: home },
+        input: `${JSON.stringify({
+          cwd: projectRoot,
+          session_id: "session-c",
+          prompt_id: "prompt-c",
+          tool_calls: [{ tool_name: "Read", tool_use_id: "read-1" }],
+        })}\n`,
+        encoding: "utf8",
+      });
+    expect(run().status).toBe(0);
+    expect(fs.existsSync(marker)).toBe(true);
+    expect(markBriefingToolUse(stateRoot, key, sha256("prompt-c"))).toBe(true);
+    fs.rmSync(marker, { force: true });
+    expect(run().status).toBe(0);
+    expect(fs.existsSync(marker)).toBe(false);
   });
 
   it("fails open and UI-silent when the Claude boundary CLI is unavailable", () => {

@@ -289,6 +289,16 @@ Three points use the setting:
    `tool_after_injection` (written for an older wrapper) never causes this
    hold, so a new CLI with an older installed wrapper does not hold a stop for
    evidence. When the CLI cannot write the mark, one extra hold can occur.
+   In that case the value stays `false`, so the wrapper runs the CLI again at
+   each later tool batch of the same turn (for example, when a newer CLI wrote
+   a pending field that this CLI's strict schema rejects). This cost stays in
+   that one turn, and the one-hold-per-turn rule still applies.
+
+   Like the missing-report hold, this hold does not count toward
+   `max_unproductive` and does not change the last checkpoint time. It
+   records the turn (`last_block_turn`) and the check time (`checked_at`).
+   With `wake_timer` on, it also counts as the re-arm hold (`last_rearm_at`),
+   because its reason has the `checkpoint wait` line.
 
    Limit: the evidence check sees only whether a tool batch ran after the
    injection. It does not see which tool ran or whether the report uses its
