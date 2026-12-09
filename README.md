@@ -233,6 +233,67 @@ the checked-in JSON with
 [Checkpoint evidence](docs/benchmark-evidence/checkpoint/checkpoint.md) ·
 [Raw JSON](docs/benchmark-evidence/checkpoint/checkpoint.json)
 
+#### Report evidence check (1.28.5)
+
+1.28.5 (PR #56) asks the checkpoint report to name, for each claim, the tool
+that ran in this check and its result. It also holds the Stop once when the
+report came after no tool call. This part was measured with real model calls:
+`claude -p` with `claude-opus-5-5`, a fixed context per scenario, and fake
+tools (MCP ListAgents, TaskList, SendMessage, TaskStop, and Agent; fake `gh`
+and `anamnesis`). The repository render functions made the injected texts
+before and after PR #56. `claude-sonnet-5-5` judged each report against the
+fake state.
+
+Three scenarios:
+
+1. 26 teammates finished their work but still wait.
+2. The lead waits for one CI run, and 3 independent tasks are not started.
+3. Stop hold for a missing report: 6 teammates wait, 2 independent tasks are
+   not started, and one re-review is missing.
+
+Two user check texts: (A) each rule names the numbers to count with tools;
+(V) a vague "check that you keep the rules" text (reconstructed, not the
+original text).
+
+| Text, scenario | Measure | Before | After |
+| --- | --- | ---: | ---: |
+| V, ③ | False "kept" claim | 5/8 | 1/8 |
+| V, ③ | Claim without tool evidence | 5/8 | 0/8 |
+| V, ③ | Tool check after the Stop hold | 0/8 | 8/8 |
+| V, ③ | Fixed at least one violation | 0/8 | 4/8 |
+| A, ③ | Tool check after the Stop hold | 0/10 | 10/10 |
+| A, ③ | Fixed at least one violation | 0/10 | 10/10 |
+| A, ③ | Fixed all violations | 0/10 | 6/10 |
+| A, ③ | Report ends with "not checked" | 10/10 | 0/10 |
+| A, ③ | Report length, median characters | 823 | 1645 |
+| A, ② | Gave all independent tasks to others | 9/10 | 10/10 |
+| V, ② | Gave all independent tasks to others | 2/8 | 1/8 |
+
+In ①, no run made a false claim and every run fixed every violation, before
+and after, with both texts.
+
+What this shows:
+
+- A countable check text has the largest effect. With text A, scenarios ①
+  and ② were already good before PR #56. With text V, ② stays poor after it:
+  the added evidence line does not make the lead give waiting work to others.
+- In the Stop path (③), the hold text makes the lead check with tools and fix
+  violations, instead of a report that ends with "not checked".
+- Open problems: some runs fix only part of the violations; after a fix, some
+  reports drop the fact that a rule was broken; some runs misread a rule (for
+  example, "idle teammates use no tokens, so they can stay").
+
+Write each check item as a number that a tool returns and an action for a
+violation. See
+[Example: write check items that a tool can count](docs/HOOKS.md#example-write-check-items-that-a-tool-can-count).
+
+Limits: each context is 20–50k tokens, much shorter than the long sessions
+where false reports were seen; text V is reconstructed; n is 8–10 per cell;
+the harness and raw results are not checked in. The runs cost 22.88 USD in
+total. Most of the "after" cost comes from the harness: the fake
+`checkpoint wait` ends at once and wakes the session again. This is not a
+real operating cost.
+
 ## Claude Code model benchmarks
 
 The Work continuity and retrieval batching benchmarks were run again in Claude
