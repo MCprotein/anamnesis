@@ -331,7 +331,7 @@ describe("checkpoint wait", () => {
 		expect(idleWakesPaused({ ...base, idle_wakes: 6 }, partial, 6)).toBe(true);
 	});
 
-	it("counts a due wake like recordWake, clears it on a check or pause, and keeps its held stop out of max_unproductive", () => {
+	it("counts a due wake like recordWake, clears it on a check or pause, and counts its held stop like the re-arm hold", () => {
 		const base = {
 			...newCheckpointSessionState("2026-12-01T00:00:00.000Z"),
 			last_checkpoint_at: "2026-12-01T00:00:00.000Z",
@@ -362,11 +362,30 @@ describe("checkpoint wait", () => {
 			full: true,
 			wake: true,
 		});
-		expect(held.unproductive_count).toBe(1);
+		const rearmHold = recordStopBlock(base, {
+			now: "2026-12-01T00:21:00.000Z",
+			progress: full("a"),
+			prompt_hash: "h",
+			turn: "t",
+			full: false,
+		});
+		expect(held.unproductive_count).toBe(rearmHold.unproductive_count);
+		expect(held.unproductive_count).toBe(2);
 		expect(held.wake_due_at).toBeNull();
 		expect(held.last_checkpoint_at).toBe("2026-12-01T00:21:00.000Z");
+		const moved = { ...due, last_block_progress: "b" };
 		expect(
-			recordStopBlock(due, {
+			recordStopBlock(moved, {
+				now: "2026-12-01T00:21:00.000Z",
+				progress: full("a"),
+				prompt_hash: "h",
+				turn: "t",
+				full: true,
+				wake: true,
+			}).unproductive_count,
+		).toBe(1);
+		expect(
+			recordStopBlock(moved, {
 				now: "2026-12-01T00:21:00.000Z",
 				progress: full("a"),
 				prompt_hash: "h",

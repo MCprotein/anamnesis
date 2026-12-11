@@ -663,12 +663,48 @@ describe("checkpoint Stop", () => {
 		expect(after.reason).toBe(CheckpointStopReason.Blocked);
 		expect(after.block_reason).toContain("Check the rules.");
 		const state = sessionState(root);
-		expect(state?.unproductive_count).toBe(before?.unproductive_count);
+		expect(state?.unproductive_count).toBe(
+			(before?.unproductive_count ?? 0) + 1,
+		);
 		expect(state?.wake_due_at).toBeNull();
 		expect(state?.last_checkpoint_at).toBe("2026-12-01T01:06:00.000Z");
 		expect(
 			progressStop(root, env, "p3", "2026-12-01T01:07:00.000Z", "f2").reason,
 		).not.toBe(CheckpointStopReason.Blocked);
+	});
+
+	it("does not count the stop after a wake with new progress toward max_unproductive", async () => {
+		const { root, env } = fixture({ ...stopOn, interval: "PT20M" });
+		progressStop(root, env, "p1", "2026-12-01T01:00:00.000Z", "f1");
+		const before = sessionState(root)?.unproductive_count;
+		await wakeAt(root, env, "2026-12-01T01:05:00.000Z", "f2", "PT5M");
+		expect(
+			progressStop(root, env, "p2", "2026-12-01T01:06:00.000Z", "f2").reason,
+		).toBe(CheckpointStopReason.Blocked);
+		expect(sessionState(root)?.unproductive_count).toBe(before);
+	});
+
+	it("injects on a batch that only re-runs the wait and holds the report without later evidence", async () => {
+		const flagged = {
+			[CHECKPOINT_TOOL_TRACKING_FIELD]: true,
+			[CHECKPOINT_ONLY_BATCH_FIELD]: true,
+		};
+		const { root, env } = fixture({ ...stopOn, interval: "PT20M" });
+		batch(root, env, "2026-12-01T00:00:00.000Z", "session-1", {
+			[CHECKPOINT_TOOL_TRACKING_FIELD]: true,
+		});
+		await wakeAt(root, env, "2026-12-01T00:05:00.000Z", "f1", "PT5M");
+		expect(
+			batch(root, env, "2026-12-01T00:05:30.000Z", "session-1", flagged)
+				.checkpoint,
+		).toBe(CheckpointBatchStatus.Injected);
+		expect(pendingToolMark(root)).toBe(false);
+		batch(root, env, "2026-12-01T00:06:00.000Z", "session-1", flagged);
+		expect(pendingToolMark(root)).toBe(false);
+		expect(
+			stop(root, env, { briefing_present: true }, "2026-12-01T00:07:00.000Z")
+				.reason,
+		).toBe(CheckpointStopReason.EvidenceMissing);
 	});
 
 	it("injects the check text on the next tool batch after a wait wake, then does not run a second full check on Stop", async () => {

@@ -223,8 +223,9 @@ Three points use the setting:
    of the session then injects the prompt, also within the interval, and
    writes the pending report file as for any injection. When the turn ends
    without a tool batch, `Stop` runs the full check, also with the same
-   fingerprint. This hold does not count toward `max_unproductive`, because
-   the wake already counted as an idle wake. A check (injection or Stop full
+   fingerprint. This hold counts toward `max_unproductive` like the re-arm
+   hold that followed a wake before: only when the fingerprint is the same as
+   at the last hold. A check (injection or Stop full
    check) and `checkpoint pause` clear `wake_due_at`. After the check, the
    stop gets no second full check within the interval.
 
@@ -332,8 +333,9 @@ Three points use the setting:
 3. `anamnesis checkpoint wait [--for <ISO duration>] [--session <id>]`: a
    background wake timer. It sleeps, re-reads the setting, and marks the
    check as due in the session state (nothing when the checkpoint is off).
-   It prints one short line: the check is due, and the hook adds the check
-   text after the next tool call. It does not print the prompt, because
+   It prints two short lines. The first says that the check is due and that
+   the hook adds the check text after the next tool call. It does not print
+   the prompt, because
    Claude Code reports only "completed" for a background command and the
    agent does not always read its output; the PostToolBatch injection is the
    one path that delivers the prompt and starts the report and evidence
