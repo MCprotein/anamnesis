@@ -355,6 +355,72 @@ describe("executableHookRenderer (claude-code)", () => {
     });
   });
 
+  it("sends only a checkpoint_only_batch flag when every call is an anamnesis checkpoint command", () => {
+    const projectRoot = tmpDir();
+    const home = tmpDir();
+    fs.writeFileSync(path.join(home, "settings.yaml"), "checkpoint:\n  prompt: Check now.\n");
+    const shimPath = path.join(projectRoot, "anamnesis-shim.mjs");
+    const seen = path.join(projectRoot, "seen.json");
+    fs.writeFileSync(
+      shimPath,
+      [
+        "#!/usr/bin/env node",
+        "import { writeFileSync } from 'node:fs';",
+        "const chunks = [];",
+        "for await (const chunk of process.stdin) chunks.push(chunk);",
+        `writeFileSync(${JSON.stringify(seen)}, Buffer.concat(chunks).toString('utf8'));`,
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    fs.chmodSync(shimPath, 0o755);
+    const hook = repoPath("base/adapters/claude-code/hooks/work-post-tool-batch.mjs");
+    const forwarded = (commands: Array<{ tool_name: string; command?: string }>) => {
+      fs.rmSync(seen, { force: true });
+      const result = spawnSync(process.execPath, [hook], {
+        cwd: projectRoot,
+        env: { ...process.env, ANAMNESIS_BIN: shimPath, ANAMNESIS_HOME: home },
+        input: `${JSON.stringify({
+          cwd: projectRoot,
+          session_id: "session-w",
+          prompt_id: "prompt-w",
+          tool_calls: commands.map((item, index) => ({
+            tool_name: item.tool_name,
+            tool_use_id: `call-${index}`,
+            tool_input: item.command === undefined ? {} : { command: item.command },
+          })),
+        })}\n`,
+        encoding: "utf8",
+      });
+      expect(result.status, result.stderr).toBe(0);
+      const text = fs.readFileSync(seen, "utf8");
+      expect(text).not.toContain("checkpoint wait");
+      return JSON.parse(text) as Record<string, unknown>;
+    };
+    for (const command of [
+      "anamnesis checkpoint wait --session 'session-w'",
+      "/usr/local/bin/anamnesis checkpoint wait --for PT5M",
+      "npx -y @mcprotein/anamnesis checkpoint show",
+      "node /repo/cli/dist/index.js checkpoint wait",
+      "npx tsx cli/src/index.ts checkpoint pause",
+    ]) {
+      expect(forwarded([{ tool_name: "Bash", command }]).checkpoint_only_batch).toBe(true);
+    }
+    for (const calls of [
+      [{ tool_name: "Bash", command: "anamnesis checkpoint wait && git status" }],
+      [{ tool_name: "Bash", command: "anamnesis checkpoint wait; ls" }],
+      [{ tool_name: "Bash", command: "anamnesis checkpoint show > out.txt" }],
+      [{ tool_name: "Bash", command: "anamnesis status" }],
+      [{ tool_name: "Bash", command: "echo anamnesis checkpoint wait" }],
+      [
+        { tool_name: "Bash", command: "anamnesis checkpoint wait" },
+        { tool_name: "Read" },
+      ],
+    ]) {
+      expect(forwarded(calls)).not.toHaveProperty("checkpoint_only_batch");
+    }
+  });
+
   it("skips the checkpoint CLI while the session's next probe is in the future", () => {
     const projectRoot = tmpDir();
     const home = tmpDir();

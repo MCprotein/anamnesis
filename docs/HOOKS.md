@@ -211,12 +211,22 @@ Three points use the setting:
      change resets this count. A PostToolBatch injection or a wake from
      `checkpoint wait` does not count.
 
-   The full check (the prompt text) runs at most once per interval. The three
-   points (PostToolBatch, `checkpoint wait` wake, Stop full check) share one
-   "last checkpoint" time in the session state. When the interval has not
-   passed since that time, `Stop` does not send the prompt, also when the
-   fingerprint changed. A wake from `checkpoint wait` thus resets the interval,
-   and the stop right after the wake gets no second full check.
+   The full check (the prompt text) runs at most once per interval. The
+   PostToolBatch injection and the Stop full check share one "last
+   checkpoint" time in the session state. When the interval has not passed
+   since that time, `Stop` does not send the prompt, also when the
+   fingerprint changed.
+
+   A wake from `checkpoint wait` with a session does not send the prompt and
+   does not change the last checkpoint time. It records `wake_due_at` (the
+   check is due) and sets the next probe time to now. The next PostToolBatch
+   of the session then injects the prompt, also within the interval, and
+   writes the pending report file as for any injection. When the turn ends
+   without a tool batch, `Stop` runs the full check, also with the same
+   fingerprint. This hold does not count toward `max_unproductive`, because
+   the wake already counted as an idle wake. A check (injection or Stop full
+   check) and `checkpoint pause` clear `wake_due_at`. After the check, the
+   stop gets no second full check within the interval.
 
    With the same fingerprint or within the interval, `wake_timer` on, and no
    live wait lock, the hook holds the stop with a one-line reason: the exact
@@ -230,12 +240,12 @@ Three points use the setting:
    the stop (reason `within_interval`, or `same_progress` for the same
    fingerprint).
 
-   Report check: every checkpoint text (PostToolBatch, Stop, wake) asks the
-   agent to write a report to the user that starts with a line beginning with
-   `[checkpoint]`. The PostToolBatch text also asks for one `[checkpoint]`
-   status line at the start of the final reply of the turn. Only a
-   PostToolBatch injection is checked. The `checkpoint wait` output and the
-   other `Stop` holds ask for the report but do not check it.
+   Report check: every checkpoint text (PostToolBatch, Stop, and the
+   `checkpoint wait` output without a session) asks the agent to write a
+   report to the user that starts with a line beginning with `[checkpoint]`.
+   The PostToolBatch text also asks for one `[checkpoint]` status line at the
+   start of the final reply of the turn. Only a PostToolBatch injection is
+   checked. The other `Stop` holds ask for the report but do not check it.
 
    With `stop_continue: true`, a PostToolBatch injection writes its turn hash
    and time to `briefing-<session key>.json` next to the session state file.
@@ -276,7 +286,15 @@ Three points use the setting:
    turn, the wrapper reads the pending file. When it names this turn and the
    value is `false`, the wrapper runs the CLI once, also before the next probe
    time, and the CLI sets the value to `true`. Any tool batch counts,
-   including a batch of read-only tools.
+   including a batch of read-only tools, except a batch in which every call
+   is a Bash command that runs only `anamnesis checkpoint ...` (for example a
+   new `checkpoint wait`). The command must be one plain command: a path to
+   `anamnesis`, `npx [-y] [@mcprotein/]anamnesis`, `node <path>/index.js`, or
+   `npx tsx <path>/index.ts`, then `checkpoint`, with no `;`, `&`, `|`,
+   `<`, `>`, backtick, `$(`, or line break. For such a batch the wrapper
+   sends only `checkpoint_only_batch: true`, never the command text, and the
+   CLI does not set the value. An older CLI ignores this field and counts the
+   batch as before.
 
    When the file names this turn, is not older than the interval, the tag is
    present, and the value is still `false`, the hook holds the stop once
@@ -312,18 +330,26 @@ Three points use the setting:
    "Tell me which option to use.") is not detected. End such a message with a
    question mark.
 3. `anamnesis checkpoint wait [--for <ISO duration>] [--session <id>]`: a
-   background wake timer. It sleeps, re-reads the setting, and prints the
-   prompt text (nothing when the checkpoint is off). The last line is the exact
-   command for the next timer, with the same `--session` and `--for`. Claude
-   Code wakes the session when the background command ends. One timer runs per
-   session.
+   background wake timer. It sleeps, re-reads the setting, and marks the
+   check as due in the session state (nothing when the checkpoint is off).
+   It prints one short line: the check is due, and the hook adds the check
+   text after the next tool call. It does not print the prompt, because
+   Claude Code reports only "completed" for a background command and the
+   agent does not always read its output; the PostToolBatch injection is the
+   one path that delivers the prompt and starts the report and evidence
+   checks. The last line is the exact command for the next timer, with the
+   same `--session` and `--for`. Claude Code wakes the session when the
+   background command ends. One timer runs per session. A wait with no
+   session (no `--session` and no session recorded by a hook) still prints
+   the prompt and records the check time, because no hook reads the project
+   state.
 
    The timer chain stops by itself:
    - Each wake computes the progress fingerprint. When it is the same as at the
      last wake (or at the start of the first wait), the idle wake count goes up
      by one. A change resets it to 0.
    - When the count reaches `max_idle_wakes` (default 6, about 2 hours at
-     `PT20M`), the wake still prints the prompt, but the last line is
+     `PT20M`), the wake still marks the check as due, but the last line is
      "paused: no progress for N wakes" instead of the next command. While this
      state lasts, `Stop` does not hold a stop to re-arm the timer. Progress
      ends the pause.

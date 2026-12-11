@@ -25,6 +25,7 @@ const checkpointSessionStateSchema = z
 		paused: z.boolean().default(false),
 		session_id: z.string().nullable().default(null),
 		last_rearm_at: z.string().nullable().default(null),
+		wake_due_at: z.string().nullable().default(null),
 	})
 	.strict();
 
@@ -72,6 +73,7 @@ export function newCheckpointSessionState(now: string): CheckpointSessionState {
 		paused: false,
 		session_id: null,
 		last_rearm_at: null,
+		wake_due_at: null,
 	};
 }
 
@@ -303,6 +305,29 @@ export function recordCheckpoint(
 		...state,
 		last_checkpoint_at: input.now,
 		prompt_hash: input.prompt_hash,
+		wake_due_at: null,
+	};
+}
+
+export function recordWakeProgress(
+	state: CheckpointSessionState,
+	input: {
+		progress: CheckpointProgress;
+		start_progress: CheckpointProgress;
+	},
+): CheckpointSessionState {
+	// comment: a partial fingerprint cannot prove progress, so it counts as idle and keeps the last full fingerprint as the base.
+	if (input.progress.partial) {
+		return { ...state, idle_wakes: state.idle_wakes + 1 };
+	}
+	const previous =
+		state.wake_progress ??
+		(input.start_progress.partial ? null : input.start_progress.fingerprint);
+	return {
+		...state,
+		wake_progress: input.progress.fingerprint,
+		idle_wakes:
+			previous === input.progress.fingerprint ? state.idle_wakes + 1 : 0,
 	};
 }
 
@@ -315,19 +340,22 @@ export function recordWake(
 		start_progress: CheckpointProgress;
 	},
 ): CheckpointSessionState {
-	const checked = recordCheckpoint(state, input);
-	// comment: a partial fingerprint cannot prove progress, so it counts as idle and keeps the last full fingerprint as the base.
-	if (input.progress.partial) {
-		return { ...checked, idle_wakes: state.idle_wakes + 1 };
-	}
-	const previous =
-		state.wake_progress ??
-		(input.start_progress.partial ? null : input.start_progress.fingerprint);
+	return recordWakeProgress(recordCheckpoint(state, input), input);
+}
+
+export function markWakeDue(
+	state: CheckpointSessionState,
+	input: {
+		now: string;
+		progress: CheckpointProgress;
+		start_progress: CheckpointProgress;
+	},
+): CheckpointSessionState {
 	return {
-		...checked,
-		wake_progress: input.progress.fingerprint,
-		idle_wakes:
-			previous === input.progress.fingerprint ? state.idle_wakes + 1 : 0,
+		...recordWakeProgress(state, input),
+		checked_at: input.now,
+		next_probe_at: input.now,
+		wake_due_at: input.now,
 	};
 }
 
@@ -365,11 +393,14 @@ export function recordStopBlock(
 		prompt_hash: string;
 		turn: string | null;
 		full: boolean;
+		wake?: boolean;
 	},
 ): CheckpointSessionState {
 	const checked = input.full
 		? { ...recordCheckpoint(state, input), last_block_turn: input.turn }
 		: { ...state, last_block_turn: input.turn, last_rearm_at: input.now };
+	// comment: idle_wakes already counted this wake, so its held stop must not also count toward max_unproductive.
+	if (input.wake === true) return checked;
 	// comment: a re-arm hold within the interval after progress is not a check without progress, so it must not reach max_unproductive.
 	if (!input.full && !sameBlockProgress(state, input.progress)) return checked;
 	if (input.progress.partial) {
@@ -404,7 +435,7 @@ export function pausedCheckpointState(
 	state: CheckpointSessionState,
 	now: string,
 ): CheckpointSessionState {
-	return { ...state, paused: true, checked_at: now };
+	return { ...state, paused: true, checked_at: now, wake_due_at: null };
 }
 
 export function resumedCheckpointState(
