@@ -4,7 +4,6 @@ import {
   readAgentfile,
 } from "./agentfile.js";
 import {
-  agentDocPathError,
   agentDocSettingsErrors,
   CODEX_AGENTS_MD_PATH,
   codexAgentsPathMessage,
@@ -14,20 +13,17 @@ import type { AgentfileSettings } from "./render.js";
 export function agentfileRenderSettings(
   agentfile: Agentfile | undefined,
 ): AgentfileSettings {
-  const settings = agentfile?.settings;
+  const settings =
+    agentfile && agentfileDocPathProblems(agentfile).length === 0
+      ? agentfile.settings
+      : undefined;
   return {
     ontology_file:
       settings?.ontology_file ?? AGENTFILE_SETTING_DEFAULTS.ontology_file,
-    agents_md_path: safeDocPath(
-      "agents_md_path",
-      settings?.agents_md_path,
-      AGENTFILE_SETTING_DEFAULTS.agents_md_path,
-    ),
-    claude_md_path: safeDocPath(
-      "claude_md_path",
-      settings?.claude_md_path,
-      AGENTFILE_SETTING_DEFAULTS.claude_md_path,
-    ),
+    agents_md_path:
+      settings?.agents_md_path ?? AGENTFILE_SETTING_DEFAULTS.agents_md_path,
+    claude_md_path:
+      settings?.claude_md_path ?? AGENTFILE_SETTING_DEFAULTS.claude_md_path,
   };
 }
 
@@ -77,13 +73,4 @@ export function agentfileTools(agentfile: Agentfile): string[] {
     for (const tool of scope.overrides?.tools ?? []) tools.add(tool);
   }
   return [...tools];
-}
-
-function safeDocPath(
-  key: "agents_md_path" | "claude_md_path",
-  value: string | undefined,
-  fallback: string,
-): string {
-  if (value === undefined) return fallback;
-  return agentDocPathError(key, value) === undefined ? value : fallback;
 }

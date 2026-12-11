@@ -25,7 +25,7 @@ export function findRelocatedRegions(opts: {
   actions: readonly RenderAction[];
   scopePaths?: readonly string[];
 }): RelocatedRegion[] {
-  const scopePaths = opts.scopePaths ?? ["."];
+  const scopePaths = (opts.scopePaths ?? ["."]).map(normalizeScopePath);
   const planned = new Set<string>();
   const plannedFilesById = new Map<string, Set<string>>();
   for (const action of opts.actions) {
@@ -40,6 +40,7 @@ export function findRelocatedRegions(opts: {
   for (const entry of opts.manifest.regions) {
     if (planned.has(regionKey(entry.file, entry.region_id))) continue;
     const oldScope = scopeOf(entry.file, scopePaths);
+    if (!plausibleDocPath(entry.file, oldScope)) continue;
     const newFiles = [...(plannedFilesById.get(entry.region_id) ?? [])]
       .filter((file) => scopeOf(file, scopePaths) === oldScope)
       .sort();
@@ -102,6 +103,19 @@ function regionStillPresent(
   } catch {
     return text.includes(`anamnesis:region id=${regionId} `);
   }
+}
+
+function normalizeScopePath(scope: string): string {
+  const normalized = path.posix.normalize(scope).replace(/\/+$/, "");
+  return normalized === "" ? "." : normalized;
+}
+
+function plausibleDocPath(file: string, scope: string): boolean {
+  const rest = scope === "." ? file : file.slice(scope.length + 1);
+  const parts = rest.split("/");
+  if (parts.length === 1) return true;
+  // comment: a deeper old path may belong to a scope that was removed from the Agentfile, so it is not reported as moved.
+  return parts.length === 2 && parts[0] === ".anamnesis";
 }
 
 function scopeOf(file: string, scopePaths: readonly string[]): string {

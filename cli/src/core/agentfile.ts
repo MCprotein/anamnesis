@@ -252,7 +252,6 @@ function semanticErrors(af: Agentfile): string[] {
     }
   }
 
-
   return errors;
 }
 

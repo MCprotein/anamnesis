@@ -210,7 +210,9 @@ rulebook 이 `declined` 에 있는 fragment 를 매칭해도 **다시 제안하�
 경로를 바꾼 뒤 `apply`를 실행하면 새 경로에 구역을 만든다. 옛 파일의 구역은
 지우지 않고, 어떤 블록을 손으로 지울지 출력한다. `doctor`도 같은 내용을
 `managed-region-relocated` 경고로 보인다. 블록을 지운 뒤 다시 `apply`하면
-manifest에서 옛 항목을 뺀다.
+manifest에서 옛 항목을 뺀다. 이 안내는 같은 scope 안에서, 옛 파일이 scope
+바로 아래 또는 `.anamnesis/` 바로 아래에 있을 때만 나온다. 그 밖의 옛 항목은
+manifest에 그대로 남고 파일도 바뀌지 않는다.
 
 `work_prompt_capture.preset: bounded`는 `ttl`(지원되는 양의 `PT...`
 duration), `max_entry_bytes`, `max_total_bytes`, `max_entries`를 선택적으로

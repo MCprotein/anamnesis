@@ -12,6 +12,7 @@ import {
   RelocatedRegionState,
 } from "../core/relocated_regions.js";
 import type { RenderAction } from "../core/render.js";
+import { contextIndex, contextQuery } from "./context_index.js";
 import { doctor } from "./doctor.js";
 import { init, InitError } from "./init.js";
 import { status } from "./status.js";
@@ -370,7 +371,7 @@ describe("Agentfile agents_md_path / claude_md_path", () => {
       dryRun: false,
       allowExecAdapters: false,
     });
-    setDocPaths(project, { claude_md_path: value });
+    setDocPaths(project, { agents_md_path: value, claude_md_path: value });
     expect(() =>
       update({
         projectRoot: project,
@@ -443,6 +444,44 @@ describe("Agentfile agents_md_path / claude_md_path", () => {
       ["AGENTS.md", [".anamnesis/AGENTS.md"]],
       ["apps/api/AGENTS.md", ["apps/api/.anamnesis/AGENTS.md"]],
     ]);
+
+    const afterScopeRemoval = findRelocatedRegions({
+      projectRoot: project,
+      manifest,
+      actions: [action("AGENTS.md")],
+      scopePaths: ["."],
+    });
+    expect(afterScopeRemoval).toEqual([]);
+
+    const trailingSlash = findRelocatedRegions({
+      projectRoot: project,
+      manifest,
+      actions: [action(".anamnesis/AGENTS.md"), action("apps/api/.anamnesis/AGENTS.md")],
+      scopePaths: [".", "apps/api/"],
+    });
+    expect(trailingSlash.map((r) => r.newFiles)).toEqual([
+      [".anamnesis/AGENTS.md"],
+      ["apps/api/.anamnesis/AGENTS.md"],
+    ]);
+  });
+
+  it("indexes a configured document as an agent rule even when it is also a default doc", () => {
+    fs.writeFileSync(
+      path.join(project, "Agentfile"),
+      "version: 2\nproject:\n  name: x\ntools: [claude-code]\nfragments: []\nsettings:\n  claude_md_path: README.md\n",
+    );
+    fs.writeFileSync(
+      path.join(project, "README.md"),
+      "# Readme\n\n## Quillborne Rule\nAlways run the gate.\n",
+    );
+    contextIndex({ projectRoot: project, write: true });
+    const result = contextQuery({
+      projectRoot: project,
+      query: "quillborne rule",
+      kind: "agent-rule",
+      limit: 1,
+    });
+    expect(result.matches[0]?.entry.source_path).toBe("README.md");
   });
 
   it("rejects two paths that differ only by letter case", () => {
