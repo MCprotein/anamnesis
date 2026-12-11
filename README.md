@@ -402,7 +402,8 @@ Leave out `--allow-exec-adapters` here: it writes under the shared `.claude/`
 folder. Codex reads only `AGENTS.md`, so a different `agents_md_path` is
 rejected when `tools` includes `codex`. If you change a path later, `apply`
 writes the regions to the new file, leaves the old blocks in place, and prints
-which blocks to delete by hand.
+which blocks to delete by hand (for an old file directly in the project root or
+directly in `.anamnesis/`).
 
 Successful initialization registers the project in a private user-level index.
 Preview every registered project, or upgrade the CLI and apply only safe plans:

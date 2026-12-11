@@ -395,6 +395,70 @@ describe("Agentfile agents_md_path / claude_md_path", () => {
     });
   });
 
+  it.each([
+    [
+      "codex with a personal agents path",
+      { agents_md_path: ".anamnesis/AGENTS.md" },
+      ["claude-code", "codex"] as Array<"claude-code" | "codex">,
+    ],
+    [
+      "two paths that differ only by case",
+      { agents_md_path: "notes/agents.md", claude_md_path: "notes/Agents.md" },
+      undefined,
+    ],
+  ])("other commands use the default paths for %s", (_label, paths, tools) => {
+    init({
+      projectRoot: project,
+      libraryRoot: library,
+      dryRun: false,
+      allowExecAdapters: false,
+    });
+    setDocPaths(project, paths, tools);
+    const st = status({ projectRoot: project, libraryRoot: library });
+    expect(
+      st.continuity.checks.find((check) => check.id === "project-memory"),
+    ).toMatchObject({
+      status: "pass",
+      targets: ["AGENTS.md [region:anamnesis-base]"],
+    });
+  });
+
+  it("does not report a moved region whose old file is in a deeper folder", () => {
+    const hash = `sha256:${"0".repeat(64)}`;
+    const manifest: Manifest = {
+      version: 1,
+      regions: [
+        {
+          file: "docs/agents.md",
+          region_id: "anamnesis-base",
+          fragment_id: "base",
+          fragment_version: 1,
+          template_version: 1,
+          base_rendered_hash: hash,
+          last_applied_hash: hash,
+          current_user_hash: hash,
+        },
+      ],
+      files: [],
+    };
+    const relocated = findRelocatedRegions({
+      projectRoot: project,
+      manifest,
+      actions: [
+        {
+          kind: "region",
+          file: "AGENTS.md",
+          regionId: "anamnesis-base",
+          fragmentId: "base",
+          fragmentVersion: 1,
+          content: "x",
+        },
+      ],
+      scopePaths: ["."],
+    });
+    expect(relocated).toEqual([]);
+  });
+
   it("accepts a file directly inside .anamnesis/", () => {
     const result = init({
       projectRoot: project,

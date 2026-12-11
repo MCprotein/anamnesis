@@ -121,7 +121,7 @@ function plausibleDocPath(file: string, scope: string): boolean {
 function scopeOf(file: string, scopePaths: readonly string[]): string {
   let best = ".";
   for (const scope of scopePaths) {
-    if (scope === "." || scope === "") continue;
+    if (scope === ".") continue;
     if (file.startsWith(`${scope}/`) && scope.length > best.length) best = scope;
   }
   return best;

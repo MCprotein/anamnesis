@@ -19,7 +19,8 @@ export function agentfileRenderSettings(
       : undefined;
   return {
     ontology_file:
-      settings?.ontology_file ?? AGENTFILE_SETTING_DEFAULTS.ontology_file,
+      agentfile?.settings?.ontology_file ??
+      AGENTFILE_SETTING_DEFAULTS.ontology_file,
     agents_md_path:
       settings?.agents_md_path ?? AGENTFILE_SETTING_DEFAULTS.agents_md_path,
     claude_md_path:
