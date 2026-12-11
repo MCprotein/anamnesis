@@ -38,6 +38,7 @@ export function planClaudeMdEntrypoint(opts: {
     fragmentVersion: 2,
     content: renderClaudeMdEntrypoint(
       agentsImport,
+      opts.settings.agents_md_path,
       opts.workPromptCapture === true,
       opts.codex === true,
     ),
@@ -46,6 +47,7 @@ export function planClaudeMdEntrypoint(opts: {
 
 function renderClaudeMdEntrypoint(
   agentsImport: string | null,
+  agentsMdPath: string,
   workPromptCapture: boolean,
   codex: boolean,
 ): string {
@@ -102,7 +104,7 @@ function renderClaudeMdEntrypoint(
     "",
     "### Generation boundary",
     "",
-    "- CLI-generated: `AGENTS.md`, static ontology slices, and `.bootstrap.yaml` facts.",
+    `- CLI-generated: \`${agentsMdPath}\`, static ontology slices, and \`.bootstrap.yaml\` facts.`,
     "- Agent-required: `/ontology-enrich` for semantic `.enriched.yaml`",
     "  notes and `/handoff-prepare` for task handoff state.",
   ].join("\n");

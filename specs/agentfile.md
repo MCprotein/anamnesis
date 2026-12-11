@@ -193,6 +193,27 @@ rulebook 이 `declined` 에 있는 fragment 를 매칭해도 **다시 제안하�
 | `work_policy` | `WorkPolicyConfig` | 새 init: `adaptive` reconciliation + `advisory` review + `auto` delegation; 생략 시 legacy 전체 `off` | v2 전용 Work reconciliation/review/delegation 정책. 각 기능은 명시적 `off`로 비활성화할 수 있다. 해결된 정책은 Work contract revision에 snapshot으로 고정하며 live Agentfile 변경은 drift로 보고 |
 | `work_prompt_capture` | `WorkPromptCaptureConfig` | 새 init: `{ preset: bounded }`; 생략 시 legacy `{ preset: off }` | v2 전용 UserPrompt 임시 보존 정책. `bounded`이면 exact decoded text를 private stage에 저장하며, 명시적 allocation/provisional/discard 전에는 Work source로 만들지 않음. 설치 Git diff에서 검토하고 원하지 않으면 `off`로 설정 |
 
+`agents_md_path`와 `claude_md_path`는 `init`, `apply`, `status`, `doctor`가
+모두 따른다. 처음 설치할 때는 `anamnesis init --agents-md-path <path>
+--claude-md-path <path>`로 정한다. 공유 저장소에서는 예를 들어
+`.anamnesis/AGENTS.md`와 `CLAUDE.local.md`를 쓰면 공용 `AGENTS.md`와
+`CLAUDE.md`를 바꾸지 않는다. 두 값의 규칙은 다음과 같다.
+
+- 프로젝트 루트 기준 상대 경로이고 `/`로 구분한다. `..`, 절대 경로, `./`로 시작하는 경로는 쓸 수 없다.
+- `.md`로 끝나야 한다.
+- `.git/`, `.claude/`, `.codex/`, `.cursor/` 아래는 쓸 수 없다. `.anamnesis/`는 바로 아래 파일만 쓸 수 있고 하위 폴더는 쓸 수 없다.
+- 두 값이 대소문자만 다르면 거부한다.
+- `tools`(scope override 포함)에 `codex`가 있으면 `agents_md_path`는 `AGENTS.md`여야 한다. Codex는 저장소 루트에서 작업 폴더까지의 `AGENTS.md`만 읽기 때문이다.
+
+규칙을 어기면 `init`과 `apply`는 오류로 멈춘다. `doctor`는 `settings-invalid` 오류로 보인다. 그 밖의 명령은 `AGENTS.md`와 `CLAUDE.md`를 쓴다.
+
+경로를 바꾼 뒤 `apply`를 실행하면 새 경로에 구역을 만든다. 옛 파일의 구역은
+지우지 않고, 어떤 블록을 손으로 지울지 출력한다. `doctor`도 같은 내용을
+`managed-region-relocated` 경고로 보인다. 블록을 지운 뒤 다시 `apply`하면
+manifest에서 옛 항목을 뺀다. 이 안내는 같은 scope 안에서, 옛 파일이 scope
+바로 아래 또는 `.anamnesis/` 바로 아래에 있을 때만 나온다. 그 밖의 옛 항목은
+manifest에 그대로 남고 파일도 바뀌지 않는다.
+
 `work_prompt_capture.preset: bounded`는 `ttl`(지원되는 양의 `PT...`
 duration), `max_entry_bytes`, `max_total_bytes`, `max_entries`를 선택적으로
 받는다. 기본값은 각각 `PT24H`, `262144`, `2097152`, `64`다. hard cap은

@@ -18,6 +18,7 @@ import {
   type RenderAction,
   type RenderContext,
 } from "../core/render.js";
+import { agentfileRenderSettings } from "../core/agent_doc_paths.js";
 import { registerClaudeCode } from "../adapters/claude-code/index.js";
 import { registerCodex } from "../adapters/codex/index.js";
 import { registerCursor } from "../adapters/cursor/index.js";
@@ -47,12 +48,6 @@ interface ResolvedFragment {
   fragmentDir: string;
 }
 
-const DEFAULT_SETTINGS: AgentfileSettings = {
-  ontology_file: "system_graph.yaml",
-  agents_md_path: "AGENTS.md",
-  claude_md_path: "CLAUDE.md",
-};
-
 export function collectInstalledRenderActions(opts: {
   projectRoot: string;
   libraryRoot: string;
@@ -66,7 +61,7 @@ export function collectInstalledRenderActions(opts: {
   const registry = buildRendererRegistry();
   const actions: RenderAction[] = [];
   const problems: InstalledRenderPlanProblem[] = [];
-  const settings = opts.settings ?? DEFAULT_SETTINGS;
+  const settings = opts.settings ?? agentfileRenderSettings(undefined);
 
   for (const scope of opts.scopes) {
     for (const installed of scope.fragments) {
