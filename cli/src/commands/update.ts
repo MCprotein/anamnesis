@@ -103,6 +103,16 @@ import {
 } from "../core/ontology-gaps.js";
 import { makeBuiltinIntrospectorRegistry } from "../introspectors/index.js";
 import {
+  findRelocatedRegions,
+  forgetRemovedRelocatedRegions,
+  type RelocatedRegion,
+} from "../core/relocated_regions.js";
+import {
+  agentfileRenderSettings,
+  agentfileTools,
+  codexAgentsPathError,
+} from "../core/agent_doc_paths.js";
+import {
   migrateAgentfile,
   MigrateError,
   type AgentfileMigration,
@@ -147,6 +157,7 @@ export interface UpdateResult {
   surfaceConflicts: SurfaceConflictResolution[];
   /** Single ontology lifecycle follow-up implied by the post-apply project state. */
   ontologyRecommendation: OntologyLifecycleRecommendation;
+  relocatedRegions: RelocatedRegion[];
 }
 
 export class UpdateError extends Error {
@@ -155,12 +166,6 @@ export class UpdateError extends Error {
     this.name = "UpdateError";
   }
 }
-
-const DEFAULT_SETTINGS = {
-  ontology_file: "system_graph.yaml",
-  agents_md_path: "AGENTS.md",
-  claude_md_path: "CLAUDE.md",
-};
 
 interface ResolvedFragment {
   entry: Fragment;
@@ -471,6 +476,12 @@ export function update(opts: UpdateOptions): UpdateResult {
     );
   }
   const agentfile = readAgentfile(projectRoot);
+  const renderSettings = agentfileRenderSettings(agentfile);
+  const codexPathError = codexAgentsPathError(
+    agentfileTools(agentfile),
+    renderSettings.agents_md_path,
+  );
+  if (codexPathError) throw new UpdateError(codexPathError);
 
   const privacyChanges = planWorkPromptPrivacy(
     projectRoot,
@@ -607,7 +618,7 @@ export function update(opts: UpdateOptions): UpdateResult {
         fragmentDir,
         projectRoot,
         scopePath,
-        settings: DEFAULT_SETTINGS,
+        settings: renderSettings,
         params: {},
       };
       for (const tool of tools) {
@@ -622,7 +633,7 @@ export function update(opts: UpdateOptions): UpdateResult {
       actions.push(
         planClaudeMdEntrypoint({
           scopePath,
-          settings: DEFAULT_SETTINGS,
+          settings: renderSettings,
           codex: tools.includes("codex"),
           workPromptCapture: normalizeWorkPromptCapturePolicy(
             agentfile.version === 2
@@ -650,12 +661,22 @@ export function update(opts: UpdateOptions): UpdateResult {
     dryRun: !opts.apply,
   });
   // 7. Plan changes vs existing manifest.
-  const { changes, nextManifest } = planChanges(dedupedActions, {
+  const planned = planChanges(dedupedActions, {
     projectRoot,
     manifest,
     allowExecAdapters: opts.allowExecAdapters,
   });
+  const { changes } = planned;
   changes.unshift(...privacyChanges);
+  const relocatedRegions = findRelocatedRegions({
+    projectRoot,
+    manifest,
+    actions: dedupedActions,
+  });
+  const nextManifest = forgetRemovedRelocatedRegions(
+    planned.nextManifest,
+    relocatedRegions,
+  );
 
   // 8. Build a post-update Agentfile that reflects library-current versions.
   //    Pinned entries stay at their pinned version unless --bump-pinned was
@@ -775,6 +796,7 @@ export function update(opts: UpdateOptions): UpdateResult {
     codexHookRegistrations,
     evidencePath,
     surfaceConflicts,
+    relocatedRegions,
     ontologyRecommendation,
   };
 }

@@ -387,6 +387,23 @@ anamnesis status
 Native hooks, commands, skills, and Cursor rules are written only when
 `--allow-exec-adapters` is explicit. Content-only setup remains the default.
 
+In a shared repository, keep the team's `AGENTS.md` and `CLAUDE.md` unchanged
+and put the managed regions in personal files instead:
+
+```bash
+anamnesis init --agents-md-path .anamnesis/AGENTS.md --claude-md-path CLAUDE.local.md
+printf '%s\n' Agentfile .anamnesis/ CLAUDE.local.md >> .git/info/exclude
+anamnesis apply --dry-run
+```
+
+`apply`, `status`, and `doctor` read the same paths from
+`settings.agents_md_path` and `settings.claude_md_path` in the Agentfile.
+Leave out `--allow-exec-adapters` here: it writes under the shared `.claude/`
+folder. Codex reads only `AGENTS.md`, so a different `agents_md_path` is
+rejected when `tools` includes `codex`. If you change a path later, `apply`
+writes the regions to the new file, leaves the old blocks in place, and prints
+which blocks to delete by hand.
+
 Successful initialization registers the project in a private user-level index.
 Preview every registered project, or upgrade the CLI and apply only safe plans:
 

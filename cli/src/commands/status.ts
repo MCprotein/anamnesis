@@ -92,6 +92,7 @@ import {
   analyzeAgentConfigDamage,
   type AgentConfigDamageStatus,
 } from "../core/agent_config_damage.js";
+import { agentfileRenderSettings } from "../core/agent_doc_paths.js";
 import { collectInstalledRenderActions } from "./render_plan.js";
 import {
   planChanges,
@@ -530,6 +531,7 @@ export function status(opts: StatusOptions): StatusResult {
     libraryRoot,
     library,
     scopes: effectiveScopeList,
+    settings: agentfileRenderSettings(agentfile),
   });
   const plannedChanges = safePlannedChanges({
     actions: installedRenderPlan.actions,
@@ -615,6 +617,7 @@ export function status(opts: StatusOptions): StatusResult {
   const continuity = computeContinuityStatus({
     projectRoot,
     tools: agentfile.tools,
+    agentsMdPath: agentfileRenderSettings(agentfile).agents_md_path,
     entries,
     summary,
   });
@@ -737,20 +740,21 @@ function changeTarget(change: PlannedChange): string {
 function computeContinuityStatus(opts: {
   projectRoot: string;
   tools: Agentfile["tools"];
+  agentsMdPath: string;
   entries: EntryStatus[];
   summary: StatusResult["summary"];
 }): ContinuityStatus {
-  const { projectRoot, tools, entries, summary } = opts;
+  const { projectRoot, tools, agentsMdPath, entries, summary } = opts;
   const checks: ContinuityCheck[] = [];
 
-  const projectMemoryTargets = ["AGENTS.md [region:anamnesis-base]"];
+  const projectMemoryTargets = [`${agentsMdPath} [region:anamnesis-base]`];
   checks.push({
     id: "project-memory",
     label: "Project memory",
-    status: hasCleanRegion(entries, "AGENTS.md", "anamnesis-base")
+    status: hasCleanRegion(entries, agentsMdPath, "anamnesis-base")
       ? "pass"
       : "fail",
-    detail: "AGENTS.md baseline region is installed and clean",
+    detail: `${agentsMdPath} baseline region is installed and clean`,
     targets: projectMemoryTargets,
   });
 
@@ -776,11 +780,11 @@ function computeContinuityStatus(opts: {
 
   const baseRegion = readRegionContent(
     projectRoot,
-    "AGENTS.md",
+    agentsMdPath,
     "anamnesis-base",
   );
   const handoffReady =
-    hasCleanRegion(entries, "AGENTS.md", "anamnesis-base") &&
+    hasCleanRegion(entries, agentsMdPath, "anamnesis-base") &&
     baseRegion !== undefined &&
     baseRegion.includes(".anamnesis/handoff/") &&
     baseRegion.includes(".anamnesis/handoff/active.md") &&
@@ -792,7 +796,7 @@ function computeContinuityStatus(opts: {
     detail:
       "session-start instructions include active handoff loading and stale handoff handling",
     targets: [
-      "AGENTS.md [region:anamnesis-base]",
+      `${agentsMdPath} [region:anamnesis-base]`,
       ".anamnesis/handoff/active.md",
     ],
   });

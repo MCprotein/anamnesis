@@ -6,6 +6,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import {
+  type Agentfile,
   findAgentfile,
   readAgentfile,
 } from "../core/agentfile.js";
@@ -22,7 +23,7 @@ import {
   type FragmentDefinition,
 } from "../core/fragments.js";
 import { effectiveScopes } from "../core/scope.js";
-import type { RenderAction } from "../core/render.js";
+import type { AgentfileSettings, RenderAction } from "../core/render.js";
 import {
   claudeHookCommand,
   hookCommandEvents,
@@ -67,6 +68,13 @@ import {
   type WorkPolicyDoctorCode,
   workPolicyDoctorIssues,
 } from "./doctor_work_policy.js";
+import { agentfileRenderSettings } from "../core/agent_doc_paths.js";
+import { planClaudeMdEntrypoint } from "../adapters/claude-code/claude_md.js";
+import {
+  findRelocatedRegions,
+  RelocatedRegionState,
+  relocatedRegionGuidance,
+} from "../core/relocated_regions.js";
 import {
   collectInstalledRenderActions,
   type InstalledRenderPlanProblem,
@@ -92,6 +100,7 @@ export type DoctorIssueCode =
   | "adapter-renderer-missing"
   | "render-plan-failed"
   | "settings-invalid"
+  | "managed-region-relocated"
   | "codex-config-missing"
   | "codex-config-invalid"
   | "codex-hook-config-invalid"
@@ -281,6 +290,7 @@ export function doctor(opts: DoctorOptions): DoctorResult {
     libraryRoot,
     library,
     scopes: effectiveScopes(agentfile),
+    settings: agentfileRenderSettings(agentfile),
   });
   addRenderPlanProblems(renderPlan.problems, issues);
   const renderActions = renderPlan.actions;
@@ -290,6 +300,15 @@ export function doctor(opts: DoctorOptions): DoctorResult {
   );
   addAgentConfigDamageIssues(
     analyzeAgentConfigDamage({ projectRoot, manifest }).issues,
+    issues,
+  );
+  addRelocatedRegionIssues(
+    projectRoot,
+    manifest,
+    [
+      ...renderActions,
+      ...claudeEntrypointActions(agentfile, agentfileRenderSettings(agentfile)),
+    ],
     issues,
   );
   addSettingsIssues(projectRoot, manifest, renderActions, issues);
@@ -732,6 +751,34 @@ function addAgentConfigDamageIssues(
       target: issue.target,
       message: issue.message,
       repair: issue.repair,
+    });
+  }
+}
+
+function claudeEntrypointActions(
+  agentfile: Agentfile,
+  settings: AgentfileSettings,
+): RenderAction[] {
+  return effectiveScopes(agentfile)
+    .filter((scope) => scope.tools.includes("claude-code"))
+    .map((scope) => planClaudeMdEntrypoint({ scopePath: scope.path, settings }));
+}
+
+function addRelocatedRegionIssues(
+  projectRoot: string,
+  manifest: Manifest,
+  actions: RenderAction[],
+  issues: DoctorIssue[],
+): void {
+  for (const region of findRelocatedRegions({ projectRoot, manifest, actions })) {
+    if (region.state !== RelocatedRegionState.StillPresent) continue;
+    issues.push({
+      severity: "warning",
+      code: "managed-region-relocated",
+      fragmentId: region.fragmentId,
+      target: `${region.oldFile} [region:${region.regionId}]`,
+      message: `managed region '${region.regionId}' is still in ${region.oldFile}, but the Agentfile now plans it in ${region.newFiles.join(", ")}`,
+      repair: relocatedRegionGuidance(region),
     });
   }
 }

@@ -1,0 +1,61 @@
+import {
+  AGENTFILE_SETTING_DEFAULTS,
+  type Agentfile,
+  readAgentfile,
+} from "./agentfile.js";
+import {
+  CODEX_AGENTS_MD_PATH,
+  codexAgentsPathMessage,
+} from "./agent_doc_path_validation.js";
+import type { AgentfileSettings } from "./render.js";
+
+export function agentfileRenderSettings(
+  agentfile: Agentfile | undefined,
+): AgentfileSettings {
+  const settings = agentfile?.settings;
+  return {
+    ontology_file:
+      settings?.ontology_file ?? AGENTFILE_SETTING_DEFAULTS.ontology_file,
+    agents_md_path:
+      settings?.agents_md_path ?? AGENTFILE_SETTING_DEFAULTS.agents_md_path,
+    claude_md_path:
+      settings?.claude_md_path ?? AGENTFILE_SETTING_DEFAULTS.claude_md_path,
+  };
+}
+
+export function projectRenderSettings(projectRoot: string): AgentfileSettings {
+  try {
+    return agentfileRenderSettings(readAgentfile(projectRoot));
+  } catch {
+    return agentfileRenderSettings(undefined);
+  }
+}
+
+export function agentDocReadPaths(projectRoot: string): string[] {
+  const settings = projectRenderSettings(projectRoot);
+  return [
+    ...new Set([
+      AGENTFILE_SETTING_DEFAULTS.agents_md_path,
+      AGENTFILE_SETTING_DEFAULTS.claude_md_path,
+      settings.agents_md_path,
+      settings.claude_md_path,
+    ]),
+  ];
+}
+
+export function codexAgentsPathError(
+  tools: readonly string[],
+  agentsMdPath: string,
+): string | undefined {
+  if (agentsMdPath === CODEX_AGENTS_MD_PATH) return undefined;
+  if (!tools.includes("codex")) return undefined;
+  return codexAgentsPathMessage(agentsMdPath);
+}
+
+export function agentfileTools(agentfile: Agentfile): string[] {
+  const tools = new Set<string>(agentfile.tools);
+  for (const scope of agentfile.project.scopes ?? []) {
+    for (const tool of scope.overrides?.tools ?? []) tools.add(tool);
+  }
+  return [...tools];
+}

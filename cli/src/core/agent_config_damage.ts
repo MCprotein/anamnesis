@@ -1,5 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { agentDocReadPaths } from "./agent_doc_paths.js";
 import type { Manifest } from "./manifest.js";
 
 export type AgentConfigDamageSeverity = "warning" | "info";
@@ -151,7 +152,7 @@ function managedRegionMarkerIssues(
 
 function startupContextPaths(projectRoot: string): string[] {
   const paths = new Set<string>();
-  for (const relPath of ["AGENTS.md", "CLAUDE.md"]) {
+  for (const relPath of agentDocReadPaths(projectRoot)) {
     if (fs.existsSync(path.join(projectRoot, relPath))) paths.add(relPath);
   }
   for (const relPath of walkFiles(projectRoot, ".cursor/rules")) {
@@ -162,7 +163,7 @@ function startupContextPaths(projectRoot: string): string[] {
 
 function documentationPaths(projectRoot: string): string[] {
   const paths = new Set<string>();
-  for (const relPath of ["README.md", "AGENTS.md", "CLAUDE.md"]) {
+  for (const relPath of ["README.md", ...agentDocReadPaths(projectRoot)]) {
     if (fs.existsSync(path.join(projectRoot, relPath))) paths.add(relPath);
   }
   for (const relPath of walkFiles(projectRoot, "docs")) {

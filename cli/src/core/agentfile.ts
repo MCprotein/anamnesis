@@ -6,6 +6,7 @@ import * as path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { z } from "zod";
+import { agentDocSettingsErrors } from "./agent_doc_path_validation.js";
 import { rewriteAgentfileText } from "./agentfile_preserve.js";
 import { checkpointConfigSchema } from "./checkpoint_config.js";
 import {
@@ -251,6 +252,8 @@ function semanticErrors(af: Agentfile): string[] {
       }
     }
   }
+
+  errors.push(...agentDocSettingsErrors(af.settings ?? {}));
 
   return errors;
 }

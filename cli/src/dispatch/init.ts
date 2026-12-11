@@ -23,6 +23,8 @@ export async function runInit({ flags }: ParsedArgs): Promise<number> {
       enhanceDocs: flags["enhance-docs"] === true,
 			projectRegistryPath: defaultProjectRegistryPath(),
       projectPolicy: flags["project-policy"] === true,
+      agentsMdPath: flags["agents-md-path"] as string | undefined,
+      claudeMdPath: flags["claude-md-path"] as string | undefined,
     });
 		reportInit(result, projectRoot, flags["allow-exec-adapters"] === true, {
 			verbose: isVerbose(flags),

@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { agentDocReadPaths } from "../core/agent_doc_paths.js";
 import { readEvidenceSummary } from "../core/evidence.js";
 import {
   analyzeHandoffLifecycle,
@@ -351,7 +352,7 @@ function sourcePointerLine(source: SessionContextBudgetSource): string {
 }
 
 function agentControlSourcePaths(projectRoot: string): string[] {
-  return ["AGENTS.md", "CLAUDE.md", ".codex/skills"].filter((rel) =>
+  return [...agentDocReadPaths(projectRoot), ".codex/skills"].filter((rel) =>
     fs.existsSync(path.join(projectRoot, rel)),
   );
 }
