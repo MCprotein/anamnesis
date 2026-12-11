@@ -33,7 +33,14 @@ describe("checkpoint scenario simulation", () => {
 		expect(steady?.stop_blocks).toBe(1);
 		expect(nightBusy?.stop_blocks).toBe(1);
 		expect(quiet?.wakes_after_event).toBe(result.policy.max_idle_wakes + 1);
-		expect(quiet?.events.at(-2)?.detail).toBe("woke_idle_paused");
+		const quietEvents = quiet?.events ?? [];
+		const idlePausedAt = quietEvents.findIndex(
+			(event) => event.detail === "woke_idle_paused",
+		);
+		expect(idlePausedAt).toBeGreaterThan(-1);
+		expect(
+			quietEvents.slice(idlePausedAt + 1).map((event) => event.kind),
+		).toEqual([SimEventKind.Injected, SimEventKind.StopAllowed]);
 		expect(partial?.wakes).toBe(result.policy.max_idle_wakes);
 		expect(paused?.wakes_after_event).toBe(0);
 		expect(
