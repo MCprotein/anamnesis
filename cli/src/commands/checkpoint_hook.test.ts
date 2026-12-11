@@ -22,6 +22,7 @@ import {
 import {
 	CHECKPOINT_EVIDENCE_LINE,
 	CHECKPOINT_ITEMS_LINE,
+	CHECKPOINT_ONLY_BATCH_FIELD,
 	CHECKPOINT_RECHECK_LINE,
 	CHECKPOINT_REPORT_TOOLS_LINE,
 	CHECKPOINT_SCOPE_LINE,
@@ -621,31 +622,203 @@ describe("checkpoint Stop", () => {
 		expect(result.reason).toBe(CheckpointStopReason.WithinInterval);
 	});
 
-	it("does not run a second full check on the stop right after a wait wake", async () => {
-		const { root, env } = fixture({ ...stopOn, interval: "PT20M" });
-		progressStop(root, env, "p1", "2026-12-01T01:00:00.000Z", "f1");
-		const woke = await waitCheckpoint({
+	function wakeAt(
+		root: string,
+		env: NodeJS.ProcessEnv,
+		at: string,
+		fingerprint: string,
+		forDuration: string | null = null,
+	) {
+		return waitCheckpoint({
 			project_root: root,
 			session_id: "session-1",
-			for_duration: null,
+			for_duration: forDuration,
 			env,
 			sleep: async () => {},
-			clock: () => Date.parse("2026-12-01T01:20:00.000Z"),
-			progress: () => ({ fingerprint: "f2", partial: false }),
+			clock: () => Date.parse(at),
+			progress: () => ({ fingerprint, partial: false }),
 		});
+	}
+
+	it("runs the full check on a stop after a wait wake when no tool batch delivered the check text", async () => {
+		const { root, env } = fixture({ ...stopOn, interval: "PT20M" });
+		progressStop(root, env, "p1", "2026-12-01T01:00:00.000Z", "f1");
+		const before = sessionState(root);
+		const woke = await wakeAt(
+			root,
+			env,
+			"2026-12-01T01:05:00.000Z",
+			"f1",
+			"PT5M",
+		);
 		expect(woke.status).toBe(CheckpointWaitStatus.Woke);
+		expect(woke.output).not.toContain("Check the rules.");
 		const after = progressStop(
 			root,
 			env,
 			"p2",
-			"2026-12-01T01:21:00.000Z",
+			"2026-12-01T01:06:00.000Z",
+			"f1",
+		);
+		expect(after.reason).toBe(CheckpointStopReason.Blocked);
+		expect(after.block_reason).toContain("Check the rules.");
+		const state = sessionState(root);
+		expect(state?.unproductive_count).toBe(
+			(before?.unproductive_count ?? 0) + 1,
+		);
+		expect(state?.wake_due_at).toBeNull();
+		expect(state?.last_checkpoint_at).toBe("2026-12-01T01:06:00.000Z");
+		expect(
+			progressStop(root, env, "p3", "2026-12-01T01:07:00.000Z", "f2").reason,
+		).not.toBe(CheckpointStopReason.Blocked);
+	});
+
+	it("does not count the stop after a wake with new progress toward max_unproductive", async () => {
+		const { root, env } = fixture({ ...stopOn, interval: "PT20M" });
+		progressStop(root, env, "p1", "2026-12-01T01:00:00.000Z", "f1");
+		const before = sessionState(root)?.unproductive_count;
+		await wakeAt(root, env, "2026-12-01T01:05:00.000Z", "f2", "PT5M");
+		expect(
+			progressStop(root, env, "p2", "2026-12-01T01:06:00.000Z", "f2").reason,
+		).toBe(CheckpointStopReason.Blocked);
+		expect(sessionState(root)?.unproductive_count).toBe(before);
+	});
+
+	it("delivers the check once after an idle-paused wake without a count toward max_unproductive", async () => {
+		const { root, env } = fixture({
+			...stopOn,
+			interval: "PT20M",
+			max_idle_wakes: 1,
+		});
+		progressStop(root, env, "p1", "2026-12-01T01:00:00.000Z", "f1");
+		const before = sessionState(root)?.unproductive_count;
+		const woke = await wakeAt(
+			root,
+			env,
+			"2026-12-01T01:05:00.000Z",
+			"f1",
+			"PT5M",
+		);
+		expect(woke.status).toBe(CheckpointWaitStatus.WokeIdlePaused);
+		const held = progressStop(
+			root,
+			env,
+			"p2",
+			"2026-12-01T01:06:00.000Z",
+			"f1",
+		);
+		expect(held.reason).toBe(CheckpointStopReason.Blocked);
+		expect(held.block_reason).toContain("Check the rules.");
+		expect(sessionState(root)?.unproductive_count).toBe(before);
+		expect(sessionState(root)?.wake_due_at).toBeNull();
+	});
+
+	it("injects on a batch that only re-runs the wait and holds the report without later evidence", async () => {
+		const flagged = {
+			[CHECKPOINT_TOOL_TRACKING_FIELD]: true,
+			[CHECKPOINT_ONLY_BATCH_FIELD]: true,
+		};
+		const { root, env } = fixture({ ...stopOn, interval: "PT20M" });
+		batch(root, env, "2026-12-01T00:00:00.000Z", "session-1", {
+			[CHECKPOINT_TOOL_TRACKING_FIELD]: true,
+		});
+		await wakeAt(root, env, "2026-12-01T00:05:00.000Z", "f1", "PT5M");
+		expect(
+			batch(root, env, "2026-12-01T00:05:30.000Z", "session-1", flagged)
+				.checkpoint,
+		).toBe(CheckpointBatchStatus.Injected);
+		expect(pendingToolMark(root)).toBe(false);
+		batch(root, env, "2026-12-01T00:06:00.000Z", "session-1", flagged);
+		expect(pendingToolMark(root)).toBe(false);
+		expect(
+			stop(root, env, { briefing_present: true }, "2026-12-01T00:07:00.000Z")
+				.reason,
+		).toBe(CheckpointStopReason.EvidenceMissing);
+	});
+
+	it("injects the check text on the next tool batch after a wait wake, then does not run a second full check on Stop", async () => {
+		const { root, env } = fixture({ ...stopOn, interval: "PT20M" });
+		progressStop(root, env, "p1", "2026-12-01T01:00:00.000Z", "f1");
+		await wakeAt(root, env, "2026-12-01T01:05:00.000Z", "f2", "PT5M");
+		const injected = batch(root, env, "2026-12-01T01:05:30.000Z");
+		expect(injected.checkpoint).toBe(CheckpointBatchStatus.Injected);
+		expect(injected.context).toContain("Check the rules.");
+		expect(sessionState(root)?.wake_due_at).toBeNull();
+		expect(batch(root, env, "2026-12-01T01:05:40.000Z").checkpoint).toBe(
+			CheckpointBatchStatus.NotDue,
+		);
+		const after = progressStop(
+			root,
+			env,
+			"p2",
+			"2026-12-01T01:06:00.000Z",
 			"f2",
 		);
 		expect(after.reason).not.toBe(CheckpointStopReason.Blocked);
 		expect(after.block_reason ?? "").not.toContain("Check the rules.");
 		expect(
-			progressStop(root, env, "p3", "2026-12-01T01:40:00.000Z", "f3").reason,
+			progressStop(root, env, "p3", "2026-12-01T01:26:00.000Z", "f3").reason,
 		).toBe(CheckpointStopReason.Blocked);
+	});
+
+	it("does not count a checkpoint-only tool batch after a wake injection as evidence", async () => {
+		const tracked = { [CHECKPOINT_TOOL_TRACKING_FIELD]: true };
+		const { root, env } = fixture({ ...stopOn, interval: "PT20M" });
+		batch(root, env, "2026-12-01T00:00:00.000Z", "session-1", tracked);
+		await wakeAt(root, env, "2026-12-01T00:05:00.000Z", "f1", "PT5M");
+		expect(
+			batch(root, env, "2026-12-01T00:05:30.000Z", "session-1", tracked)
+				.checkpoint,
+		).toBe(CheckpointBatchStatus.Injected);
+		batch(root, env, "2026-12-01T00:06:00.000Z", "session-1", {
+			...tracked,
+			[CHECKPOINT_ONLY_BATCH_FIELD]: true,
+		});
+		const held = stop(
+			root,
+			env,
+			{ briefing_present: true },
+			"2026-12-01T00:07:00.000Z",
+		);
+		expect(held.reason).toBe(CheckpointStopReason.EvidenceMissing);
+
+		const other = fixture({ ...stopOn, interval: "PT20M" });
+		batch(
+			other.root,
+			other.env,
+			"2026-12-01T00:00:00.000Z",
+			"session-1",
+			tracked,
+		);
+		await wakeAt(
+			other.root,
+			other.env,
+			"2026-12-01T00:05:00.000Z",
+			"f1",
+			"PT5M",
+		);
+		batch(
+			other.root,
+			other.env,
+			"2026-12-01T00:05:30.000Z",
+			"session-1",
+			tracked,
+		);
+		batch(
+			other.root,
+			other.env,
+			"2026-12-01T00:06:00.000Z",
+			"session-1",
+			tracked,
+		);
+		expect(
+			stop(
+				other.root,
+				other.env,
+				{ briefing_present: true },
+				"2026-12-01T00:07:00.000Z",
+			).reason,
+		).not.toBe(CheckpointStopReason.EvidenceMissing);
 	});
 
 	it("omits the wake timer line when wake_timer is false", () => {

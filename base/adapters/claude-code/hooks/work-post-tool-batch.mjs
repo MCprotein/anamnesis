@@ -2,7 +2,8 @@
 // anamnesis Work safe-boundary hook for Claude Code PostToolBatch.
 //
 // Privacy boundary: tool input/output, transcripts, prompts, and arbitrary
-// fields never cross this adapter. A batch containing a top-level agent_id is
+// fields never cross this adapter; only a derived checkpoint_only_batch flag is
+// sent for Bash commands. A batch containing a top-level agent_id is
 // a subagent-internal boundary and is ignored.
 
 import { spawnSync } from "node:child_process";
@@ -135,6 +136,34 @@ function sanitizedEnvelope(payload) {
     prompt_id: payload.prompt_id,
     events,
   };
+}
+
+// comment: a checkpoint command (for example a new wait) is not a re-check of the check items, so it must not count as evidence.
+const CHECKPOINT_COMMAND =
+  /^(?:\S*\/)?(?:anamnesis|npx\s+(?:-y\s+)?(?:@mcprotein\/)?anamnesis|node\s+\S*\/index\.js|npx\s+tsx\s+\S*\/index\.ts)\s+checkpoint(?:\s|$)/u;
+const SHELL_CONTROL = /[;&|<>`\n\r]|\$\(/u;
+
+function checkpointCommand(command) {
+  const text = safeString(command).trim();
+  return (
+    text.length > 0 &&
+    !SHELL_CONTROL.test(text) &&
+    CHECKPOINT_COMMAND.test(text)
+  );
+}
+
+function checkpointOnlyBatch(payload) {
+  const toolCalls = Array.isArray(payload.tool_calls) ? payload.tool_calls : [];
+  return (
+    toolCalls.length > 0 &&
+    toolCalls.every((rawEvent) => {
+      const event = safeObject(rawEvent);
+      return (
+        event.tool_name === "Bash" &&
+        checkpointCommand(safeObject(event.tool_input).command)
+      );
+    })
+  );
 }
 
 function policyFiles(projectRoot) {
@@ -309,6 +338,9 @@ async function main() {
     ...envelope,
     events: workNeeded ? envelope.events : [],
     ...(checkpointNeeded ? { checkpoint_tool_tracking: true } : {}),
+    ...(checkpointNeeded && checkpointOnlyBatch(payload)
+      ? { checkpoint_only_batch: true }
+      : {}),
   };
   const result = spawnSync(
     executable,

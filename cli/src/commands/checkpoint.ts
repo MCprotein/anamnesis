@@ -17,6 +17,7 @@ import {
 	type CheckpointSessionTarget,
 	ensureCheckpointStateDir,
 	idleWakesPaused,
+	markWakeDue,
 	newCheckpointSessionState,
 	pausedCheckpointState,
 	readCheckpointSessionState,
@@ -278,6 +279,9 @@ export function parseWaitDuration(value: string): number {
 	return parseIsoDurationMilliseconds(value);
 }
 
+export const CHECKPOINT_WAKE_DUE_LINE =
+	"the check is due now. The checkpoint hook adds the check text after your next tool call, so run a tool now (for example the wait command below, when one is shown). Then do the check and report it to the user before you stop.";
+
 const USER_PAUSED_LINE =
 	"anamnesis checkpoint: paused by `anamnesis checkpoint pause`; no timer started.";
 
@@ -397,19 +401,28 @@ export async function waitCheckpoint(
 			lock_path: lockPath,
 		};
 	}
-	const next = recordWake(current, {
-		now,
-		prompt_hash: sha256(after.prompt),
-		progress,
-		start_progress: startProgress,
-	});
+	// comment: the PostToolBatch hook reads only session state, so a project-key wait still prints the check and records it here.
+	const next = sessionId
+		? markWakeDue(current, {
+				now,
+				progress,
+				start_progress: startProgress,
+			})
+		: {
+				...recordWake(current, {
+					now,
+					prompt_hash: sha256(after.prompt),
+					progress,
+					start_progress: startProgress,
+				}),
+				checked_at: now,
+				next_probe_at: new Date(
+					clock() + parseIsoDurationMilliseconds(after.interval),
+				).toISOString(),
+			};
 	writeCheckpointSessionState(state_root, target.key, {
 		...next,
 		session_id: sessionId,
-		checked_at: now,
-		next_probe_at: new Date(
-			clock() + parseIsoDurationMilliseconds(after.interval),
-		).toISOString(),
 	});
 	const workStop = workState()?.stop_reason ?? null;
 	const idle = idleWakesPaused(next, progress, after.max_idle_wakes);
@@ -424,6 +437,16 @@ export async function waitCheckpoint(
 			: status === CheckpointWaitStatus.WokeIdlePaused
 				? idlePausedLine(next.idle_wakes)
 				: `To wait again, run \`${checkpointWaitCommand(sessionId, input.for_duration)}\` in the background and stop.`;
+	if (sessionId) {
+		return {
+			status,
+			output: [
+				`anamnesis checkpoint (wake timer, ${input.for_duration ?? after.interval}): ${CHECKPOINT_WAKE_DUE_LINE}`,
+				lastLine,
+			].join("\n"),
+			lock_path: lockPath,
+		};
+	}
 	return {
 		status,
 		output: [

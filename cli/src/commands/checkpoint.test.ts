@@ -9,8 +9,10 @@ import {
 import {
 	checkpointSessionKey,
 	idleWakesPaused,
+	markWakeDue,
 	newCheckpointSessionState,
 	PROJECT_CHECKPOINT_KEY,
+	pausedCheckpointState,
 	readCheckpointSessionState,
 	recordStopBlock,
 	recordWake,
@@ -33,7 +35,10 @@ import {
 	showCheckpoint,
 	waitCheckpoint,
 } from "./checkpoint.js";
-import { CHECKPOINT_ITEMS_LINE, CHECKPOINT_SCOPE_LINE } from "./checkpoint_hook.js";
+import {
+	CHECKPOINT_ITEMS_LINE,
+	CHECKPOINT_SCOPE_LINE,
+} from "./checkpoint_hook.js";
 
 function full(fingerprint: string): CheckpointProgress {
 	return { fingerprint, partial: false };
@@ -104,10 +109,18 @@ describe("checkpoint wait", () => {
 		expect(slept).toBe(false);
 	});
 
-	it("sleeps for the interval, prints the prompt, and releases the lock", async () => {
+	it("sleeps for the interval, marks the check due for the hook, and releases the lock", async () => {
 		const { root, env } = setup(
 			"checkpoint:\n  interval: PT20M\n  prompt: Check now.\n",
 		);
+		const stateRoot = resolveWorkStateRoot(root).state_root;
+		const key = checkpointSessionKey("claude", "session-1");
+		writeCheckpointSessionState(stateRoot, key, {
+			...newCheckpointSessionState("2026-11-30T23:00:00.000Z"),
+			session_id: "session-1",
+			last_checkpoint_at: "2026-11-30T23:40:00.000Z",
+			prompt_hash: "old-hash",
+		});
 		const sleeps: number[] = [];
 		const result = await waitCheckpoint({
 			project_root: root,
@@ -123,21 +136,52 @@ describe("checkpoint wait", () => {
 		expect(result.status).toBe(CheckpointWaitStatus.Woke);
 		expect(result.output).toBe(
 			[
+				"anamnesis checkpoint (wake timer, PT20M): the check is due now. The checkpoint hook adds the check text after your next tool call, so run a tool now (for example the wait command below, when one is shown). Then do the check and report it to the user before you stop.",
+				"To wait again, run `anamnesis checkpoint wait --session 'session-1'` in the background and stop.",
+			].join("\n"),
+		);
+		expect(result.output).not.toContain("Check now.");
+		expect(fs.existsSync(result.lock_path ?? "")).toBe(false);
+		const state = readCheckpointSessionState(stateRoot, key);
+		expect(state?.last_checkpoint_at).toBe("2026-11-30T23:40:00.000Z");
+		expect(state?.prompt_hash).toBe("old-hash");
+		expect(state?.wake_due_at).toBe("2026-12-01T00:00:00.000Z");
+		expect(state?.next_probe_at).toBe("2026-12-01T00:00:00.000Z");
+		expect(state?.checked_at).toBe("2026-12-01T00:00:00.000Z");
+		expect(state?.idle_wakes).toBe(1);
+	});
+
+	it("keeps printing and recording the check for a wait without a session", async () => {
+		const { root, env } = setup(
+			"checkpoint:\n  interval: PT20M\n  prompt: Check now.\n",
+		);
+		const result = await waitCheckpoint({
+			project_root: root,
+			session_id: null,
+			for_duration: null,
+			env,
+			clock: () => START,
+			sleep: async () => {},
+		});
+		expect(result.status).toBe(CheckpointWaitStatus.Woke);
+		expect(result.output).toBe(
+			[
 				"anamnesis checkpoint (wake timer, PT20M): run this check now, report the result to the user, then continue or wait again.",
 				"Re-check the current state with tools. Base every answer on what you find now, not on an earlier answer.",
 				"Check now.",
 				CHECKPOINT_ITEMS_LINE,
 				"Write the report in your reply to the user. Start it with a line that begins with [checkpoint]. Keep that tag as it is and write the rest in the user's language.",
 				CHECKPOINT_SCOPE_LINE,
-				"To wait again, run `anamnesis checkpoint wait --session 'session-1'` in the background and stop.",
+				"To wait again, run `anamnesis checkpoint wait` in the background and stop.",
 			].join("\n"),
 		);
-		expect(fs.existsSync(result.lock_path ?? "")).toBe(false);
 		const state = readCheckpointSessionState(
 			resolveWorkStateRoot(root).state_root,
-			checkpointSessionKey("claude", "session-1"),
+			PROJECT_CHECKPOINT_KEY,
 		);
 		expect(state?.last_checkpoint_at).toBe("2026-12-01T00:00:00.000Z");
+		expect(state?.wake_due_at).toBeNull();
+		expect(state?.next_probe_at).toBe("2026-12-01T00:20:00.000Z");
 	});
 
 	it("uses --for and rejects an invalid duration", async () => {
@@ -212,8 +256,15 @@ describe("checkpoint wait", () => {
 		expect(first.output).toContain("To wait again");
 		const second = await wake();
 		expect(second.status).toBe(CheckpointWaitStatus.WokeIdlePaused);
-		expect(second.output).toContain("Check now.");
+		expect(second.output).toContain("the check is due now.");
+		expect(second.output).not.toContain("Check now.");
 		expect(second.output).not.toContain("To wait again");
+		expect(
+			readCheckpointSessionState(
+				resolveWorkStateRoot(root).state_root,
+				checkpointSessionKey("claude", "session-1"),
+			)?.wake_due_at,
+		).not.toBeNull();
 		expect(second.output?.split("\n").at(-1)).toBe(
 			"anamnesis checkpoint: paused: no progress for 2 wakes; no next timer.",
 		);
@@ -278,6 +329,71 @@ describe("checkpoint wait", () => {
 		expect(blocked.last_block_progress).toBe("a");
 		expect(blocked.last_block_turn).toBe("t");
 		expect(idleWakesPaused({ ...base, idle_wakes: 6 }, partial, 6)).toBe(true);
+	});
+
+	it("counts a due wake like recordWake, clears it on a check or pause, and counts its held stop like the re-arm hold", () => {
+		const base = {
+			...newCheckpointSessionState("2026-12-01T00:00:00.000Z"),
+			last_checkpoint_at: "2026-12-01T00:00:00.000Z",
+			wake_progress: "a",
+			idle_wakes: 2,
+			progress_at_checkpoint: "a",
+			last_block_progress: "a",
+			unproductive_count: 1,
+		};
+		const input = {
+			now: "2026-12-01T00:20:00.000Z",
+			progress: full("a"),
+			start_progress: full("a"),
+		};
+		const due = markWakeDue(base, input);
+		const woke = recordWake(base, { ...input, prompt_hash: "h" });
+		expect(due.idle_wakes).toBe(woke.idle_wakes);
+		expect(due.wake_progress).toBe(woke.wake_progress);
+		expect(due.unproductive_count).toBe(1);
+		expect(due.last_checkpoint_at).toBe("2026-12-01T00:00:00.000Z");
+		expect(due.wake_due_at).toBe(input.now);
+		expect(woke.wake_due_at).toBeNull();
+		const held = recordStopBlock(due, {
+			now: "2026-12-01T00:21:00.000Z",
+			progress: full("a"),
+			prompt_hash: "h",
+			turn: "t",
+			full: true,
+			wake: true,
+		});
+		const rearmHold = recordStopBlock(base, {
+			now: "2026-12-01T00:21:00.000Z",
+			progress: full("a"),
+			prompt_hash: "h",
+			turn: "t",
+			full: false,
+		});
+		expect(held.unproductive_count).toBe(rearmHold.unproductive_count);
+		expect(held.unproductive_count).toBe(2);
+		expect(held.wake_due_at).toBeNull();
+		expect(held.last_checkpoint_at).toBe("2026-12-01T00:21:00.000Z");
+		const moved = { ...due, last_block_progress: "b" };
+		expect(
+			recordStopBlock(moved, {
+				now: "2026-12-01T00:21:00.000Z",
+				progress: full("a"),
+				prompt_hash: "h",
+				turn: "t",
+				full: true,
+				wake: true,
+			}).unproductive_count,
+		).toBe(1);
+		expect(
+			recordStopBlock(moved, {
+				now: "2026-12-01T00:21:00.000Z",
+				progress: full("a"),
+				prompt_hash: "h",
+				turn: "t",
+				full: true,
+			}).unproductive_count,
+		).toBe(2);
+		expect(pausedCheckpointState(due, input.now).wake_due_at).toBeNull();
 	});
 
 	it("saves wake state under the project key without --session and stops the chain", async () => {

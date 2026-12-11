@@ -33,7 +33,10 @@ describe("checkpoint scenario simulation", () => {
 		expect(steady?.stop_blocks).toBe(1);
 		expect(nightBusy?.stop_blocks).toBe(1);
 		expect(quiet?.wakes_after_event).toBe(result.policy.max_idle_wakes + 1);
-		expect(quiet?.events.at(-2)?.detail).toBe("woke_idle_paused");
+		expect(eventsAfterIdlePause(quiet?.events ?? [])).toEqual([
+			SimEventKind.Injected,
+			SimEventKind.StopAllowed,
+		]);
 		expect(partial?.wakes).toBe(result.policy.max_idle_wakes);
 		expect(paused?.wakes_after_event).toBe(0);
 		expect(
@@ -46,5 +49,17 @@ describe("checkpoint scenario simulation", () => {
 		expect(nightBusy?.wakes).toBeGreaterThan(steady?.wakes ?? 0);
 		expect(nightQuiet?.wakes_after_event).toBe(result.policy.max_idle_wakes);
 		expect(nightQuiet?.end_state).toBe("lead stopped; no wait running");
+		expect(eventsAfterIdlePause(nightQuiet?.events ?? [])).toEqual([
+			SimEventKind.Injected,
+			SimEventKind.StopAllowed,
+		]);
 	});
 });
+
+function eventsAfterIdlePause(
+	events: readonly { kind: SimEventKind; detail: string }[],
+): SimEventKind[] | null {
+	const at = events.findIndex((event) => event.detail === "woke_idle_paused");
+	if (at === -1) return null;
+	return events.slice(at + 1).map((event) => event.kind);
+}

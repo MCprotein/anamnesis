@@ -55,6 +55,8 @@ const MAX_STABLE_ID_LENGTH = 512;
 const BRIEFING_PENDING_MAX_AGE_MS = 24 * 60 * 60_000;
 // comment: only a PostToolBatch hook that reports later batches sets this, so an older installed hook never causes an evidence hold.
 export const CHECKPOINT_TOOL_TRACKING_FIELD = "checkpoint_tool_tracking";
+// comment: the hook sends only this flag, never the command text, when every call of the batch is an anamnesis checkpoint command.
+export const CHECKPOINT_ONLY_BATCH_FIELD = "checkpoint_only_batch";
 
 export const CheckpointBatchStatus = {
 	Injected: "injected",
@@ -165,7 +167,9 @@ function evaluateBatchCheckpoint(
 		const now = input.now ?? new Date().toISOString();
 		const session = sessionContext(input, sessionId);
 		const turn = validStableId(payload?.prompt_id);
-		if (turn) markToolUse(session, sha256(turn));
+		if (turn && payload?.[CHECKPOINT_ONLY_BATCH_FIELD] !== true) {
+			markToolUse(session, sha256(turn));
+		}
 		const policy = resolveCheckpointPolicy(
 			input.project_root,
 			input.env,
@@ -188,7 +192,10 @@ function evaluateBatchCheckpoint(
 		}
 		const intervalMs = checkpointIntervalMs(policy);
 		const anchor = current.last_checkpoint_at ?? current.first_seen_at;
-		if (Date.parse(now) - Date.parse(anchor) < intervalMs) {
+		if (
+			current.wake_due_at === null &&
+			Date.parse(now) - Date.parse(anchor) < intervalMs
+		) {
 			writeState(session, {
 				...current,
 				checked_at: now,
@@ -301,8 +308,10 @@ export function handleCheckpointStop(
 		if (unproductiveCount(current, progress) >= policy.max_unproductive) {
 			return allow(CheckpointStopReason.Unproductive);
 		}
-		const sameProgress = sameBlockProgress(current, progress);
-		const rearm = sameProgress || !checkpointDue(current, now, intervalMs);
+		const wakeDue = current.wake_due_at !== null;
+		const sameProgress = !wakeDue && sameBlockProgress(current, progress);
+		const rearm =
+			!wakeDue && (sameProgress || !checkpointDue(current, now, intervalMs));
 		if (
 			rearm &&
 			(!policy.wake_timer ||
@@ -322,6 +331,11 @@ export function handleCheckpointStop(
 			prompt_hash: sha256(policy.prompt),
 			turn: turnKey,
 			full: !rearm,
+			wake: wakeDue,
+			// comment: before wakes marked the check due, the stop after an idle-paused wake was allowed without a count, so it stays uncounted.
+			count: !(
+				wakeDue && idleWakesPaused(current, progress, policy.max_idle_wakes)
+			),
 		});
 		writeState(session, {
 			...next,
