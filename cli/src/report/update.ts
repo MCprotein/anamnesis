@@ -1,5 +1,9 @@
 import { summarizeChanges } from "../commands/init.js";
 import type { UpdateResult } from "../commands/update.js";
+import {
+	RelocatedRegionState,
+	relocatedRegionGuidance,
+} from "../core/relocated_regions.js";
 import { createTui } from "../core/tui.js";
 import {
 	changeSummaryLine,
@@ -108,6 +112,18 @@ export function reportUpdate(
         : "preserved surface";
 		printWrapped(ui, `${label}: ${conflict.path} -> ${conflict.preservedAs}`);
   }
+	if (result.relocatedRegions.length > 0) {
+		printLines(ui.section("Moved regions"));
+		for (const region of result.relocatedRegions) {
+			printWrapped(
+				ui,
+				relocatedRegionGuidance(region),
+				region.state === RelocatedRegionState.StillPresent
+					? { tone: "warning" }
+					: {},
+			);
+		}
+	}
   const showOntologyRecommendation =
     result.ontologyRecommendation.action !== "none" &&
     (result.writtenToDisk || result.ontologyRecommendation.action !== "apply");

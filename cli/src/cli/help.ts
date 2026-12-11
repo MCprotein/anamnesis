@@ -246,6 +246,10 @@ Flags (init):
                                   existing README/docs files
   --project-policy              Write work_policy into the Agentfile even when
                                   a user work policy exists (copies its values)
+  --agents-md-path <path>       Project memory file for managed regions
+                                  (default: AGENTS.md; Codex requires AGENTS.md)
+  --claude-md-path <path>       Claude Code entrypoint file
+                                  (default: CLAUDE.md; e.g. CLAUDE.local.md)
 
 Flags (apply / deprecated update):
   --project-root <path>         Target directory (default: cwd)

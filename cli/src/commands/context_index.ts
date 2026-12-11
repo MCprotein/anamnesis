@@ -1,6 +1,7 @@
 import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { agentDocReadPaths } from "../core/agent_doc_paths.js";
 import YAML from "yaml";
 import {
   activeHandoffOpenTaskLines,
@@ -135,6 +136,7 @@ interface ContextSource {
   absPath: string;
   relPath: string;
   kind: "markdown" | "yaml" | "json" | "jsonl";
+  agentRule?: boolean;
 }
 
 interface SourceContext {
@@ -515,7 +517,7 @@ function discoverContextSources(
   warnings: string[] = [],
 ): ContextSource[] {
   const sources = new Map<string, ContextSource>();
-  const add = (relPath: string): void => {
+  const add = (relPath: string, agentRule = false): void => {
     const normalized = normalizeRelPath(relPath);
     if (shouldExcludePath(normalized)) return;
     const absPath = path.join(projectRoot, normalized);
@@ -524,11 +526,13 @@ function discoverContextSources(
       absPath,
       relPath: normalized,
       kind: sourceKind(normalized),
+      ...(agentRule || sources.get(normalized)?.agentRule === true
+        ? { agentRule: true }
+        : {}),
     });
   };
 
-  add("AGENTS.md");
-  add("CLAUDE.md");
+  for (const docPath of agentDocReadPaths(projectRoot)) add(docPath, true);
   add("system_graph.yaml");
   add(".anamnesis/manifest.json");
   add(".anamnesis/evidence/events.jsonl");
@@ -743,7 +747,7 @@ function markdownEntries(ctx: SourceContext): ContextIndexEntry[] {
   if (headings.length === 0) {
     return [
       makeEntry(ctx, {
-        kind: markdownKind(ctx.source.relPath),
+        kind: markdownKind(ctx.source),
         stableRef: "file",
         title: path.basename(ctx.source.relPath),
         snippet: snippetFromLines(lines),
@@ -762,7 +766,7 @@ function markdownEntries(ctx: SourceContext): ContextIndexEntry[] {
     const stableRef =
       occurrence === 1 ? `heading:${slug}` : `heading:${slug}:${occurrence}`;
     return makeEntry(ctx, {
-      kind: markdownKind(ctx.source.relPath),
+      kind: markdownKind(ctx.source),
       stableRef,
       title: heading.title,
       snippet: snippetFromLines(body) || heading.title,
@@ -1071,8 +1075,9 @@ function handoffArchiveRefs(content: string): string[] {
   return [...refs].sort();
 }
 
-function markdownKind(relPath: string): ContextIndexKind {
-  if (relPath === "AGENTS.md" || relPath === "CLAUDE.md") return "agent-rule";
+function markdownKind(source: ContextSource): ContextIndexKind {
+  const relPath = source.relPath;
+  if (source.agentRule === true) return "agent-rule";
   if (relPath.startsWith(".anamnesis/handoff/")) return "handoff-task";
   return "doc-section";
 }

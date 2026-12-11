@@ -48,6 +48,9 @@ import {
 import { registerClaudeCode } from "../adapters/claude-code/index.js";
 import { normalizeWorkPromptCapturePolicy } from "../core/work_prompt_policy.js";
 import { planClaudeMdEntrypoint } from "../adapters/claude-code/claude_md.js";
+import { codexAgentsPathError } from "../core/agent_doc_paths.js";
+import { pathsNotIgnoredByGit } from "../core/git_ignore_check.js";
+import { agentDocSettingsErrors } from "../core/agent_doc_path_validation.js";
 import { registerCodex } from "../adapters/codex/index.js";
 import { registerCursor } from "../adapters/cursor/index.js";
 import {
@@ -156,6 +159,8 @@ export interface InitOptions {
   /** Override the user-level project registry path (primarily for tests). */
   projectRegistryPath?: string;
   projectPolicy?: boolean;
+  agentsMdPath?: string;
+  claudeMdPath?: string;
   env?: NodeJS.ProcessEnv;
   now?: () => Date;
 }
@@ -203,6 +208,7 @@ export interface InitResult {
   /** Registration failure does not roll back an otherwise successful init. */
   registrationError?: string;
   workPolicyPlacement: InitWorkPolicyPlacement;
+  personalPathsNotIgnored: string[];
 }
 
 export class InitError extends Error {
@@ -216,12 +222,36 @@ export class InitError extends Error {
 // Defaults
 // ---------------------------------------------------------------------------
 
-function initSettings(workPolicy: InitWorkPolicyPlan) {
+function initSettings(
+  workPolicy: InitWorkPolicyPlan,
+  docPaths: { agents_md_path: string; claude_md_path: string },
+) {
   return {
     ...AGENTFILE_SETTING_DEFAULTS,
+    ...docPaths,
     ...(workPolicy.projectConfig ? { work_policy: workPolicy.projectConfig } : {}),
     work_prompt_capture: { preset: "bounded" as const },
   };
+}
+
+function resolveInitDocPaths(opts: InitOptions): {
+  agents_md_path: string;
+  claude_md_path: string;
+} {
+  const docPaths = {
+    agents_md_path:
+      opts.agentsMdPath ?? AGENTFILE_SETTING_DEFAULTS.agents_md_path,
+    claude_md_path:
+      opts.claudeMdPath ?? AGENTFILE_SETTING_DEFAULTS.claude_md_path,
+  };
+  const errors = agentDocSettingsErrors(docPaths);
+  if (errors.length > 0) throw new InitError(errors.join("\n"));
+  const codexError = codexAgentsPathError(
+    opts.tools ?? ["claude-code"],
+    docPaths.agents_md_path,
+  );
+  if (codexError) throw new InitError(codexError);
+  return docPaths;
 }
 
 function resolveInitWorkPolicy(opts: InitOptions): InitWorkPolicyPlan {
@@ -268,8 +298,9 @@ export function init(opts: InitOptions): InitResult {
       `refusing to init the home directory ${projectRoot}: its .anamnesis/ folder holds user settings (ANAMNESIS_HOME). Run init inside a project folder.`,
     );
   }
+  const docPaths = resolveInitDocPaths(opts);
   const workPolicy = resolveInitWorkPolicy(opts);
-  const agentfileSettings = initSettings(workPolicy);
+  const agentfileSettings = initSettings(workPolicy, docPaths);
 
   // 2. Load library.
   const rules = loadRulebook(libraryRoot);
@@ -608,7 +639,29 @@ export function init(opts: InitOptions): InitResult {
     registration,
     registrationError,
     workPolicyPlacement: workPolicy.placement,
+    personalPathsNotIgnored: personalPathsNotIgnored(projectRoot, docPaths),
   };
+}
+
+function personalPathsNotIgnored(
+  projectRoot: string,
+  docPaths: { agents_md_path: string; claude_md_path: string },
+): string[] {
+  const custom = [
+    ...new Set(
+      [docPaths.agents_md_path, docPaths.claude_md_path].filter(
+        (docPath) =>
+          docPath !== AGENTFILE_SETTING_DEFAULTS.agents_md_path &&
+          docPath !== AGENTFILE_SETTING_DEFAULTS.claude_md_path,
+      ),
+    ),
+  ];
+  if (custom.length === 0) return [];
+  return pathsNotIgnoredByGit(projectRoot, [
+    ...custom,
+    "Agentfile",
+    ".anamnesis/",
+  ]);
 }
 
 function initInstallEvidenceRecord(input: {

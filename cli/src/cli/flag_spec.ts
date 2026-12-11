@@ -40,7 +40,9 @@ const WORK_EVENT_FLAGS: CommandFlagSpec = {
 export const COMMAND_FLAGS: Readonly<Record<string, CommandFlagSpec>> = {
 	init: {
 		...LIBRARY_PROJECT,
+		"agents-md-path": V,
 		"allow-exec-adapters": B,
+		"claude-md-path": V,
 		"dry-run": B,
 		"enhance-docs": B,
 		monorepo: B,

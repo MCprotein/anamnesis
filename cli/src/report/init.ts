@@ -1,5 +1,6 @@
 import { type InitResult, summarizeChanges } from "../commands/init.js";
 import { InitWorkPolicyPlacement } from "../commands/init_work_policy.js";
+import { AGENTFILE_SETTING_DEFAULTS } from "../core/agentfile.js";
 import {
 	INIT_BLOCKED_STEP_LABEL,
 	initNextSteps,
@@ -155,6 +156,21 @@ function initNotes(
 		});
 	}
 	notes.push(workPolicyNote(result.workPolicyPlacement));
+	if (result.personalPathsNotIgnored.length > 0) {
+		notes.push({
+			chip: CHIP.warn,
+			topic: "personal paths",
+			detail: `not ignored by git: ${result.personalPathsNotIgnored.join(", ")}; add them to .git/info/exclude to keep them out of shared commits`,
+		});
+	}
+	if (usesCustomDocPaths(result)) {
+		notes.push({
+			chip: CHIP.warn,
+			topic: "shared .claude/",
+			detail:
+				"--allow-exec-adapters writes hooks, commands, and skills under .claude/ and registers hooks in .claude/settings.json; leave it off when those files are shared",
+		});
+	}
 	const ctx = result.contextBootstrap;
 	if (ctx) {
 		notes.push({
@@ -241,4 +257,14 @@ function workPolicyNote(placement: InitWorkPolicyPlacement): Finding {
 		topic: "work policy",
 		detail: WORK_POLICY_NOTE_DETAIL[placement],
 	};
+}
+
+function usesCustomDocPaths(result: InitResult): boolean {
+	const settings = result.agentfile.settings;
+	return (
+		(settings?.agents_md_path ?? AGENTFILE_SETTING_DEFAULTS.agents_md_path) !==
+			AGENTFILE_SETTING_DEFAULTS.agents_md_path ||
+		(settings?.claude_md_path ?? AGENTFILE_SETTING_DEFAULTS.claude_md_path) !==
+			AGENTFILE_SETTING_DEFAULTS.claude_md_path
+	);
 }

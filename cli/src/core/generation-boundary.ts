@@ -1,5 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { projectRenderSettings } from "./agent_doc_paths.js";
 
 interface BootstrapGenerationResult {
   writtenToDisk: boolean;
@@ -26,11 +27,12 @@ export function collectGenerationBoundaryStatus(
 ): GenerationBoundaryStatus {
   const root = path.resolve(projectRoot);
   const ontologyFiles = findOntologyYamlFiles(root);
-  const agentsPath = path.join(root, "AGENTS.md");
+  const settings = projectRenderSettings(root);
+  const agentsPath = path.join(root, settings.agents_md_path);
   const agentsText = fs.existsSync(agentsPath)
     ? fs.readFileSync(agentsPath, "utf8")
     : "";
-  const claudePath = path.join(root, "CLAUDE.md");
+  const claudePath = path.join(root, settings.claude_md_path);
   const claudeText = fs.existsSync(claudePath)
     ? fs.readFileSync(claudePath, "utf8")
     : "";
