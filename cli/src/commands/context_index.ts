@@ -526,7 +526,9 @@ function discoverContextSources(
       absPath,
       relPath: normalized,
       kind: sourceKind(normalized),
-      ...(agentRule ? { agentRule } : {}),
+      ...(agentRule || sources.get(normalized)?.agentRule === true
+        ? { agentRule: true }
+        : {}),
     });
   };
 

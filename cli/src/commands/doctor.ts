@@ -68,7 +68,10 @@ import {
   type WorkPolicyDoctorCode,
   workPolicyDoctorIssues,
 } from "./doctor_work_policy.js";
-import { agentfileRenderSettings } from "../core/agent_doc_paths.js";
+import {
+  agentfileDocPathProblems,
+  agentfileRenderSettings,
+} from "../core/agent_doc_paths.js";
 import { planClaudeMdEntrypoint } from "../adapters/claude-code/claude_md.js";
 import {
   findRelocatedRegions,
@@ -302,6 +305,16 @@ export function doctor(opts: DoctorOptions): DoctorResult {
     analyzeAgentConfigDamage({ projectRoot, manifest }).issues,
     issues,
   );
+  for (const problem of agentfileDocPathProblems(agentfile)) {
+    issues.push({
+      severity: "error",
+      code: "settings-invalid",
+      target: "Agentfile settings",
+      message: problem,
+      repair:
+        "Fix settings.agents_md_path / settings.claude_md_path (or tools) in the Agentfile; until then apply stops and other commands use AGENTS.md / CLAUDE.md.",
+    });
+  }
   addRelocatedRegionIssues(
     projectRoot,
     manifest,
@@ -309,6 +322,7 @@ export function doctor(opts: DoctorOptions): DoctorResult {
       ...renderActions,
       ...claudeEntrypointActions(agentfile, agentfileRenderSettings(agentfile)),
     ],
+    effectiveScopes(agentfile).map((scope) => scope.path),
     issues,
   );
   addSettingsIssues(projectRoot, manifest, renderActions, issues);
@@ -768,9 +782,15 @@ function addRelocatedRegionIssues(
   projectRoot: string,
   manifest: Manifest,
   actions: RenderAction[],
+  scopePaths: readonly string[],
   issues: DoctorIssue[],
 ): void {
-  for (const region of findRelocatedRegions({ projectRoot, manifest, actions })) {
+  for (const region of findRelocatedRegions({
+    projectRoot,
+    manifest,
+    actions,
+    scopePaths,
+  })) {
     if (region.state !== RelocatedRegionState.StillPresent) continue;
     issues.push({
       severity: "warning",

@@ -5,17 +5,8 @@ export type AgentDocSettingKey = (typeof AGENT_DOC_SETTING_KEYS)[number];
 
 export const CODEX_AGENTS_MD_PATH = "AGENTS.md";
 
-const RESERVED_DIRS = [
-  ".git",
-  ".claude",
-  ".codex",
-  ".cursor",
-  ".anamnesis/backups",
-  ".anamnesis/codex-instructions",
-  ".anamnesis/evidence",
-  ".anamnesis/handoff",
-  ".anamnesis/ontology",
-] as const;
+const RESERVED_DIRS = [".git", ".claude", ".codex", ".cursor"] as const;
+const ANAMNESIS_DIR = ".anamnesis";
 
 export function agentDocPathError(
   key: AgentDocSettingKey,
@@ -45,6 +36,10 @@ export function agentDocPathError(
   const reserved = RESERVED_DIRS.find((dir) => lower.startsWith(`${dir}/`));
   if (reserved) {
     return `${label} must not point inside ${reserved}/, which anamnesis or an agent tool manages: '${value}'`;
+  }
+  const segments = lower.split("/");
+  if (segments[0] === ANAMNESIS_DIR && segments.length > 2) {
+    return `${label} may name a file directly in ${ANAMNESIS_DIR}/ but not in its subfolders, which anamnesis manages: '${value}'`;
   }
   return undefined;
 }

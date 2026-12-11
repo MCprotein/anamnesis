@@ -4,6 +4,8 @@ import {
   readAgentfile,
 } from "./agentfile.js";
 import {
+  agentDocPathError,
+  agentDocSettingsErrors,
   CODEX_AGENTS_MD_PATH,
   codexAgentsPathMessage,
 } from "./agent_doc_path_validation.js";
@@ -16,11 +18,28 @@ export function agentfileRenderSettings(
   return {
     ontology_file:
       settings?.ontology_file ?? AGENTFILE_SETTING_DEFAULTS.ontology_file,
-    agents_md_path:
-      settings?.agents_md_path ?? AGENTFILE_SETTING_DEFAULTS.agents_md_path,
-    claude_md_path:
-      settings?.claude_md_path ?? AGENTFILE_SETTING_DEFAULTS.claude_md_path,
+    agents_md_path: safeDocPath(
+      "agents_md_path",
+      settings?.agents_md_path,
+      AGENTFILE_SETTING_DEFAULTS.agents_md_path,
+    ),
+    claude_md_path: safeDocPath(
+      "claude_md_path",
+      settings?.claude_md_path,
+      AGENTFILE_SETTING_DEFAULTS.claude_md_path,
+    ),
   };
+}
+
+export function agentfileDocPathProblems(agentfile: Agentfile): string[] {
+  const settings = agentfile.settings;
+  const problems = agentDocSettingsErrors(settings ?? {});
+  const codex = codexAgentsPathError(
+    agentfileTools(agentfile),
+    settings?.agents_md_path ?? AGENTFILE_SETTING_DEFAULTS.agents_md_path,
+  );
+  if (codex) problems.push(codex);
+  return problems;
 }
 
 export function projectRenderSettings(projectRoot: string): AgentfileSettings {
@@ -58,4 +77,13 @@ export function agentfileTools(agentfile: Agentfile): string[] {
     for (const tool of scope.overrides?.tools ?? []) tools.add(tool);
   }
   return [...tools];
+}
+
+function safeDocPath(
+  key: "agents_md_path" | "claude_md_path",
+  value: string | undefined,
+  fallback: string,
+): string {
+  if (value === undefined) return fallback;
+  return agentDocPathError(key, value) === undefined ? value : fallback;
 }

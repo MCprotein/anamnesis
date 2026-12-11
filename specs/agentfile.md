@@ -201,9 +201,11 @@ rulebook 이 `declined` 에 있는 fragment 를 매칭해도 **다시 제안하�
 
 - 프로젝트 루트 기준 상대 경로이고 `/`로 구분한다. `..`, 절대 경로, `./`로 시작하는 경로는 쓸 수 없다.
 - `.md`로 끝나야 한다.
-- `.git/`, `.claude/`, `.codex/`, `.cursor/`, `.anamnesis/{backups,codex-instructions,evidence,handoff,ontology}/` 아래는 쓸 수 없다.
+- `.git/`, `.claude/`, `.codex/`, `.cursor/` 아래는 쓸 수 없다. `.anamnesis/`는 바로 아래 파일만 쓸 수 있고 하위 폴더는 쓸 수 없다.
 - 두 값이 대소문자만 다르면 거부한다.
 - `tools`(scope override 포함)에 `codex`가 있으면 `agents_md_path`는 `AGENTS.md`여야 한다. Codex는 저장소 루트에서 작업 폴더까지의 `AGENTS.md`만 읽기 때문이다.
+
+규칙을 어기면 `init`과 `apply`는 오류로 멈춘다. `doctor`는 `settings-invalid` 오류로 보인다. 그 밖의 명령은 `AGENTS.md`와 `CLAUDE.md`를 쓴다.
 
 경로를 바꾼 뒤 `apply`를 실행하면 새 경로에 구역을 만든다. 옛 파일의 구역은
 지우지 않고, 어떤 블록을 손으로 지울지 출력한다. `doctor`도 같은 내용을

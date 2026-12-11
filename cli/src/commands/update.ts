@@ -108,9 +108,8 @@ import {
   type RelocatedRegion,
 } from "../core/relocated_regions.js";
 import {
+  agentfileDocPathProblems,
   agentfileRenderSettings,
-  agentfileTools,
-  codexAgentsPathError,
 } from "../core/agent_doc_paths.js";
 import {
   migrateAgentfile,
@@ -476,12 +475,11 @@ export function update(opts: UpdateOptions): UpdateResult {
     );
   }
   const agentfile = readAgentfile(projectRoot);
+  const docPathProblems = agentfileDocPathProblems(agentfile);
+  if (docPathProblems.length > 0) {
+    throw new UpdateError(docPathProblems.join("\n"));
+  }
   const renderSettings = agentfileRenderSettings(agentfile);
-  const codexPathError = codexAgentsPathError(
-    agentfileTools(agentfile),
-    renderSettings.agents_md_path,
-  );
-  if (codexPathError) throw new UpdateError(codexPathError);
 
   const privacyChanges = planWorkPromptPrivacy(
     projectRoot,
@@ -672,6 +670,7 @@ export function update(opts: UpdateOptions): UpdateResult {
     projectRoot,
     manifest,
     actions: dedupedActions,
+    scopePaths: perScope.map((scope) => scope.scopePath),
   });
   const nextManifest = forgetRemovedRelocatedRegions(
     planned.nextManifest,

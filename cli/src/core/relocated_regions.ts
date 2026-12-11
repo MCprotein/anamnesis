@@ -23,7 +23,9 @@ export function findRelocatedRegions(opts: {
   projectRoot: string;
   manifest: Manifest;
   actions: readonly RenderAction[];
+  scopePaths?: readonly string[];
 }): RelocatedRegion[] {
+  const scopePaths = opts.scopePaths ?? ["."];
   const planned = new Set<string>();
   const plannedFilesById = new Map<string, Set<string>>();
   for (const action of opts.actions) {
@@ -37,13 +39,16 @@ export function findRelocatedRegions(opts: {
   const relocated: RelocatedRegion[] = [];
   for (const entry of opts.manifest.regions) {
     if (planned.has(regionKey(entry.file, entry.region_id))) continue;
-    const newFiles = plannedFilesById.get(entry.region_id);
-    if (!newFiles || newFiles.size === 0) continue;
+    const oldScope = scopeOf(entry.file, scopePaths);
+    const newFiles = [...(plannedFilesById.get(entry.region_id) ?? [])]
+      .filter((file) => scopeOf(file, scopePaths) === oldScope)
+      .sort();
+    if (newFiles.length === 0) continue;
     relocated.push({
       regionId: entry.region_id,
       fragmentId: entry.fragment_id,
       oldFile: entry.file,
-      newFiles: [...newFiles].sort(),
+      newFiles,
       state: regionStillPresent(opts.projectRoot, entry.file, entry.region_id)
         ? RelocatedRegionState.StillPresent
         : RelocatedRegionState.AlreadyRemoved,
@@ -97,6 +102,15 @@ function regionStillPresent(
   } catch {
     return text.includes(`anamnesis:region id=${regionId} `);
   }
+}
+
+function scopeOf(file: string, scopePaths: readonly string[]): string {
+  let best = ".";
+  for (const scope of scopePaths) {
+    if (scope === "." || scope === "") continue;
+    if (file.startsWith(`${scope}/`) && scope.length > best.length) best = scope;
+  }
+  return best;
 }
 
 function regionKey(file: string, regionId: string): string {

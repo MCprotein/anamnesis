@@ -4,15 +4,14 @@ import * as path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { parseArgs } from "../cli/args.js";
 import { validateCommandFlags } from "../cli/flag_spec.js";
-import {
-  AgentfileParseError,
-  parseAgentfile,
-  readAgentfile,
-  stringifyAgentfile,
-} from "../core/agentfile.js";
-import { readManifest } from "../core/manifest.js";
+import { readAgentfile, stringifyAgentfile } from "../core/agentfile.js";
+import { type Manifest, readManifest } from "../core/manifest.js";
 import { findRegion } from "../core/regions.js";
-import { RelocatedRegionState } from "../core/relocated_regions.js";
+import {
+  findRelocatedRegions,
+  RelocatedRegionState,
+} from "../core/relocated_regions.js";
+import type { RenderAction } from "../core/render.js";
 import { doctor } from "./doctor.js";
 import { init, InitError } from "./init.js";
 import { status } from "./status.js";
@@ -170,6 +169,41 @@ describe("Agentfile agents_md_path / claude_md_path", () => {
       status: "pass",
       targets: [".anamnesis/AGENTS.md [region:anamnesis-base]"],
     });
+    const adapterTargets =
+      st.continuity.checks.find((check) => check.id === "adapter-surfaces")
+        ?.targets ?? [];
+    expect(adapterTargets.length).toBeGreaterThan(0);
+    expect(adapterTargets).not.toContain(
+      "CLAUDE.md [region:anamnesis-claude-code-entrypoint]",
+    );
+    expect(adapterTargets).not.toContain(
+      "CLAUDE.local.md [region:anamnesis-claude-code-entrypoint]",
+    );
+  });
+
+  it("keeps the default AGENTS.md and CLAUDE.md output when no path is set", () => {
+    init({
+      projectRoot: project,
+      libraryRoot: library,
+      dryRun: false,
+      allowExecAdapters: false,
+    });
+    const claude = read(project, "CLAUDE.md");
+    expect(claude).toContain("@AGENTS.md");
+    expect(claude).toContain("CLI-generated: `AGENTS.md`");
+    expect(findRegion(read(project, "AGENTS.md"), "anamnesis-base")).toBeDefined();
+    const again = update({
+      projectRoot: project,
+      libraryRoot: library,
+      apply: false,
+      allowExecAdapters: false,
+    });
+    expect(again.relocatedRegions).toEqual([]);
+    expect(
+      again.changes
+        .filter((change) => change.target === "region")
+        .every((change) => change.status === "noop"),
+    ).toBe(true);
   });
 
   it("apply reports regions left at the old path and never edits the old file", () => {
@@ -221,6 +255,18 @@ describe("Agentfile agents_md_path / claude_md_path", () => {
     ]);
 
     fs.writeFileSync(path.join(project, "AGENTS.md"), "# Shared agents\n");
+    const preview = update({
+      projectRoot: project,
+      libraryRoot: library,
+      apply: false,
+      allowExecAdapters: false,
+    });
+    expect(
+      preview.relocatedRegions
+        .filter((r) => r.oldFile === "AGENTS.md")
+        .map((r) => r.state),
+    ).toEqual([RelocatedRegionState.AlreadyRemoved, RelocatedRegionState.AlreadyRemoved]);
+    expect(readManifest(project).regions.filter((r) => r.file === "AGENTS.md")).toHaveLength(2);
     const cleaned = update({
       projectRoot: project,
       libraryRoot: library,
@@ -257,22 +303,29 @@ describe("Agentfile agents_md_path / claude_md_path", () => {
       allowExecAdapters: false,
     });
     setDocPaths(project, { agents_md_path: "AGENTS.personal.md" }, ["claude-code", "codex"]);
-    expect(() =>
+    let thrown: unknown;
+    try {
       update({
         projectRoot: project,
         libraryRoot: library,
         apply: false,
         allowExecAdapters: false,
-      }),
-    ).toThrow(/Codex loads project instructions only from AGENTS\.md/);
-    expect(() =>
-      update({
-        projectRoot: project,
-        libraryRoot: library,
-        apply: false,
-        allowExecAdapters: false,
-      }),
-    ).toThrow(UpdateError);
+      });
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(UpdateError);
+    expect((thrown as Error).message).toMatch(
+      /Codex loads project instructions only from AGENTS\.md/,
+    );
+    const doc = doctor({ projectRoot: project, libraryRoot: library });
+    expect(
+      doc.issues.find(
+        (issue) =>
+          issue.code === "settings-invalid" &&
+          issue.message.includes("tools include codex"),
+      ),
+    ).toMatchObject({ severity: "error" });
   });
 
   it("init accepts codex while agents_md_path stays AGENTS.md", () => {
@@ -297,9 +350,10 @@ describe("Agentfile agents_md_path / claude_md_path", () => {
     ["./AGENTS.md", "must be a normalized relative path"],
     ["notes/AGENTS.txt", "must name a Markdown file"],
     [".claude/AGENTS.md", "must not point inside .claude/"],
-    [".anamnesis/handoff/AGENTS.md", "must not point inside .anamnesis/handoff/"],
+    [".anamnesis/handoff/AGENTS.md", "not in its subfolders"],
+    [".anamnesis/work-inputs/AGENTS.md", "not in its subfolders"],
     ["", "must be a non-empty path"],
-  ])("rejects unsafe path %j in init and in the Agentfile", (value, message) => {
+  ])("rejects unsafe path %j in init, apply, and doctor", (value, message) => {
     expect(() =>
       init({
         projectRoot: project,
@@ -309,9 +363,86 @@ describe("Agentfile agents_md_path / claude_md_path", () => {
         agentsMdPath: value,
       }),
     ).toThrow(message);
-    const text = `version: 2\nproject:\n  name: x\ntools: [claude-code]\nfragments: []\nsettings:\n  claude_md_path: ${JSON.stringify(value)}\n`;
-    expect(() => parseAgentfile(text)).toThrow(AgentfileParseError);
-    expect(() => parseAgentfile(text)).toThrow(message);
+
+    init({
+      projectRoot: project,
+      libraryRoot: library,
+      dryRun: false,
+      allowExecAdapters: false,
+    });
+    setDocPaths(project, { claude_md_path: value });
+    expect(() =>
+      update({
+        projectRoot: project,
+        libraryRoot: library,
+        apply: false,
+        allowExecAdapters: false,
+      }),
+    ).toThrow(message);
+    const doc = doctor({ projectRoot: project, libraryRoot: library });
+    expect(
+      doc.issues.find(
+        (issue) => issue.code === "settings-invalid" && issue.message.includes(message),
+      ),
+    ).toMatchObject({ severity: "error" });
+    const st = status({ projectRoot: project, libraryRoot: library });
+    expect(
+      st.continuity.checks.find((check) => check.id === "project-memory"),
+    ).toMatchObject({
+      status: "pass",
+      targets: ["AGENTS.md [region:anamnesis-base]"],
+    });
+  });
+
+  it("accepts a file directly inside .anamnesis/", () => {
+    const result = init({
+      projectRoot: project,
+      libraryRoot: library,
+      dryRun: true,
+      allowExecAdapters: false,
+      agentsMdPath: ".anamnesis/AGENTS.md",
+    });
+    expect(result.agentfile.settings?.agents_md_path).toBe(".anamnesis/AGENTS.md");
+  });
+
+  it("matches moved regions only within the same monorepo scope", () => {
+    const hash = `sha256:${"0".repeat(64)}`;
+    const entry = (file: string, regionId: string) => ({
+      file,
+      region_id: regionId,
+      fragment_id: "base",
+      fragment_version: 1,
+      template_version: 1,
+      base_rendered_hash: hash,
+      last_applied_hash: hash,
+      current_user_hash: hash,
+    });
+    const manifest: Manifest = {
+      version: 1,
+      regions: [
+        entry("AGENTS.md", "anamnesis-base"),
+        entry("apps/api/AGENTS.md", "anamnesis-base"),
+      ],
+      files: [],
+    };
+    const action = (file: string): RenderAction => ({
+      kind: "region",
+      file,
+      regionId: "anamnesis-base",
+      fragmentId: "base",
+      fragmentVersion: 1,
+      content: "x",
+    });
+    const relocated = findRelocatedRegions({
+      projectRoot: project,
+      manifest,
+      actions: [action(".anamnesis/AGENTS.md"), action("apps/api/.anamnesis/AGENTS.md")],
+      scopePaths: [".", "apps/api"],
+    });
+    expect(relocated.map((r) => [r.oldFile, r.newFiles])).toEqual([
+      ["AGENTS.md", [".anamnesis/AGENTS.md"]],
+      ["apps/api/AGENTS.md", ["apps/api/.anamnesis/AGENTS.md"]],
+    ]);
   });
 
   it("rejects two paths that differ only by letter case", () => {

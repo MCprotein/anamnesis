@@ -618,6 +618,7 @@ export function status(opts: StatusOptions): StatusResult {
     projectRoot,
     tools: agentfile.tools,
     agentsMdPath: agentfileRenderSettings(agentfile).agents_md_path,
+    claudeMdPath: agentfileRenderSettings(agentfile).claude_md_path,
     entries,
     summary,
   });
@@ -741,10 +742,12 @@ function computeContinuityStatus(opts: {
   projectRoot: string;
   tools: Agentfile["tools"];
   agentsMdPath: string;
+  claudeMdPath: string;
   entries: EntryStatus[];
   summary: StatusResult["summary"];
 }): ContinuityStatus {
-  const { projectRoot, tools, agentsMdPath, entries, summary } = opts;
+  const { projectRoot, tools, agentsMdPath, claudeMdPath, entries, summary } =
+    opts;
   const checks: ContinuityCheck[] = [];
 
   const projectMemoryTargets = [`${agentsMdPath} [region:anamnesis-base]`];
@@ -810,7 +813,11 @@ function computeContinuityStatus(opts: {
     targets: activeHandoff.targets,
   });
 
-  const adapterTargets = adapterContinuityTargets(tools, projectRoot);
+  const adapterTargets = adapterContinuityTargets(
+    tools,
+    projectRoot,
+    claudeMdPath,
+  );
   const missingAdapterTargets = adapterTargets.filter(
     (target) => !targetClean(projectRoot, entries, target),
   );
@@ -956,11 +963,12 @@ function resolveProjectPath(projectRoot: string, rel: string): string | undefine
 function adapterContinuityTargets(
   tools: Agentfile["tools"],
   projectRoot: string,
+  claudeMdPath: string,
 ): string[] {
   const targets: string[] = [];
   if (tools.includes("claude-code")) {
     targets.push(
-      `CLAUDE.md [region:${CLAUDE_MD_REGION_ID}]`,
+      `${claudeMdPath} [region:${CLAUDE_MD_REGION_ID}]`,
       ".claude/hooks/inject-ontology.sh",
       ".claude/hooks/inject-handoff.sh",
       ".claude/hooks/handoff-reminder.sh",
