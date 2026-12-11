@@ -394,11 +394,13 @@ export function recordStopBlock(
 		turn: string | null;
 		full: boolean;
 		wake?: boolean;
+		count?: boolean;
 	},
 ): CheckpointSessionState {
 	const checked = input.full
 		? { ...recordCheckpoint(state, input), last_block_turn: input.turn }
 		: { ...state, last_block_turn: input.turn, last_rearm_at: input.now };
+	if (input.count === false) return checked;
 	// comment: a re-arm hold within the interval after progress is not a check without progress, so it must not reach max_unproductive.
 	// comment: the stop after a wake counts as the re-arm hold did before the wake marked the check due, so max_unproductive keeps its old pace.
 	if (

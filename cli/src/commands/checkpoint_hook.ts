@@ -332,6 +332,10 @@ export function handleCheckpointStop(
 			turn: turnKey,
 			full: !rearm,
 			wake: wakeDue,
+			// comment: before wakes marked the check due, the stop after an idle-paused wake was allowed without a count, so it stays uncounted.
+			count: !(
+				wakeDue && idleWakesPaused(current, progress, policy.max_idle_wakes)
+			),
 		});
 		writeState(session, {
 			...next,

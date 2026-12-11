@@ -209,7 +209,8 @@ Three points use the setting:
      `HEAD` and a hash of `git status --porcelain`;
    - `max_unproductive` held stops in a row showed no progress. A progress
      change resets this count. A PostToolBatch injection or a wake from
-     `checkpoint wait` does not count.
+     `checkpoint wait` does not count. The stop held after a wake counts
+     only with the same fingerprint (see below).
 
    The full check (the prompt text) runs at most once per interval. The
    PostToolBatch injection and the Stop full check share one "last
@@ -225,9 +226,11 @@ Three points use the setting:
    without a tool batch, `Stop` runs the full check, also with the same
    fingerprint. This hold counts toward `max_unproductive` like the re-arm
    hold that followed a wake before: only when the fingerprint is the same as
-   at the last hold. A check (injection or Stop full
-   check) and `checkpoint pause` clear `wake_due_at`. After the check, the
-   stop gets no second full check within the interval.
+   at the last hold. After a wake that reached the idle pause, the hold does
+   not count, because such a stop was allowed without a count before. The
+   hold sets the last checkpoint time to the stop time. A check (injection or
+   Stop full check) and `checkpoint pause` clear `wake_due_at`. After the
+   check, the stop gets no second full check within the interval.
 
    With the same fingerprint or within the interval, `wake_timer` on, and no
    live wait lock, the hook holds the stop with a one-line reason: the exact
@@ -353,7 +356,9 @@ Three points use the setting:
    - When the count reaches `max_idle_wakes` (default 6, about 2 hours at
      `PT20M`), the wake still marks the check as due, but the last line is
      "paused: no progress for N wakes" instead of the next command. While this
-     state lasts, `Stop` does not hold a stop to re-arm the timer. Progress
+     state lasts, `Stop` does not hold a stop to re-arm the timer. Only the
+     stop right after the pausing wake can be held once with the full check,
+     when no tool batch delivered the check text; it does not count. Progress
      ends the pause.
    - When the linked Work is closed or waits for the user, the wake prints no
      next command.

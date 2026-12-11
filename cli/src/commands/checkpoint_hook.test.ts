@@ -684,6 +684,35 @@ describe("checkpoint Stop", () => {
 		expect(sessionState(root)?.unproductive_count).toBe(before);
 	});
 
+	it("delivers the check once after an idle-paused wake without a count toward max_unproductive", async () => {
+		const { root, env } = fixture({
+			...stopOn,
+			interval: "PT20M",
+			max_idle_wakes: 1,
+		});
+		progressStop(root, env, "p1", "2026-12-01T01:00:00.000Z", "f1");
+		const before = sessionState(root)?.unproductive_count;
+		const woke = await wakeAt(
+			root,
+			env,
+			"2026-12-01T01:05:00.000Z",
+			"f1",
+			"PT5M",
+		);
+		expect(woke.status).toBe(CheckpointWaitStatus.WokeIdlePaused);
+		const held = progressStop(
+			root,
+			env,
+			"p2",
+			"2026-12-01T01:06:00.000Z",
+			"f1",
+		);
+		expect(held.reason).toBe(CheckpointStopReason.Blocked);
+		expect(held.block_reason).toContain("Check the rules.");
+		expect(sessionState(root)?.unproductive_count).toBe(before);
+		expect(sessionState(root)?.wake_due_at).toBeNull();
+	});
+
 	it("injects on a batch that only re-runs the wait and holds the report without later evidence", async () => {
 		const flagged = {
 			[CHECKPOINT_TOOL_TRACKING_FIELD]: true,
