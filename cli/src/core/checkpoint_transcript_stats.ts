@@ -18,6 +18,9 @@ const MAX_PENDING_STOPS = 256;
 const MAX_TRACKED_AGENTS = 4096;
 const MAX_NAME_LENGTH = 64;
 const NEWLINE = 0x0a;
+// comment: win32 has no O_NONBLOCK constant, so the flag is left out there.
+const TRANSCRIPT_OPEN_FLAGS =
+	fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0);
 
 // comment: only lines with one of these markers are parsed, so large lines such as tool output or request blobs cost a byte scan only.
 const LINE_MARKERS = [
@@ -266,11 +269,8 @@ export function collectTranscriptStats(
 	if (!transcript) return unavailable(TranscriptUnavailableReason.InvalidPath);
 	let fd: number;
 	try {
-		// comment: opening a FIFO for read blocks until a writer appears, so only a regular file is opened.
-		if (!fs.statSync(transcript).isFile()) {
-			return unavailable(TranscriptUnavailableReason.ReadFailed);
-		}
-		fd = fs.openSync(transcript, "r");
+		// comment: O_NONBLOCK keeps a FIFO open from waiting for a writer; fstat below then rejects anything but a regular file.
+		fd = fs.openSync(transcript, TRANSCRIPT_OPEN_FLAGS);
 	} catch {
 		return unavailable(TranscriptUnavailableReason.ReadFailed);
 	}
@@ -479,7 +479,7 @@ function foldToolUseResult(
 			.filter((item) => item.name === name)
 			.reduce((highest, item) => Math.max(highest, item.generation), 0);
 		state.teammates = boundAgents([
-			...state.teammates.filter((item) => item.name !== name || !item.ended),
+			...state.teammates,
 			{ name, agent_id: agentId, generation: generation + 1, ended: false },
 		]);
 		state.teammates_started += 1;

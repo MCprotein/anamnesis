@@ -110,12 +110,16 @@ function toolResult(
 	};
 }
 
-function spawnTeammate(name: string, useId: string): Record<string, unknown> {
+function spawnTeammate(
+	name: string,
+	useId: string,
+	agentId = `a${name}-0011`,
+): Record<string, unknown> {
 	return toolResult(useId, {
 		status: "teammate_spawned",
 		prompt: "PRIVATE prompt body",
-		agentId: `a${name}-0011`,
-		agent_id: `a${name}-0011`,
+		agentId,
+		agent_id: agentId,
 		teammate_id: `${name}@session-1`,
 		name,
 		team_name: "session-1",
@@ -401,6 +405,62 @@ describe("checkpoint transcript stats", () => {
 		const done = collect(fixture, "2026-12-16T00:40:00.000Z");
 		expect(done.teammates_ended).toBe(2);
 		expect(done.teammates_open).toEqual([]);
+	});
+
+	it("reopens an ended generation by id after the same name is spawned again", () => {
+		const fixture = setup();
+		append(fixture.transcript, [
+			spawnTeammate("alpha", "toolu_a1", "a1alpha"),
+			taskStopUse("toolu_s1", "alpha"),
+			taskStopOk("toolu_s1", "t1"),
+			spawnTeammate("alpha", "toolu_a2", "a2alpha"),
+			toolResult("toolu_send", {
+				pin: { id: "a1alpha", name: "alpha" },
+				resumedAgentId: "a1alpha",
+				success: true,
+			}),
+		]);
+		const reopened = collect(fixture);
+		expect(reopened.teammates_started).toBe(2);
+		expect(reopened.teammates_ended).toBe(0);
+		expect(reopened.teammates_open).toEqual(["alpha", "alpha"]);
+		append(fixture.transcript, [
+			userText(
+				'<teammate-message teammate_id="system">\n{"type":"teammate_terminated","message":"alpha has shut down."}\n</teammate-message>',
+			),
+		]);
+		const one = collect(fixture, "2026-12-16T00:20:00.000Z");
+		expect(one.teammates_ended).toBe(1);
+		expect(one.teammates_open).toEqual(["alpha"]);
+	});
+
+	it("counts one end when a teammate ends, is resumed, and ends again", () => {
+		const fixture = setup();
+		append(fixture.transcript, [
+			spawnTeammate("alpha", "toolu_a"),
+			taskStopUse("toolu_s1", "alpha"),
+			taskStopOk("toolu_s1", "t1"),
+		]);
+		expect(collect(fixture).teammates_ended).toBe(1);
+		append(fixture.transcript, [
+			toolResult("toolu_send", {
+				pin: { id: "aalpha-0011", name: "alpha" },
+				resumedAgentId: "aalpha-0011",
+				success: true,
+			}),
+		]);
+		const resumed = collect(fixture, "2026-12-16T00:20:00.000Z");
+		expect(resumed.teammates_ended).toBe(0);
+		expect(resumed.teammates_open).toEqual(["alpha"]);
+		append(fixture.transcript, [
+			userText(
+				'<teammate-message teammate_id="system">\n{"type":"teammate_terminated","message":"alpha has shut down."}\n</teammate-message>',
+			),
+		]);
+		const ended = collect(fixture, "2026-12-16T00:40:00.000Z");
+		expect(ended.teammates_started).toBe(1);
+		expect(ended.teammates_ended).toBe(1);
+		expect(ended.teammates_open).toEqual([]);
 	});
 
 	it("ends a teammate stopped by a name@team target", () => {
