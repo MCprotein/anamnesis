@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 // anamnesis Work safe-boundary hook for Claude Code PostToolBatch.
 //
-// Privacy boundary: tool input/output, transcripts, prompts, and arbitrary
-// fields never cross this adapter; only a derived checkpoint_only_batch flag is
-// sent for Bash commands. A batch containing a top-level agent_id is
-// a subagent-internal boundary and is ignored.
+// Privacy boundary: tool input/output, transcript content, prompts, and
+// arbitrary fields never cross this adapter; only a derived
+// checkpoint_only_batch flag is sent for Bash commands. The checkpoint CLI gets
+// the transcript path (never its content) and keeps only counts and agent
+// names. A batch containing a top-level agent_id is a subagent-internal
+// boundary and is ignored.
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -17,10 +19,18 @@ import {
   statSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
+import {
+  basename,
+  delimiter,
+  dirname,
+  isAbsolute,
+  join,
+  resolve,
+} from "node:path";
 
 const EVENT = "PostToolBatch";
 const MAX_STABLE_ID_LENGTH = 512;
+const MAX_TRANSCRIPT_PATH_LENGTH = 4096;
 const AGENTFILE_NAMES = [
   "Agentfile",
   "agentfile.yaml",
@@ -164,6 +174,21 @@ function checkpointOnlyBatch(payload) {
       );
     })
   );
+}
+
+// comment: only the main transcript of this session is accepted, so the CLI never reads another file.
+function sessionTranscriptPath(payload) {
+  const value = payload.transcript_path;
+  if (
+    typeof value !== "string" ||
+    value.length > MAX_TRANSCRIPT_PATH_LENGTH ||
+    /[\u0000-\u001f\u007f]/u.test(value) ||
+    !isAbsolute(value) ||
+    basename(value) !== `${payload.session_id}.jsonl`
+  ) {
+    return null;
+  }
+  return value;
 }
 
 function policyFiles(projectRoot) {
@@ -334,10 +359,14 @@ async function main() {
   const args = checkpointNeeded
     ? ["checkpoint", "hook-post-tool-batch", "--client", "claude-code"]
     : ["work", "hook-post-tool-use", "--client", "claude-code"];
+  const transcriptPath = checkpointNeeded
+    ? sessionTranscriptPath(payload)
+    : null;
   const forwarded = {
     ...envelope,
     events: workNeeded ? envelope.events : [],
     ...(checkpointNeeded ? { checkpoint_tool_tracking: true } : {}),
+    ...(transcriptPath ? { checkpoint_transcript_path: transcriptPath } : {}),
     ...(checkpointNeeded && checkpointOnlyBatch(payload)
       ? { checkpoint_only_batch: true }
       : {}),

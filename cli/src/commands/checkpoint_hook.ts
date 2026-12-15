@@ -40,6 +40,7 @@ import {
 	type WorkStateRoot,
 } from "../core/work_storage.js";
 import { sha256 } from "../util/hash.js";
+import { checkpointStatsBlock } from "./checkpoint_stats_block.js";
 import { workLocations } from "./work_command_input.js";
 import {
 	deriveWorkHookCursorId,
@@ -229,7 +230,10 @@ function evaluateBatchCheckpoint(
 		}
 		return {
 			status: CheckpointBatchStatus.Injected,
-			context: renderCheckpointContext(policy),
+			context: renderCheckpointContext(
+				policy,
+				statsBlock(session, payload, now),
+			),
 		};
 	} catch {
 		return unavailable;
@@ -294,8 +298,16 @@ export function handleCheckpointStop(
 				reason: reportHold,
 				block_reason:
 					reportHold === CheckpointStopReason.BriefingMissing
-						? renderBriefingReason(policy, sessionId)
-						: renderEvidenceReason(policy, sessionId),
+						? renderBriefingReason(
+								policy,
+								sessionId,
+								statsBlock(session, payload, now),
+							)
+						: renderEvidenceReason(
+								policy,
+								sessionId,
+								statsBlock(session, payload, now),
+							),
 			};
 		}
 		const ledgerHead = projection?.ledger_head ?? null;
@@ -350,7 +362,11 @@ export function handleCheckpointStop(
 				: CheckpointStopReason.Blocked,
 			block_reason: rearm
 				? renderRearmReason(sessionId)
-				: renderStopReason(policy, sessionId),
+				: renderStopReason(
+						policy,
+						sessionId,
+						statsBlock(session, payload, now),
+					),
 		};
 	} catch {
 		return allow(CheckpointStopReason.Unavailable);
@@ -366,6 +382,20 @@ function reportHoldReason(
 		return CheckpointStopReason.EvidenceMissing;
 	}
 	return null;
+}
+
+function statsBlock(
+	session: SessionContext,
+	payload: Record<string, unknown> | null,
+	now: string,
+): string {
+	return checkpointStatsBlock({
+		state_root: session.state.state_root,
+		key: session.key,
+		session_id: session.sessionId,
+		payload,
+		now,
+	});
 }
 
 function markToolUse(session: SessionContext, turn: string): void {
@@ -454,11 +484,19 @@ const BRIEFING_TAG_LINE = `Start it with a line that begins with ${CHECKPOINT_BR
 
 export const CHECKPOINT_BRIEFING_LINE = `Write the report in your reply to the user. ${BRIEFING_TAG_LINE}`;
 
-export function renderCheckpointContext(policy: CheckpointPolicy): string {
+function statsLines(stats: string | null): string[] {
+	return stats === null ? [] : [stats];
+}
+
+export function renderCheckpointContext(
+	policy: CheckpointPolicy,
+	stats: string | null = null,
+): string {
 	return [
 		`anamnesis checkpoint (every ${policy.interval}): the user set this check. Run it now and report the result to the user.`,
 		CHECKPOINT_RECHECK_LINE,
 		policy.prompt.trimEnd(),
+		...statsLines(stats),
 		CHECKPOINT_ITEMS_LINE,
 		CHECKPOINT_EVIDENCE_LINE,
 		`Write the report as visible text to the user before you continue the task. ${BRIEFING_TAG_LINE}`,
@@ -471,11 +509,13 @@ export function renderCheckpointContext(policy: CheckpointPolicy): string {
 export function renderStopReason(
 	policy: CheckpointPolicy,
 	sessionId: string | null,
+	stats: string | null = null,
 ): string {
 	return [
 		"anamnesis checkpoint (Stop): this stop is held once so you can check the work before you stop.",
 		CHECKPOINT_RECHECK_LINE,
 		policy.prompt.trimEnd(),
+		...statsLines(stats),
 		CHECKPOINT_ITEMS_LINE,
 		CHECKPOINT_EVIDENCE_LINE,
 		CHECKPOINT_SCOPE_LINE,
@@ -491,12 +531,14 @@ export const CHECKPOINT_REPORT_TOOLS_LINE =
 export function renderBriefingReason(
 	policy: CheckpointPolicy,
 	sessionId: string | null,
+	stats: string | null = null,
 ): string {
 	return [
 		"anamnesis checkpoint (Stop): your final reply has no checkpoint report for the user.",
 		`Write the report now as your final reply. ${BRIEFING_TAG_LINE}`,
 		CHECKPOINT_RECHECK_LINE,
 		policy.prompt.trimEnd(),
+		...statsLines(stats),
 		CHECKPOINT_ITEMS_LINE,
 		CHECKPOINT_EVIDENCE_LINE,
 		CHECKPOINT_SCOPE_LINE,
@@ -508,6 +550,7 @@ export function renderBriefingReason(
 export function renderEvidenceReason(
 	policy: CheckpointPolicy,
 	sessionId: string | null,
+	stats: string | null = null,
 ): string {
 	return [
 		"anamnesis checkpoint (Stop): you wrote the checkpoint report without any tool call after the checkpoint text.",
@@ -515,6 +558,7 @@ export function renderEvidenceReason(
 		CHECKPOINT_RECHECK_LINE,
 		CHECKPOINT_EVIDENCE_LINE,
 		policy.prompt.trimEnd(),
+		...statsLines(stats),
 		CHECKPOINT_ITEMS_LINE,
 		CHECKPOINT_SCOPE_LINE,
 		CHECKPOINT_REPORT_TOOLS_LINE,

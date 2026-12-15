@@ -2,9 +2,10 @@
 import { spawnSync } from "node:child_process";
 import { accessSync, constants, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, isAbsolute, join, resolve } from "node:path";
+import { basename, delimiter, isAbsolute, join, resolve } from "node:path";
 
 const MAX_STABLE_ID_LENGTH = 512;
+const MAX_TRANSCRIPT_PATH_LENGTH = 4096;
 const STOP_CONTINUE_ON = /(^|[\s{,])stop_continue\s*:\s*true\b/m;
 const QUESTION_MARK = /[?？]/u;
 const BRIEFING_MARKER =
@@ -135,6 +136,21 @@ function hasBriefingMarker(message) {
   return false;
 }
 
+// comment: only the main transcript of this session is accepted, so the CLI never reads another file; its content stays out of this envelope.
+function sessionTranscriptPath(payload) {
+  const value = payload.transcript_path;
+  if (
+    typeof value !== "string" ||
+    value.length > MAX_TRANSCRIPT_PATH_LENGTH ||
+    /[\u0000-\u001f\u007f]/u.test(value) ||
+    !isAbsolute(value) ||
+    basename(value) !== `${payload.session_id}.jsonl`
+  ) {
+    return null;
+  }
+  return value;
+}
+
 function childEnv() {
   const env = { ...process.env, NO_COLOR: "1" };
   delete env.FORCE_COLOR;
@@ -155,6 +171,7 @@ async function main() {
   );
   const executable = findExecutable(trustedExecutableRoot());
   if (!executable) return;
+  const transcriptPath = sessionTranscriptPath(payload);
   const envelope = {
     session_id: payload.session_id,
     ...(validStableId(payload.prompt_id) ? { prompt_id: payload.prompt_id } : {}),
@@ -163,6 +180,7 @@ async function main() {
     ...(typeof payload.last_assistant_message === "string"
       ? { briefing_present: hasBriefingMarker(payload.last_assistant_message) }
       : {}),
+    ...(transcriptPath ? { checkpoint_transcript_path: transcriptPath } : {}),
   };
   const result = spawnSync(
     executable,

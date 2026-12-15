@@ -427,6 +427,70 @@ describe("executableHookRenderer (claude-code)", () => {
     }
   });
 
+  it("sends the checkpoint CLI only this session's transcript path, never the content", () => {
+    const projectRoot = tmpDir();
+    const home = tmpDir();
+    const shimPath = path.join(projectRoot, "anamnesis-shim.mjs");
+    const seen = path.join(projectRoot, "seen.json");
+    fs.writeFileSync(
+      shimPath,
+      [
+        "#!/usr/bin/env node",
+        "import { writeFileSync } from 'node:fs';",
+        "const chunks = [];",
+        "for await (const chunk of process.stdin) chunks.push(chunk);",
+        `writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ args: process.argv.slice(2), input: JSON.parse(Buffer.concat(chunks).toString('utf8')) }));`,
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    fs.chmodSync(shimPath, 0o755);
+    const hook = repoPath("base/adapters/claude-code/hooks/work-post-tool-batch.mjs");
+    const own = path.join(projectRoot, "projects", "session-t.jsonl");
+    const forwarded = (transcriptPath: unknown) => {
+      fs.rmSync(seen, { force: true });
+      const result = spawnSync(process.execPath, [hook], {
+        cwd: projectRoot,
+        env: { ...process.env, ANAMNESIS_BIN: shimPath, ANAMNESIS_HOME: home },
+        input: `${JSON.stringify({
+          cwd: projectRoot,
+          session_id: "session-t",
+          prompt_id: "prompt-t",
+          transcript_path: transcriptPath,
+          tool_calls: [{ tool_name: "Edit", tool_use_id: "edit-1", tool_input: "PRIVATE" }],
+        })}\n`,
+        encoding: "utf8",
+      });
+      expect(result.status, result.stderr).toBe(0);
+      return JSON.parse(fs.readFileSync(seen, "utf8")) as {
+        args: string[];
+        input: Record<string, unknown>;
+      };
+    };
+    const workOnly = forwarded(own);
+    expect(workOnly.args).toEqual(["work", "hook-post-tool-use", "--client", "claude-code"]);
+    expect(JSON.stringify(workOnly.input)).not.toContain("jsonl");
+    fs.writeFileSync(path.join(home, "settings.yaml"), "checkpoint:\n  prompt: Check now.\n");
+    const checkpoint = forwarded(own);
+    expect(checkpoint.args).toEqual([
+      "checkpoint",
+      "hook-post-tool-batch",
+      "--client",
+      "claude-code",
+    ]);
+    expect(checkpoint.input.checkpoint_transcript_path).toBe(own);
+    expect(JSON.stringify(checkpoint.input)).not.toContain("PRIVATE");
+    for (const rejected of [
+      "projects/session-t.jsonl",
+      path.join(projectRoot, "other.jsonl"),
+      path.join(projectRoot, "session-t.jsonl.bak"),
+      `${projectRoot}/a\nb/session-t.jsonl`,
+      42,
+    ]) {
+      expect(forwarded(rejected).input).not.toHaveProperty("checkpoint_transcript_path");
+    }
+  });
+
   it("runs the checkpoint CLI on the next batch after a wake marks the check due", () => {
     const projectRoot = tmpDir();
     const home = tmpDir();
@@ -1801,6 +1865,21 @@ describe("work-checkpoint-stop.mjs (claude-code)", () => {
       encoding: "utf8",
     });
   }
+
+  it("forwards only this session's transcript path to the Stop CLI", () => {
+    const fixture = setup("checkpoint:\n  stop_continue: true\n");
+    const own = "/home/user/.claude/projects/p/session-s.jsonl";
+    expect(run(fixture, { transcript_path: own }).status).toBe(0);
+    const forwarded = JSON.parse(fs.readFileSync(fixture.marker, "utf8"));
+    expect(forwarded.checkpoint_transcript_path).toBe(own);
+    expect(JSON.stringify(forwarded)).not.toContain("PRIVATE");
+    expect(
+      run(fixture, { transcript_path: "/home/user/other.jsonl" }).status,
+    ).toBe(0);
+    expect(
+      JSON.parse(fs.readFileSync(fixture.marker, "utf8")),
+    ).not.toHaveProperty("checkpoint_transcript_path");
+  });
 
   it("emits a block decision from the CLI reason and forwards no message text", () => {
     const fixture = setup("checkpoint:\n  stop_continue: true\n");
