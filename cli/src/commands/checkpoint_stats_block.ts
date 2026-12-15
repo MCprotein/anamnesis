@@ -42,18 +42,22 @@ export function renderCheckpointStats(stats: TranscriptStats): string {
 	if (stats.status === TranscriptStatsStatus.Unavailable) {
 		return renderNotChecked(stats.reason ?? "transcript not readable");
 	}
+	const note = stats.note ? [`- Note: ${stats.note}.`] : [];
 	if (stats.status === TranscriptStatsStatus.CatchingUp) {
-		return renderNotChecked(
-			`reading the transcript: ${megabytes(stats.read_bytes)} of ${megabytes(stats.total_bytes)} MB; the next check continues`,
-		);
+		return [
+			renderNotChecked(
+				`reading the transcript: ${megabytes(stats.read_bytes)} of ${megabytes(stats.total_bytes)} MB; the next check continues`,
+			),
+			...note,
+		].join("\n");
 	}
-	const open = stats.teammates_open.map(displayName);
+	const open = groupNames(stats.teammates_open.map(displayName));
 	const listed = open.slice(0, MAX_LISTED_NAMES);
 	const more = open.length - listed.length;
 	const openText =
-		open.length === 0
+		stats.teammates_open.length === 0
 			? "No end record: 0."
-			: `No end record: ${open.length}: ${listed.join(", ")}${more > 0 ? ` (+${more} more)` : ""}. ${CHECKPOINT_NO_END_RECORD_LINE}`;
+			: `No end record: ${stats.teammates_open.length}: ${listed.join(", ")}${more > 0 ? ` (+${more} more)` : ""}. ${CHECKPOINT_NO_END_RECORD_LINE}`;
 	const stops = stats.stop_results;
 	return [
 		CHECKPOINT_STATS_HEADER,
@@ -61,7 +65,16 @@ export function renderCheckpointStats(stats: TranscriptStats): string {
 		`- Background subagents started: ${stats.subagents_started}. Finished: ${stats.subagents_ended}.`,
 		`- TaskStop results: stopped ${stops.stopped}, no task found ${stops.no_task}, not running ${stops.not_running}, other errors ${stops.other_error}.`,
 		`- Cache hit rate (lead only): since last check${stats.since_at ? ` (${stats.since_at})` : " (first check, whole session)"} ${hitRate(stats.since)}, whole session ${hitRate(stats.session)}.`,
+		...note,
 	].join("\n");
+}
+
+function groupNames(names: string[]): string[] {
+	const counts = new Map<string, number>();
+	for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
+	return [...counts].map(([name, count]) =>
+		count > 1 ? `${name} ×${count}` : name,
+	);
 }
 
 function renderNotChecked(reason: string): string {

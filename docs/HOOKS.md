@@ -449,14 +449,22 @@ Cost and limits:
 - It parses only lines that contain a marker (`"usage"`, `teammate_spawned`,
   `TaskStop`, `<task-notification>`, and a few more). It stops a line read at
   a partial last line and keeps it for the next check.
+- It skips a single line longer than 4 MB (for example a large tool output)
+  and does not parse it. The token usage on a skipped line is not counted.
+  When the skip continues past the end of one check, the next check skips to
+  the end of that line first.
 - One check reads for at most 400 ms or 128 MB. A larger backlog (for
   example a long session at the first check after an update) is read over
   several checks; until then each line says "not checked (reading the
   transcript: X of Y MB; the next check continues)". Measured on a 311 MB
   transcript: about 400 ms each for 2 checks, then 220 ms.
-- When the path is missing or not accepted, the file cannot be read, or the
-  file was replaced or became shorter (counting starts again), the block says
-  "not checked (<reason>)". The checkpoint text is still sent.
+- When the path is missing or not accepted, or the file is not a regular file
+  or cannot be read, the block says "not checked (<reason>)". The checkpoint
+  text is still sent.
+- When the file was replaced (new inode) or became shorter, the CLI counts
+  again from the start in the same check. The block shows the new counts and
+  one more line: "Note: transcript was replaced; counted again from the
+  start."
 
 ### Example: turn off the timer and Stop holds for a short time
 

@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -6,6 +7,8 @@ import {
 	acceptedTranscriptPath,
 	collectTranscriptStats,
 	readTranscriptStatsState,
+	type TranscriptStats,
+	TranscriptStatsNote,
 	TranscriptStatsStatus,
 	TranscriptUnavailableReason,
 	transcriptStatsPath,
@@ -41,8 +44,13 @@ function append(file: string, records: unknown[]): void {
 function collect(
 	fixture: { stateRoot: string; transcript: string },
 	now = "2026-12-16T00:00:00.000Z",
-	extra: { max_bytes?: number; transcript_path?: unknown } = {},
-) {
+	extra: {
+		max_bytes?: number;
+		transcript_path?: unknown;
+		budget_ms?: number;
+		clock?: () => number;
+	} = {},
+): TranscriptStats {
 	return collectTranscriptStats({
 		state_root: fixture.stateRoot,
 		key: KEY,
@@ -325,16 +333,150 @@ describe("checkpoint transcript stats", () => {
 			assistant("msg_9", { input: 0, read: 4, create: 0 }),
 		]);
 		const replaced = collect(fixture, "2026-12-16T00:20:00.000Z");
-		expect(replaced.status).toBe(TranscriptStatsStatus.Unavailable);
-		expect(replaced.reason).toBe(TranscriptUnavailableReason.Restarted);
-		const next = collect(fixture, "2026-12-16T00:40:00.000Z");
-		expect(next.status).toBe(TranscriptStatsStatus.Ready);
-		expect(next.session).toEqual({
+		expect(replaced.status).toBe(TranscriptStatsStatus.Ready);
+		expect(replaced.reason).toBeNull();
+		expect(replaced.note).toBe(TranscriptStatsNote.Restarted);
+		expect(replaced.session).toEqual({
 			input: 0,
 			cache_read: 4,
 			cache_creation: 0,
 		});
+		const next = collect(fixture, "2026-12-16T00:40:00.000Z");
+		expect(next.status).toBe(TranscriptStatsStatus.Ready);
+		expect(next.note).toBeNull();
+		expect(next.session).toEqual(replaced.session);
+		expect(next.since_at).toBe("2026-12-16T00:20:00.000Z");
 	});
+
+	it("counts again from the start in the same check when the inode changes", () => {
+		const fixture = setup();
+		append(fixture.transcript, [
+			assistant("msg_1", { input: 1, read: 1, create: 0 }),
+		]);
+		collect(fixture);
+		const oldIno = fs.statSync(fixture.transcript).ino;
+		const swap = `${fixture.transcript}.new`;
+		fs.writeFileSync(swap, "");
+		append(swap, [
+			assistant("msg_7", { input: 0, read: 5, create: 0 }),
+			assistant("msg_8", { input: 0, read: 6, create: 0 }),
+		]);
+		fs.renameSync(swap, fixture.transcript);
+		expect(fs.statSync(fixture.transcript).ino).not.toBe(oldIno);
+		const replaced = collect(fixture, "2026-12-16T00:20:00.000Z");
+		expect(replaced.status).toBe(TranscriptStatsStatus.Ready);
+		expect(replaced.note).toBe(TranscriptStatsNote.Restarted);
+		expect(replaced.session).toEqual({
+			input: 0,
+			cache_read: 11,
+			cache_creation: 0,
+		});
+	});
+
+	it("keeps an earlier open generation when a name is spawned again and counts real end events", () => {
+		const fixture = setup();
+		append(fixture.transcript, [
+			spawnTeammate("alpha", "toolu_a"),
+			spawnTeammate("alpha", "toolu_a2"),
+		]);
+		const both = collect(fixture);
+		expect(both.teammates_started).toBe(2);
+		expect(both.teammates_ended).toBe(0);
+		expect(both.teammates_open).toEqual(["alpha", "alpha"]);
+		append(fixture.transcript, [
+			taskStopUse("toolu_s1", "alpha@session-1"),
+			taskStopOk("toolu_s1", "t1"),
+		]);
+		const one = collect(fixture, "2026-12-16T00:20:00.000Z");
+		expect(one.teammates_ended).toBe(1);
+		expect(one.teammates_open).toEqual(["alpha"]);
+		append(fixture.transcript, [
+			userText(
+				'<teammate-message teammate_id="system">\n{"type":"teammate_terminated","message":"alpha has shut down."}\n</teammate-message>',
+			),
+			userText(
+				'<teammate-message teammate_id="system">\n{"type":"teammate_terminated","message":"alpha has shut down."}\n</teammate-message>',
+			),
+		]);
+		const done = collect(fixture, "2026-12-16T00:40:00.000Z");
+		expect(done.teammates_ended).toBe(2);
+		expect(done.teammates_open).toEqual([]);
+	});
+
+	it("ends a teammate stopped by a name@team target", () => {
+		const fixture = setup();
+		append(fixture.transcript, [
+			spawnTeammate("worker", "toolu_w"),
+			spawnTeammate("other", "toolu_o"),
+			taskStopUse("toolu_s1", "worker@session-1"),
+			taskStopOk("toolu_s1", "t1"),
+		]);
+		const stats = collect(fixture);
+		expect(stats.teammates_ended).toBe(1);
+		expect(stats.teammates_open).toEqual(["other"]);
+	});
+
+	it("skips a line longer than one 4 MB chunk, also when the skip continues into the next check", () => {
+		const fixture = setup();
+		append(fixture.transcript, [
+			assistant("msg_1", { input: 1, read: 1, create: 0 }),
+			assistant(
+				"msg_huge",
+				{ input: 1000, read: 1000, create: 0 },
+				[{ type: "text", text: "x".repeat(9 * 1024 * 1024) }],
+			),
+			assistant("msg_3", { input: 2, read: 2, create: 0 }),
+		]);
+		const first = collect(fixture, "2026-12-16T00:00:00.000Z", {
+			max_bytes: 5 * 1024 * 1024,
+		});
+		expect(first.status).toBe(TranscriptStatsStatus.CatchingUp);
+		expect(readTranscriptStatsState(fixture.stateRoot, KEY)?.skip_to_newline).toBe(
+			true,
+		);
+		const second = collect(fixture, "2026-12-16T00:20:00.000Z");
+		expect(second.status).toBe(TranscriptStatsStatus.Ready);
+		expect(second.session).toEqual({
+			input: 3,
+			cache_read: 3,
+			cache_creation: 0,
+		});
+		expect(readTranscriptStatsState(fixture.stateRoot, KEY)?.skip_to_newline).toBe(
+			false,
+		);
+	});
+
+	it("stops at the time budget and continues on the next check", () => {
+		const fixture = setup();
+		append(fixture.transcript, [
+			assistant("msg_1", { input: 1, read: 1, create: 0 }),
+		]);
+		let now = 0;
+		const slow = collect(fixture, "2026-12-16T00:00:00.000Z", {
+			budget_ms: 400,
+			clock: () => {
+				now += 500;
+				return now;
+			},
+		});
+		expect(slow.status).toBe(TranscriptStatsStatus.CatchingUp);
+		expect(slow.read_bytes).toBe(0);
+		const next = collect(fixture, "2026-12-16T00:20:00.000Z");
+		expect(next.status).toBe(TranscriptStatsStatus.Ready);
+		expect(next.session.cache_read).toBe(1);
+	});
+
+	it.skipIf(process.platform === "win32")(
+		"does not open a FIFO at the transcript path",
+		() => {
+			const fixture = setup();
+			fs.rmSync(fixture.transcript);
+			execFileSync("mkfifo", [fixture.transcript]);
+			const stats = collect(fixture);
+			expect(stats.status).toBe(TranscriptStatsStatus.Unavailable);
+			expect(stats.reason).toBe(TranscriptUnavailableReason.ReadFailed);
+		},
+	);
 
 	it("keeps offset and totals together when an older writer wins the last write", () => {
 		const fixture = setup();

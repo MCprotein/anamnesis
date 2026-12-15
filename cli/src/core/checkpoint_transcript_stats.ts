@@ -54,10 +54,15 @@ export const TranscriptUnavailableReason = {
 	NoPath: "no transcript path",
 	InvalidPath: "transcript path not accepted",
 	ReadFailed: "transcript not readable",
-	Restarted: "transcript was replaced; counting starts again",
 } as const;
 export type TranscriptUnavailableReason =
 	(typeof TranscriptUnavailableReason)[keyof typeof TranscriptUnavailableReason];
+
+export const TranscriptStatsNote = {
+	Restarted: "transcript was replaced; counted again from the start",
+} as const;
+export type TranscriptStatsNote =
+	(typeof TranscriptStatsNote)[keyof typeof TranscriptStatsNote];
 
 const usageTotalsSchema = z
 	.object({
@@ -110,6 +115,7 @@ const transcriptStatsStateSchema = z
 		recent_message_ids: z.array(z.string()),
 		teammates: z.array(teammateSchema),
 		teammates_started: z.number().int().nonnegative(),
+		teammates_ended: z.number().int().nonnegative(),
 		subagents: z.array(subagentSchema),
 		subagents_started: z.number().int().nonnegative(),
 		pending_stops: z.array(
@@ -124,6 +130,7 @@ export type TranscriptStatsState = z.infer<typeof transcriptStatsStateSchema>;
 export interface TranscriptStats {
 	status: TranscriptStatsStatus;
 	reason: TranscriptUnavailableReason | null;
+	note: TranscriptStatsNote | null;
 	read_bytes: number;
 	total_bytes: number;
 	teammates_started: number;
@@ -219,6 +226,7 @@ function newState(pathHash: string, ino: number): TranscriptStatsState {
 		recent_message_ids: [],
 		teammates: [],
 		teammates_started: 0,
+		teammates_ended: 0,
 		subagents: [],
 		subagents_started: 0,
 		pending_stops: [],
@@ -230,6 +238,7 @@ function unavailable(reason: TranscriptUnavailableReason): TranscriptStats {
 	return {
 		status: TranscriptStatsStatus.Unavailable,
 		reason,
+		note: null,
 		read_bytes: 0,
 		total_bytes: 0,
 		teammates_started: 0,
@@ -257,6 +266,10 @@ export function collectTranscriptStats(
 	if (!transcript) return unavailable(TranscriptUnavailableReason.InvalidPath);
 	let fd: number;
 	try {
+		// comment: opening a FIFO for read blocks until a writer appears, so only a regular file is opened.
+		if (!fs.statSync(transcript).isFile()) {
+			return unavailable(TranscriptUnavailableReason.ReadFailed);
+		}
 		fd = fs.openSync(transcript, "r");
 	} catch {
 		return unavailable(TranscriptUnavailableReason.ReadFailed);
@@ -278,18 +291,15 @@ export function collectTranscriptStats(
 		const caughtUp = !read.stopped_early;
 		const totals = state.usage;
 		const result: TranscriptStats = {
-			status: restarted
-				? TranscriptStatsStatus.Unavailable
-				: caughtUp
-					? TranscriptStatsStatus.Ready
-					: TranscriptStatsStatus.CatchingUp,
-			reason: restarted ? TranscriptUnavailableReason.Restarted : null,
+			status: caughtUp
+				? TranscriptStatsStatus.Ready
+				: TranscriptStatsStatus.CatchingUp,
+			reason: null,
+			note: restarted ? TranscriptStatsNote.Restarted : null,
 			read_bytes: state.offset,
 			total_bytes: stat.size,
 			teammates_started: state.teammates_started,
-			teammates_ended:
-				state.teammates_started -
-				state.teammates.filter((item) => !item.ended).length,
+			teammates_ended: state.teammates_ended,
 			teammates_open: state.teammates
 				.filter((item) => !item.ended)
 				.map((item) => item.name),
@@ -300,10 +310,9 @@ export function collectTranscriptStats(
 			since: subtractUsage(totals, state.baseline),
 			since_at: state.baseline_at,
 		};
-		const next =
-			caughtUp && !restarted
-				? { ...state, baseline: { ...totals }, baseline_at: input.now }
-				: state;
+		const next = caughtUp
+			? { ...state, baseline: { ...totals }, baseline_at: input.now }
+			: state;
 		writeTranscriptStatsState(input.state_root, input.key, next);
 		return result;
 	} catch {
@@ -466,15 +475,12 @@ function foldToolUseResult(
 	if (status === "teammate_spawned") {
 		const name = stringValue(result.name);
 		if (!name) return;
-		const previous = state.teammates.find((item) => item.name === name);
+		const generation = state.teammates
+			.filter((item) => item.name === name)
+			.reduce((highest, item) => Math.max(highest, item.generation), 0);
 		state.teammates = boundAgents([
-			...state.teammates.filter((item) => item.name !== name),
-			{
-				name,
-				agent_id: agentId,
-				generation: (previous?.generation ?? 0) + 1,
-				ended: false,
-			},
+			...state.teammates.filter((item) => item.name !== name || !item.ended),
+			{ name, agent_id: agentId, generation: generation + 1, ended: false },
 		]);
 		state.teammates_started += 1;
 		return;
@@ -508,11 +514,41 @@ function reopenAgent(
 		subagent.ended = false;
 		return;
 	}
-	const teammate = state.teammates.find(
-		(item) =>
-			item.agent_id === agentId || (name !== null && item.name === name),
+	const teammate = findTeammate(
+		state,
+		(item) => item.agent_id === agentId,
+		(item) => name !== null && item.name === name,
+		true,
 	);
-	if (teammate) teammate.ended = false;
+	if (teammate) markTeammate(state, teammate, false);
+}
+
+type Teammate = TranscriptStatsState["teammates"][number];
+
+function findTeammate(
+	state: TranscriptStatsState,
+	byId: (item: Teammate) => boolean,
+	byName: (item: Teammate) => boolean,
+	preferEnded: boolean,
+): Teammate | undefined {
+	const idMatches = state.teammates.filter(byId);
+	const matches =
+		idMatches.length > 0 ? idMatches : state.teammates.filter(byName);
+	const preferred = matches.filter((item) => item.ended === preferEnded);
+	return preferred.at(-1) ?? matches.at(-1);
+}
+
+function markTeammate(
+	state: TranscriptStatsState,
+	teammate: Teammate,
+	ended: boolean,
+): void {
+	if (teammate.ended === ended) return;
+	teammate.ended = ended;
+	state.teammates_ended = Math.max(
+		0,
+		state.teammates_ended + (ended ? 1 : -1),
+	);
 }
 
 function foldStopResult(
@@ -568,14 +604,14 @@ function setAgentEnded(
 	target: string,
 	ended: boolean,
 ): void {
-	const teammate = state.teammates.find(
-		(item) =>
-			item.name === target ||
-			item.agent_id === target ||
-			target.startsWith(`${item.name}@`),
+	const teammate = findTeammate(
+		state,
+		(item) => item.agent_id === target,
+		(item) => item.name === target || target.startsWith(`${item.name}@`),
+		!ended,
 	);
 	if (teammate) {
-		teammate.ended = ended;
+		markTeammate(state, teammate, ended);
 		return;
 	}
 	const subagent = state.subagents.find(

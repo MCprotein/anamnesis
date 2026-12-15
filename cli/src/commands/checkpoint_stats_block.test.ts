@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	type TranscriptStats,
+	TranscriptStatsNote,
 	TranscriptStatsStatus,
 } from "../core/checkpoint_transcript_stats.js";
 import {
@@ -13,6 +14,7 @@ function stats(overrides: Partial<TranscriptStats>): TranscriptStats {
 	return {
 		status: TranscriptStatsStatus.Ready,
 		reason: null,
+		note: null,
 		read_bytes: 0,
 		total_bytes: 0,
 		teammates_started: 0,
@@ -39,6 +41,20 @@ describe("checkpoint stats block", () => {
 		expect(text).toContain("No end record: 45: badname, w1,");
 		expect(text).toContain("w39 (+5 more).");
 		expect(text).not.toContain("w40");
+	});
+
+	it("shows a name spawned again without an end once with a count and adds the replaced note", () => {
+		const text = renderCheckpointStats(
+			stats({
+				teammates_started: 3,
+				teammates_open: ["alpha", "beta", "alpha"],
+				note: TranscriptStatsNote.Restarted,
+			}),
+		);
+		expect(text).toContain("No end record: 3: alpha ×2, beta.");
+		expect(text.split("\n").at(-1)).toBe(
+			"- Note: transcript was replaced; counted again from the start.",
+		);
 	});
 
 	it("writes not checked for a zero denominator, catching up, and an unreadable transcript", () => {

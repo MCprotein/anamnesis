@@ -1,12 +1,11 @@
 #!/usr/bin/env node
 // anamnesis Work safe-boundary hook for Claude Code PostToolBatch.
 //
-// Privacy boundary: tool input/output, transcript content, prompts, and
-// arbitrary fields never cross this adapter; only a derived
-// checkpoint_only_batch flag is sent for Bash commands. The checkpoint CLI gets
-// the transcript path (never its content) and keeps only counts and agent
-// names. A batch containing a top-level agent_id is a subagent-internal
-// boundary and is ignored.
+// Privacy boundary: tool input/output, transcripts, prompts, and arbitrary
+// fields never cross this adapter; only a derived checkpoint_only_batch flag is
+// sent for Bash commands. A batch containing a top-level agent_id is
+// a subagent-internal boundary and is ignored.
+// comment: the checkpoint CLI gets only the transcript path, never its content.
 
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
