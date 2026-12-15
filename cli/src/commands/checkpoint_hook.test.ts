@@ -34,6 +34,11 @@ import {
 	handleCheckpointStop,
 } from "./checkpoint_hook.js";
 import {
+	CHECKPOINT_NO_END_RECORD_LINE,
+	CHECKPOINT_STATS_HEADER,
+	CHECKPOINT_TRANSCRIPT_PATH_FIELD,
+} from "./checkpoint_stats_block.js";
+import {
 	closeWork,
 	createWork,
 	transitionWork,
@@ -232,6 +237,9 @@ describe("checkpoint PostToolBatch", () => {
 				"Re-check the current state with tools. Base every answer on what you find now, not on an earlier answer.",
 				"Check the rules.",
 				"Report the status.",
+				CHECKPOINT_STATS_HEADER,
+				"- Teammates, subagents, TaskStop results: not checked (no transcript path).",
+				"- Cache hit rate: not checked (no transcript path).",
 				CHECKPOINT_ITEMS_LINE,
 				CHECKPOINT_EVIDENCE_LINE,
 				"Write the report as visible text to the user before you continue the task. Start it with a line that begins with [checkpoint]. Keep that tag as it is and write the rest in the user's language.",
@@ -307,10 +315,114 @@ describe("checkpoint PostToolBatch", () => {
 		expect(result.checkpoint).toBe(CheckpointBatchStatus.Unavailable);
 		expect(result.context).toBeNull();
 	});
+
+	it("adds the hook-counted agent and cache block from the session transcript", () => {
+		const { root, env } = fixture({ interval: "PT20M", prompt: "Check." });
+		const transcript = writeTranscript(root, "session-1");
+		batch(root, env, "2026-12-01T00:00:00.000Z");
+		const due = batch(root, env, "2026-12-01T00:20:00.000Z", "session-1", {
+			[CHECKPOINT_TRANSCRIPT_PATH_FIELD]: transcript,
+		});
+		expect(due.checkpoint).toBe(CheckpointBatchStatus.Injected);
+		const lines = due.context?.split("\n") ?? [];
+		const header = lines.indexOf(CHECKPOINT_STATS_HEADER);
+		expect(header).toBe(lines.indexOf("Check.") + 1);
+		expect(lines.slice(header + 1, header + 5)).toEqual([
+			`- Teammates started: 2. Ended (TaskStop or shutdown notice): 1. No end record: 1: worker-b. ${CHECKPOINT_NO_END_RECORD_LINE}`,
+			"- Background subagents started: 0. Finished: 0.",
+			"- TaskStop results: stopped 1, no task found 0, not running 0, other errors 0.",
+			"- Cache hit rate (lead only): since last check (first check, whole session) 75.0%, whole session 75.0%.",
+		]);
+		expect(due.context).not.toContain("PRIVATE");
+	});
+
+	it("keeps the checkpoint text when the transcript cannot be read", () => {
+		const { root, env } = fixture({ interval: "PT20M", prompt: "Check." });
+		batch(root, env, "2026-12-01T00:00:00.000Z");
+		const due = batch(root, env, "2026-12-01T00:20:00.000Z", "session-1", {
+			[CHECKPOINT_TRANSCRIPT_PATH_FIELD]: path.join(root, "session-1.jsonl"),
+		});
+		expect(due.checkpoint).toBe(CheckpointBatchStatus.Injected);
+		expect(due.context).toContain("Check.");
+		expect(due.context).toContain(
+			"- Cache hit rate: not checked (transcript not readable).",
+		);
+	});
 });
+
+function writeTranscript(root: string, sessionId: string): string {
+	const file = path.join(root, `${sessionId}.jsonl`);
+	const lines = [
+		{
+			type: "assistant",
+			message: {
+				id: "msg_1",
+				content: [
+					{
+						type: "tool_use",
+						id: "toolu_stop",
+						name: "TaskStop",
+						input: { task_id: "worker-a" },
+					},
+				],
+				usage: {
+					input_tokens: 20,
+					cache_read_input_tokens: 75,
+					cache_creation_input_tokens: 5,
+				},
+			},
+		},
+		...["worker-a", "worker-b"].map((name) => ({
+			type: "user",
+			message: {
+				content: [{ type: "tool_result", tool_use_id: `spawn-${name}` }],
+			},
+			toolUseResult: {
+				status: "teammate_spawned",
+				name,
+				agent_id: `a${name}`,
+				prompt: "PRIVATE",
+			},
+		})),
+		{
+			type: "user",
+			message: {
+				content: [
+					{
+						type: "tool_result",
+						tool_use_id: "toolu_stop",
+						content: "Successfully stopped task: t1 (PRIVATE)",
+					},
+				],
+			},
+			toolUseResult: {
+				message: "Successfully stopped task: t1 (PRIVATE)",
+				task_id: "t1",
+				task_type: "in_process_teammate",
+			},
+		},
+	];
+	fs.writeFileSync(
+		file,
+		lines.map((line) => `${JSON.stringify(line)}\n`).join(""),
+	);
+	return file;
+}
 
 describe("checkpoint Stop", () => {
 	const stopOn = { prompt: "Check the rules.", stop_continue: true };
+
+	it("adds the hook-counted block to the Stop hold reason", () => {
+		const { root, env } = fixture(stopOn);
+		const transcript = writeTranscript(root, "session-1");
+		const held = stop(root, env, {
+			[CHECKPOINT_TRANSCRIPT_PATH_FIELD]: transcript,
+		});
+		expect(held.decision).toBe(CheckpointStopDecision.Block);
+		expect(held.block_reason).toContain(CHECKPOINT_STATS_HEADER);
+		expect(held.block_reason).toContain("No end record: 1: worker-b.");
+		expect(held.block_reason).toContain("whole session 75.0%");
+	});
 
 	it("does not block when stop_continue is off (the default)", () => {
 		const { root, env } = fixture({ prompt: "x" });

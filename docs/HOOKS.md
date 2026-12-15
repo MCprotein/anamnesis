@@ -87,7 +87,9 @@ instead of concurrent per-tool hooks, filters the batch to `Bash`, `Edit`,
 The dedicated wrappers discard tool input, tool output, transcript paths,
 prompts, and arbitrary native fields. They send the CLI only documented stable
 session/turn or prompt identity plus opaque tool-use IDs and canonical tool
-names. Missing stable identity, unsupported/read-only batches, unavailable
+names. The one exception is the checkpoint command: it gets the path of this
+session's transcript (never its content) to count agents and cache use (see
+[Hook-counted numbers in the checkpoint text](#hook-counted-numbers-in-the-checkpoint-text)). Missing stable identity, unsupported/read-only batches, unavailable
 executables, and command failures are fail-open and UI-silent. Hooks never
 launch an agent, tmux Team, daemon, scheduler, or provider runtime.
 
@@ -389,6 +391,81 @@ Three points use the setting:
      paused, next wake time, idle wakes and limit, unproductive stops and
      limit.
 
+### Hook-counted numbers in the checkpoint text
+
+A lead can misread a tool result. In one session with 31 teammates, the lead
+read 29 waiting teammates in a roster as names that were already off, and did
+not stop them through 9 checks in 3 hours. So the checkpoint text now carries
+numbers that the hook counts itself. The PostToolBatch injection and the
+`Stop` holds with the prompt text (full check, `briefing_missing`,
+`evidence_missing`) put this block after the prompt text:
+
+```text
+Counted by the hook from this session's transcript (lead session file):
+- Teammates started: 31. Ended (TaskStop or shutdown notice): 2. No end record: 29: name-a, name-b, ... (+N more). No end record does not prove it is running; check with ListAgents, then TaskStop each finished one.
+- Background subagents started: 5. Finished: 4.
+- TaskStop results: stopped 28, no task found 2, not running 1, other errors 0.
+- Cache hit rate (lead only): since last check (2026-12-16T00:00:00.000Z) 97.3%, whole session 98.1%.
+```
+
+Sources in the session transcript (JSONL):
+
+- Teammate start: a tool result with `toolUseResult.status` `teammate_spawned`.
+  A new start with the same name starts a new generation of that name.
+- Teammate end: a `TaskStop` result with "Successfully stopped". The CLI
+  pairs the result with its `TaskStop` call by `tool_use_id` and takes the
+  name from the call input `task_id`, because the result `task_id` is an
+  internal ID. A `teammate_terminated` system message "<name> has shut down."
+  also ends the name.
+- Background subagent: `async_launched` (ends at a `<task-notification>`
+  with a status other than `running`, or at a successful `TaskStop`) and
+  `completed` (a foreground subagent, ended at once).
+- Revival: a `SendMessage` result with `success: true` and
+  `resumedAgentId` / `revivedAgentId` opens the agent again.
+- `TaskStop` results: stopped, "No task found", "is not running", and other
+  errors.
+- Cache hit rate: `cache_read_input_tokens / (input_tokens +
+  cache_read_input_tokens + cache_creation_input_tokens)` of assistant
+  messages, each `message.id` once. "Since last check" uses the totals at the
+  last check that printed this block. Lines of subagent and teammate
+  transcripts are not in the lead file, so the rate covers the lead only.
+
+"No end record" is not proof that an agent runs. A user can close it in the UI
+without a `TaskStop` call. The line asks the lead to check with ListAgents and
+to stop each finished agent.
+
+Cost and limits:
+
+- The wrappers send `checkpoint_transcript_path` only when the path is
+  absolute and its file name is `<session_id>.jsonl`. They never send the
+  transcript content. The PostToolBatch wrapper sends the path only on the
+  checkpoint path, not to the Work-only command.
+- The CLI reads only new bytes. It stores the read offset, the file inode,
+  the token totals, agent names and IDs, and the `TaskStop` targets that wait
+  for a result in `checkpoints/stats-<session key>.json`. It stores no
+  message text and no path. The offset and the totals are written together
+  with one rename, so a PostToolBatch and a `Stop` that write at the same
+  time keep matching values.
+- It parses only lines that contain a marker (`"usage"`, `teammate_spawned`,
+  `TaskStop`, `<task-notification>`, and a few more). It stops a line read at
+  a partial last line and keeps it for the next check.
+- It skips a single line longer than 4 MB (for example a large tool output)
+  and does not parse it. The token usage on a skipped line is not counted.
+  When the skip continues past the end of one check, the next check skips to
+  the end of that line first.
+- One check reads for at most 400 ms or 128 MB. A larger backlog (for
+  example a long session at the first check after an update) is read over
+  several checks; until then each line says "not checked (reading the
+  transcript: X of Y MB; the next check continues)". Measured on a 311 MB
+  transcript: about 400 ms each for 2 checks, then 220 ms.
+- When the path is missing or not accepted, or the file is not a regular file
+  or cannot be read, the block says "not checked (<reason>)". The checkpoint
+  text is still sent.
+- When the file was replaced (new inode) or became shorter, the CLI counts
+  again from the start in the same check. The block shows the new counts and
+  one more line: "Note: transcript was replaced; counted again from the
+  start."
+
 ### Example: turn off the timer and Stop holds for a short time
 
 The user writes "체크포인트 멈춰" ("stop the checkpoint") in the conversation.
@@ -447,8 +524,10 @@ checkpoint:
 Each item gives a tool, a number, and an action, so the report can show
 "tool, result, action" and a claim without a tool result is visible.
 
-The wrappers send the CLI only the session ID, prompt ID, and booleans; the
-assistant message and transcript stay in the wrapper. Per-session timing lives
+The wrappers send the CLI only the session ID, prompt ID, booleans, and the
+path of this session's transcript; the assistant message and the transcript
+content stay out of the envelope. The CLI reads the transcript only to count
+agents, `TaskStop` results, and tokens. Per-session timing lives
 in `.anamnesis/checkpoints/` under the Work state root, which ignores itself in
 Git, and keeps only a hash of the prompt. Child CLI processes run with
 `NO_COLOR=1` and without `FORCE_COLOR`.
