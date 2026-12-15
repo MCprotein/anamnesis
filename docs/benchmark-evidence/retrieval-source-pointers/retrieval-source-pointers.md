@@ -1,8 +1,8 @@
-# Retrieval Source-Pointer Benchmark — 2026-12-11T09:19:28.160Z
+# Retrieval Source-Pointer Benchmark — 2026-12-15T20:04:50.787Z
 
 Deterministic unfiltered benchmark for `context query` source-pointer ranking over public-safe mixed context sources.
 
-Package: 1.28.6
+Package: 1.28.7
 Fixture hash: sha256:dc0edb75114705edb47d6b36dbeb44868bf02f12f6f02a4df90b3993ea6fe796
 Ranker hash: sha256:0fa8c4e73337a34470c215070c7ac023387bc6908fa04d3122a79bb5a48e1f63
 Ranker inputs: src/commands/context_index.ts, src/commands/context_docs.ts, src/core/handoff_active_text.ts
