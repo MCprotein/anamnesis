@@ -15,6 +15,7 @@ import {
   personalPathBlockReasons,
 } from "./personal_exec_guard.js";
 import type { HookRegistration } from "./settings.js";
+import { pathsNotIgnoredByGit } from "./git_ignore_check.js";
 
 const START: HookRegistration = {
   event: "SessionStart",
@@ -286,5 +287,29 @@ describe("personal path block reasons", () => {
     expect(personalPathBlockReasons(plain, [".claude/hooks/x.sh"])).toEqual(
       new Map([[".claude/hooks/x.sh", PERSONAL_EXEC_BLOCK_REASON.notGit]]),
     );
+  });
+
+  it("blocks paths when the git ignore check fails, such as a symlinked .claude", () => {
+    if (process.platform === "win32") return;
+    const project = makeRepo([".claude/"]);
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "anamnesis-dotclaude-"));
+    fs.symlinkSync(outside, path.join(project, ".claude"));
+    const rel = CLAUDE_LOCAL_SETTINGS_PATH;
+
+    expect(pathsNotIgnoredByGit(project, [rel])).toEqual([]);
+    expect(pathsNotIgnoredByGit(project, [rel], { failClosed: true })).toEqual([
+      rel,
+    ]);
+    expect(personalPathBlockReasons(project, [rel]).has(rel)).toBe(true);
+    const result = syncLocalHookRegistrations(project, [START]);
+    expect(result.warnings.join("\n")).toContain("hooks were not registered");
+    expect(fs.existsSync(path.join(outside, "settings.local.json"))).toBe(false);
+  });
+
+  it("does not block an ignored, untracked path", () => {
+    const project = makeRepo([".claude/"]);
+    expect(
+      personalPathBlockReasons(project, [CLAUDE_LOCAL_SETTINGS_PATH]).size,
+    ).toBe(0);
   });
 });

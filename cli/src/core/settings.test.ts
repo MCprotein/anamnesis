@@ -633,3 +633,43 @@ describe("writeSettings — indent preservation", () => {
     expect(text).toMatch(/^        "SessionStart"/m);
   });
 });
+
+describe("writeSettings - file kind and permissions", () => {
+  function tmp(): string {
+    return fs.mkdtempSync(path.join(os.tmpdir(), "anamnesis-settings-kind-"));
+  }
+
+  it("writes through a symlinked settings file and keeps the link", () => {
+    if (process.platform === "win32") return;
+    const root = tmp();
+    const dotfiles = tmp();
+    const target = path.join(dotfiles, "settings.json");
+    fs.writeFileSync(target, "{}\n");
+    fs.chmodSync(target, 0o600);
+    fs.mkdirSync(path.join(root, ".claude"), { recursive: true });
+    fs.symlinkSync(target, settingsPath(root));
+
+    writeSettings(root, { hooks: {} });
+
+    expect(fs.lstatSync(settingsPath(root)).isSymbolicLink()).toBe(true);
+    expect(fs.readlinkSync(settingsPath(root))).toBe(target);
+    expect(JSON.parse(fs.readFileSync(target, "utf8"))).toEqual({ hooks: {} });
+    expect(fs.statSync(target).mode & 0o777).toBe(0o600);
+    expect(fs.readdirSync(path.join(root, ".claude"))).toEqual(["settings.json"]);
+  });
+
+  it("keeps the permissions of a regular settings file", () => {
+    if (process.platform === "win32") return;
+    const root = tmp();
+    fs.mkdirSync(path.join(root, ".claude"), { recursive: true });
+    fs.writeFileSync(settingsPath(root), "{}\n");
+    fs.chmodSync(settingsPath(root), 0o600);
+
+    writeSettings(root, { hooks: {} });
+
+    const stat = fs.lstatSync(settingsPath(root));
+    expect(stat.isFile()).toBe(true);
+    expect(stat.mode & 0o777).toBe(0o600);
+    expect(fs.readdirSync(path.join(root, ".claude"))).toEqual(["settings.json"]);
+  });
+});

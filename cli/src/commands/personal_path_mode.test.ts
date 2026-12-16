@@ -8,6 +8,7 @@ import {
   CLAUDE_LOCAL_HOOK_RECORD_PATH,
   CLAUDE_LOCAL_SETTINGS_PATH,
 } from "../core/claude_local_settings.js";
+import { CODEX_PERSONAL_MODE_WARNING } from "../core/codex_native.js";
 import { readManifest } from "../core/manifest.js";
 import { PERSONAL_EXEC_BLOCK_REASON } from "../core/personal_exec_guard.js";
 import { SYSTEM_GRAPH_PATH } from "../core/system_graph_path.js";
@@ -276,6 +277,77 @@ describe("personal path mode", () => {
     );
     expect(missing.length).toBeGreaterThan(0);
     expect(missing[0]?.target).toBe(CLAUDE_LOCAL_SETTINGS_PATH);
+  });
+
+  it("doctor warns and checks settings.local.json when the shared settings.json is broken", () => {
+    personalInit(project, true);
+    const sharedPath = path.join(project, ".claude/settings.json");
+    fs.writeFileSync(sharedPath, "{ broken");
+
+    const issues = doctor({ projectRoot: project, libraryRoot: LIBRARY }).issues;
+    const invalid = issues.filter((issue) => issue.code === "settings-invalid");
+
+    expect(invalid).toEqual([
+      expect.objectContaining({
+        severity: "warning",
+        target: ".claude/settings.json",
+      }),
+    ]);
+    expect(issues.map((issue) => issue.code)).not.toContain(
+      "hook-registration-missing",
+    );
+  });
+
+  it("doctor reports a legacy registration against the file that holds it", () => {
+    const sharedPath = path.join(project, ".claude/settings.json");
+    fs.mkdirSync(path.dirname(sharedPath), { recursive: true });
+    fs.writeFileSync(
+      sharedPath,
+      `${JSON.stringify({
+        hooks: {
+          SessionStart: [
+            {
+              hooks: [
+                { type: "command", command: ".claude/hooks/inject-ontology.sh" },
+              ],
+            },
+          ],
+        },
+      })}\n`,
+    );
+    personalInit(project, true);
+
+    const legacy = doctor({ projectRoot: project, libraryRoot: LIBRARY }).issues.filter(
+      (issue) => issue.code === "hook-registration-legacy",
+    );
+
+    expect(legacy).toEqual([
+      expect.objectContaining({ target: ".claude/settings.json" }),
+    ]);
+    expect(legacy[0]?.message).toContain(".claude/settings.json");
+  });
+
+  it("does not register Codex native hooks in shared .codex files", () => {
+    const result = init({
+      projectRoot: project,
+      libraryRoot: LIBRARY,
+      dryRun: false,
+      allowExecAdapters: true,
+      tools: ["claude-code", "codex"],
+      noBootstrap: true,
+      claudeMdPath: "CLAUDE.local.md",
+    });
+
+    expect(fs.existsSync(path.join(project, ".codex/hooks.json"))).toBe(false);
+    expect(fs.existsSync(path.join(project, ".codex/config.toml"))).toBe(false);
+    expect(result.codexHookRegistrations).toEqual([]);
+    expect(result.hookWarnings).toContain(CODEX_PERSONAL_MODE_WARNING);
+
+    const issues = doctor({ projectRoot: project, libraryRoot: LIBRARY }).issues;
+    const codes = issues.map((issue) => issue.code);
+    expect(codes).toContain("codex-hooks-personal-mode");
+    expect(codes).not.toContain("codex-hook-registration-missing");
+    expect(codes).not.toContain("codex-config-missing");
   });
 });
 

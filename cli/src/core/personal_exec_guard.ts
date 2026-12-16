@@ -82,7 +82,9 @@ export function personalPathBlockReasons(
   for (const relPath of tracked) {
     reasons.set(relPath, PERSONAL_EXEC_BLOCK_REASON.tracked);
   }
-  for (const relPath of pathsNotIgnoredByGit(projectRoot, unique)) {
+  for (const relPath of pathsNotIgnoredByGit(projectRoot, unique, {
+    failClosed: true,
+  })) {
     if (!reasons.has(relPath)) {
       reasons.set(relPath, PERSONAL_EXEC_BLOCK_REASON.notIgnored);
     }

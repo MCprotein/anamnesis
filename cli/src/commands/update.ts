@@ -74,7 +74,7 @@ import {
 import { syncClaudeHookRegistrations } from "../core/claude_local_settings.js";
 import { personalExecBlockReasons } from "../core/personal_exec_guard.js";
 import {
-  syncCodexNativeHookRegistrations,
+  syncCodexHookRegistrationsForMode,
   type CodexHookRegistration,
   type CodexHookSyncResult,
 } from "../core/codex_native.js";
@@ -742,7 +742,7 @@ export function update(opts: UpdateOptions): UpdateResult {
     writeAgentfile(projectRoot, updatedAgentfile);
     const hookSync = syncWrittenHooks(changes, projectRoot, hookMode);
     hookRegistrations = hookSync.claude;
-    hookWarnings = hookSync.claudeWarnings;
+    hookWarnings = hookSync.warnings;
     codexHookRegistrations = hookSync.codex;
     const generatedAt = (opts.now ?? (() => new Date()))().toISOString();
     const command = updateEvidenceCommand({
@@ -1003,7 +1003,7 @@ function syncWrittenHooks(
   mode: { personal: boolean; allowExecAdapters: boolean },
 ): {
   claude: HookSyncResult[];
-  claudeWarnings: string[];
+  warnings: string[];
   codex: CodexHookSyncResult[];
 } {
   const regs: HookRegistration[] = [];
@@ -1040,11 +1040,10 @@ function syncWrittenHooks(
     }
   }
   const claude = syncClaudeHookRegistrations(projectRoot, regs, mode);
+  const codex = syncCodexHookRegistrationsForMode(projectRoot, codexRegs, mode);
   return {
     claude: claude.results,
-    claudeWarnings: claude.warnings,
-    codex: codexRegs.length === 0
-      ? []
-      : syncCodexNativeHookRegistrations(projectRoot, codexRegs).results,
+    warnings: [...claude.warnings, ...codex.warnings],
+    codex: codex.results,
   };
 }

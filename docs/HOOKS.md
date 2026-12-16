@@ -569,9 +569,18 @@ Rules:
 5. Organization policies such as `allowManagedHooksOnly` or `disableAllHooks`
    can block these hooks.
 
-`anamnesis doctor` checks the registrations in both settings files and reports
-missing ones against `.claude/settings.local.json`.
+`anamnesis doctor` checks the registrations in both settings files. It reports
+a legacy or moved registration against the file that holds it, and a missing
+one against `.claude/settings.local.json`. When `.claude/settings.json` is not
+valid JSON, `doctor` and `apply` show a warning and check only
+`.claude/settings.local.json`.
 
-The `SessionStart` ontology hooks read `.anamnesis/system_graph.yaml` first and
-then `system_graph.yaml`, so a personal system graph stays out of the shared
-root.
+In personal path mode, anamnesis does not register Codex native hooks, because
+`.codex/hooks.json` and `.codex/config.toml` are shared project files. `apply`
+and `doctor` show a warning instead.
+
+The `SessionStart` ontology hooks read the `settings.ontology_file` location
+first and then the other one, in the same order as the CLI. When the Agentfile
+sets `ontology_file: .anamnesis/system_graph.yaml`, they read
+`.anamnesis/system_graph.yaml` first. Otherwise they read `system_graph.yaml`
+first.

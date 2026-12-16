@@ -1,7 +1,6 @@
 # anamnesis baseline ontology slice.
 # Stack-specific fragments append their own slices under .anamnesis/ontology/.
-# The user's project-specific entities live in system_graph.yaml at project root,
-# or in .anamnesis/system_graph.yaml in personal path mode.
+# The user's project-specific entities live in system_graph.yaml at project root.
 
 managed_by: anamnesis
 schema_version: 1

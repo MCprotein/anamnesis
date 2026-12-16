@@ -163,14 +163,26 @@ export function writeSettings(
   if (fs.existsSync(fp)) {
     indent = detectIndent(fs.readFileSync(fp, "utf8"));
   }
+  const text = JSON.stringify(settings, null, indent) + "\n";
+  const existing = lstatOrUndefined(fp);
+  // comment: a rename would replace a symlinked settings file (for example one kept in dotfiles) with a plain file, so symlinks are written through.
+  if (existing?.isSymbolicLink()) {
+    fs.writeFileSync(fp, text, "utf8");
+    return;
+  }
   fs.mkdirSync(path.dirname(fp), { recursive: true });
   const temp = `${fp}.${process.pid}.tmp`;
-  fs.writeFileSync(
-    temp,
-    JSON.stringify(settings, null, indent) + "\n",
-    "utf8",
-  );
+  fs.writeFileSync(temp, text, "utf8");
+  if (existing !== undefined) fs.chmodSync(temp, existing.mode & 0o7777);
   fs.renameSync(temp, fp);
+}
+
+function lstatOrUndefined(fp: string): fs.Stats | undefined {
+  try {
+    return fs.lstatSync(fp);
+  } catch {
+    return undefined;
+  }
 }
 
 export function mergeHookSettings(

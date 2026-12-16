@@ -421,6 +421,9 @@ that git tracks. It records the hook entries it adds to
 later removes only those exact entries. A hook that `.claude/settings.json`
 already registers is not added again. Organization policies such as
 `allowManagedHooksOnly` or `disableAllHooks` can still block these hooks.
+In personal path mode, anamnesis does not register Codex native hooks, because
+`.codex/hooks.json` and `.codex/config.toml` are shared project files. `apply`
+and `doctor` show a warning when the Codex tool is on.
 
 Codex reads only `AGENTS.md`, so a different `agents_md_path` is
 rejected when `tools` includes `codex`. If you change a path later, `apply`

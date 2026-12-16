@@ -86,7 +86,7 @@ export function systemGraphLocationProblems(
   if (existing.length > 1) {
     problems.push({
       target: preferred,
-      message: `both ${SYSTEM_GRAPH_PATH.personal} and ${SYSTEM_GRAPH_PATH.root} exist; anamnesis reads ${preferred}, and the session hooks read ${SYSTEM_GRAPH_PATH.personal}`,
+      message: `both ${SYSTEM_GRAPH_PATH.personal} and ${SYSTEM_GRAPH_PATH.root} exist; anamnesis and the session hooks read only ${preferred}`,
       repair: `Merge the two files into ${preferred} and delete the other one.`,
     });
   } else if (existing.length === 1 && existing[0] !== preferred) {

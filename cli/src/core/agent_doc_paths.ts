@@ -39,10 +39,6 @@ export function isPersonalPathMode(
   );
 }
 
-export function projectUsesPersonalPathMode(projectRoot: string): boolean {
-  return isPersonalPathMode(projectRenderSettings(projectRoot));
-}
-
 export function agentfileDocPathProblems(agentfile: Agentfile): string[] {
   const settings = agentfile.settings;
   const problems = agentDocSettingsErrors(settings ?? {});

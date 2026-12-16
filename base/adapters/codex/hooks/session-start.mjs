@@ -276,6 +276,17 @@ function integerSettingFromAgentfile(projectRoot, key) {
   return match ? Number.parseInt(match[1], 10) : undefined;
 }
 
+function systemGraphReadOrder(projectRoot) {
+  const personal = join(projectRoot, ".anamnesis", "system_graph.yaml");
+  const root = join(projectRoot, "system_graph.yaml");
+  const filePath = agentfilePath(projectRoot);
+  if (!filePath) return [root, personal];
+  const text = readFileSync(filePath, "utf8");
+  const pattern =
+    /^\s*ontology_file\s*:\s*["']?\.anamnesis\/system_graph\.yaml["']?\s*(?:#.*)?$/m;
+  return pattern.test(text) ? [personal, root] : [root, personal];
+}
+
 function nonnegativeInteger(value, fallback) {
   const numeric =
     typeof value === "number"
@@ -461,10 +472,8 @@ function invariantDigest(files, projectRoot, maxLines = 12) {
 
 function buildOntologySection(projectRoot, budget, mode = sessionContextMode()) {
   const ontologyFiles = walkOntologyFiles(projectRoot);
-  const personalGraph = join(projectRoot, ".anamnesis", "system_graph.yaml");
-  const systemGraph = fileExists(personalGraph)
-    ? personalGraph
-    : join(projectRoot, "system_graph.yaml");
+  const [preferredGraph, otherGraph] = systemGraphReadOrder(projectRoot);
+  const systemGraph = fileExists(preferredGraph) ? preferredGraph : otherGraph;
   if (ontologyFiles.length === 0 && !fileExists(systemGraph)) return null;
 
   const sections = [
