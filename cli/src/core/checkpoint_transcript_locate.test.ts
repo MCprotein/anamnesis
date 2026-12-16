@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	acceptedLocatedTranscript,
 	claudeConfigDir,
@@ -15,6 +15,7 @@ const SESSION = "11111111-2222-3333-4444-555555555555";
 const roots: string[] = [];
 
 afterEach(() => {
+	vi.restoreAllMocks();
 	for (const root of roots.splice(0)) {
 		fs.rmSync(root, { recursive: true, force: true });
 	}
@@ -143,6 +144,32 @@ describe("Claude Code transcript lookup by session id", () => {
 					project_dirs: ["/work/other"],
 				}),
 			).toBe(path.join(outer, "projects", "-target", `${SESSION}.jsonl`));
+		},
+	);
+
+	it.skipIf(process.platform === "win32")(
+		"follows a linked projects folder of the current user and keeps the unresolved path",
+		() => {
+			const target = configRoot();
+			const file = transcript(target, "-work-app");
+			const outer = configRoot();
+			fs.rmSync(path.join(outer, "projects"), { recursive: true });
+			fs.symlinkSync(
+				path.join(target, "projects"),
+				path.join(outer, "projects"),
+			);
+			const env = { CLAUDE_CONFIG_DIR: outer };
+			const input = { session_id: SESSION, env, project_dirs: ["/work/app"] };
+			expect(file.startsWith(target)).toBe(true);
+			expect(locateClaudeTranscript(input)).toBe(
+				path.join(outer, "projects", "-work-app", `${SESSION}.jsonl`),
+			);
+			const owner = fs.statSync(
+				fs.realpathSync(path.join(outer, "projects")),
+			).uid;
+			vi.spyOn(process, "getuid").mockReturnValue(owner + 1);
+			expect(locateClaudeTranscript(input)).toBeNull();
+			expect(projectTranscripts(env, ["/work/app"]).files).toEqual([]);
 		},
 	);
 
