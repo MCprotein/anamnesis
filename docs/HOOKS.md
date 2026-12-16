@@ -419,16 +419,28 @@ Sources in the session transcript (JSONL):
   also ends the name.
 - Background subagent: `async_launched` (ends at a `<task-notification>`
   with a status other than `running`, or at a successful `TaskStop`) and
-  `completed` (a foreground subagent, ended at once).
+  `completed` (a foreground subagent, ended at once). Claude Code can record
+  a completion notice only as an `attachment` line (`attachment.type`
+  `queued_command`, `commandMode` `task-notification`, text in
+  `attachment.prompt`) and never as a user line. The CLI reads those lines
+  too. Before this, 7 of 44 finished background agents in one lead session
+  had no end record. A notice in both forms ends the agent once.
 - Revival: a `SendMessage` result with `success: true` and
   `resumedAgentId` / `revivedAgentId` opens the agent again.
 - `TaskStop` results: stopped, "No task found", "is not running", and other
   errors.
 - Cache hit rate: `cache_read_input_tokens / (input_tokens +
   cache_read_input_tokens + cache_creation_input_tokens)` of assistant
-  messages, each `message.id` once. "Since last check" uses the totals at the
-  last check that printed this block. Lines of subagent and teammate
-  transcripts are not in the lead file, so the rate covers the lead only.
+  messages, each `message.id` once. "Since last check" counts the lines
+  from the byte position where the last check ended (the line after the last
+  complete line) to the end of the file. It does not use times, because one
+  message is split over several lines with the same usage. The last 16
+  message IDs before that position are stored, so a message split over the
+  position counts once. Lines of subagent and teammate transcripts are not in
+  the lead file, so the rate covers the lead only.
+- Fewer than 5 messages since the last check: the rate is shown with
+  "(N messages)", because the first messages of a session have a large cache
+  write and a low rate.
 
 "No end record" is not proof that an agent runs. A user can close it in the UI
 without a `TaskStop` call. The line asks the lead to check with ListAgents and
@@ -440,10 +452,41 @@ Cost and limits:
   absolute and its file name is `<session_id>.jsonl`. They never send the
   transcript content. The PostToolBatch wrapper sends the path only on the
   checkpoint path, not to the Work-only command.
+- A wrapper older than 1.28.7 sends no path. For a Claude Code session the
+  CLI then finds the file by the session id (Codex does not do this):
+  1. The config folder is `CLAUDE_CONFIG_DIR` when it is an absolute path,
+     else `~/.claude`. Only that one folder is searched.
+  2. First it tries `projects/<folder name>/<session_id>.jsonl` for
+     `CLAUDE_PROJECT_DIR` and the hook cwd. The folder name is the absolute
+     path with every character that is not a letter or a digit changed to
+     `-` (`/Users/me/codes/app` becomes `-Users-me-codes-app`). This rule is
+     observed in Claude Code folders. It is not a documented contract.
+  3. Else it looks in every folder under `projects/` (at most 2000, at most
+     100 ms). It uses the file only when exactly one folder holds
+     `<session_id>.jsonl`. This also covers a cwd in a subfolder and a long
+     path that Claude Code shortens. When this scan finds no file or more
+     than one, the time is stored in
+     `checkpoints/locate-miss-<session key>.json`, and the scan does not run
+     again for 10 minutes. Step 2 still runs at each check.
+  4. The session id must match `[A-Za-z0-9][A-Za-z0-9._-]*`. The project
+     folder and the file must not be symbolic links. The file must be a
+     regular file of the current user. The `projects` folder may be a link
+     (a Claude profile manager can link a profile's `projects` to
+     `~/.claude/projects`), but it must lead to a folder of the current
+     user. The CLI keeps the path under the config folder, the same path
+     that a new wrapper sends. It opens the found file with `O_NOFOLLOW`
+     (where the platform has it) and checks again after open that it is a
+     regular file of the current user.
+  5. The found path is stored in the stats state and checked again at the
+     next check, so the search runs once per session. The block then has one
+     more line: "Note: transcript found by session id; the hook wrapper is
+     old (run `anamnesis apply --allow-exec-adapters`)."
+  The real fix is a wrapper update with that command.
 - The CLI reads only new bytes. It stores the read offset, the file inode,
-  the token totals, agent names and IDs, and the `TaskStop` targets that wait
-  for a result in `checkpoints/stats-<session key>.json`. It stores no
-  message text and no path. The offset and the totals are written together
+  the token totals, agent names and IDs, the `TaskStop` targets that wait
+  for a result, the end position of the last check, and the time of the last
+  counted message in `checkpoints/stats-<session key>.json`. It stores no
+  message text. It stores a path only when it found the file by session id. The offset and the totals are written together
   with one rename, so a PostToolBatch and a `Stop` that write at the same
   time keep matching values.
 - It parses only lines that contain a marker (`"usage"`, `teammate_spawned`,
@@ -453,18 +496,53 @@ Cost and limits:
   and does not parse it. The token usage on a skipped line is not counted.
   When the skip continues past the end of one check, the next check skips to
   the end of that line first.
-- One check reads for at most 400 ms or 128 MB. A larger backlog (for
+- One check reads for at most 400 ms or 128 MB. First it reads the part
+  since the last check (at most 150 ms or 64 MB), then it continues the
+  whole-session read with the rest of the time. A larger backlog (for
   example a long session at the first check after an update) is read over
-  several checks; until then each line says "not checked (reading the
-  transcript: X of Y MB; the next check continues)". Measured on a 311 MB
-  transcript: about 400 ms each for 2 checks, then 220 ms.
-- When the path is missing or not accepted, or the file is not a regular file
-  or cannot be read, the block says "not checked (<reason>)". The checkpoint
-  text is still sent.
+  several checks. Until then the block still shows numbers:
+  - "since last check" is exact from the second check on, because that part
+    is read from its own start position. When the part is larger than 64 MB,
+    the value has "(first X of Y MB of this interval)". At the first check it
+    says "(first check) see whole session".
+  - "whole session" has "(first N% of transcript read, up to <time of the
+    last counted message>)". The early part of a session has a lower rate.
+  - One more line names the read part: "Partial: the first N% of the
+    transcript is read (X of Y MB, up to <time>); the counts above cover
+    that part, and the next check continues."
+  Measured on a 311 MB transcript before this change: about 400 ms each for
+  2 checks, then 220 ms.
+- "not checked" stays only when no transcript is found, the path is not
+  accepted, the file is not a regular file or cannot be read, or the token
+  total is 0. The block then says "not checked (<reason>)" and adds the
+  command that counts the numbers now (`anamnesis checkpoint stats
+  --session <id>`). The checkpoint text is still sent.
 - When the file was replaced (new inode) or became shorter, the CLI counts
   again from the start in the same check. The block shows the new counts and
   one more line: "Note: transcript was replaced; counted again from the
   start."
+
+### Count the numbers by hand: `anamnesis checkpoint stats`
+
+`anamnesis checkpoint stats [--session <id>] [--transcript <path>] [--json]`
+prints the same block from the whole transcript. Use it when the checkpoint
+text has no numbers.
+
+- It reads the whole file with no time or size limit. It never writes the
+  stats state, so the "since last check" value of the hook stays correct.
+  "Since last check" starts at the end position that the hook stored at its
+  last check.
+- `--transcript <path>` must be absolute and named `<session id>.jsonl`.
+  `--session <id>` finds the file as the hook does.
+- Without either flag, it uses the newest transcript of the project folder
+  (`CLAUDE_PROJECT_DIR` and the cwd) and prints that session id. When two or
+  more transcripts of that folder changed in the last 10 minutes, it picks
+  none: it lists them and asks for `--session`, because several sessions can
+  run in one project. When the folder has more than 1000 transcripts, it
+  also picks none and asks for `--session`.
+- It does not show the "transcript was replaced" note. It always counts from
+  the start, and its path can be spelled unlike the path that the hook used.
+- The exit code is 1 when no transcript is found.
 
 ### Example: turn off the timer and Stop holds for a short time
 

@@ -14,12 +14,14 @@ import {
 	handleCheckpointPostToolBatch,
 	handleCheckpointStop,
 } from "../commands/checkpoint_hook.js";
+import { checkpointStats } from "../commands/checkpoint_stats.js";
 
 export const CheckpointSubcommand = {
 	Show: "show",
 	Wait: "wait",
 	Pause: "pause",
 	Resume: "resume",
+	Stats: "stats",
 	HookPostToolBatch: "hook-post-tool-batch",
 	HookStop: "hook-stop",
 } as const;
@@ -27,7 +29,7 @@ export type CheckpointSubcommand =
 	(typeof CheckpointSubcommand)[keyof typeof CheckpointSubcommand];
 
 const USAGE =
-	"usage: anamnesis checkpoint <show [--session <id>] [--json]|wait [--for <ISO duration>] [--session <id>]|pause [--session <id>]|resume [--session <id>]>";
+	"usage: anamnesis checkpoint <show [--session <id>] [--json]|wait [--for <ISO duration>] [--session <id>]|pause [--session <id>]|resume [--session <id>]|stats [--session <id>] [--transcript <path>] [--json]>";
 
 export async function runCheckpoint({
 	positional,
@@ -77,6 +79,22 @@ export async function runCheckpoint({
 					: `${result.output}\n`,
 			);
 			return 0;
+		}
+		if (sub === CheckpointSubcommand.Stats) {
+			const result = checkpointStats({
+				project_root: projectRoot,
+				state_root: optionalWorkFlag(flags, "state-root"),
+				session_id: optionalWorkFlag(flags, "session") ?? null,
+				transcript_path: optionalWorkFlag(flags, "transcript") ?? null,
+				env: process.env,
+				now: new Date().toISOString(),
+			});
+			await writeStdoutFully(
+				flags.json === true
+					? `${JSON.stringify(result, null, 2)}\n`
+					: `${result.output}\n`,
+			);
+			return result.ok ? 0 : 1;
 		}
 		if (sub === CheckpointSubcommand.Wait) {
 			const result = await waitCheckpoint({

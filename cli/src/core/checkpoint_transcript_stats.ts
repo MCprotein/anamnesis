@@ -6,21 +6,33 @@ import {
 	checkpointStateDir,
 	ensureCheckpointStateDir,
 } from "./checkpoint_state.js";
+import {
+	acceptedLocatedTranscript,
+	locateClaudeTranscript,
+	type TranscriptLocateInput,
+} from "./checkpoint_transcript_locate.js";
 
 export const TRANSCRIPT_STATS_SCHEMA =
 	"anamnesis.checkpoint-transcript-stats.v1";
 export const TRANSCRIPT_READ_BUDGET_MS = 400;
 export const TRANSCRIPT_READ_MAX_BYTES = 128 * 1024 * 1024;
+export const INTERVAL_READ_BUDGET_MS = 150;
+export const INTERVAL_READ_MAX_BYTES = 64 * 1024 * 1024;
 const READ_CHUNK_BYTES = 4 * 1024 * 1024;
+const MAX_SEAM_MESSAGE_IDS = 16;
+const USAGE_MARKER = Buffer.from('"usage"', "utf8");
 const MAX_PATH_LENGTH = 4096;
 const MAX_RECENT_MESSAGE_IDS = 256;
 const MAX_PENDING_STOPS = 256;
 const MAX_TRACKED_AGENTS = 4096;
 const MAX_NAME_LENGTH = 64;
 const NEWLINE = 0x0a;
-// comment: win32 has no O_NONBLOCK constant, so the flag is left out there.
+export const LOCATE_MISS_TTL_MS = 10 * 60_000;
+// comment: win32 has no O_NONBLOCK or O_NOFOLLOW constant, so those flags are left out there.
 const TRANSCRIPT_OPEN_FLAGS =
 	fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0);
+const LOCATED_OPEN_FLAGS =
+	TRANSCRIPT_OPEN_FLAGS | (fs.constants.O_NOFOLLOW ?? 0);
 
 // comment: only lines with one of these markers are parsed, so large lines such as tool output or request blobs cost a byte scan only.
 const LINE_MARKERS = [
@@ -37,6 +49,7 @@ const LINE_MARKERS = [
 	"teammate_terminated",
 	"resumedAgentId",
 	"revivedAgentId",
+	"queued_command",
 ].map((marker) => Buffer.from(marker, "utf8"));
 
 const TASK_NOTIFICATION =
@@ -44,6 +57,8 @@ const TASK_NOTIFICATION =
 const TEAMMATE_TERMINATED =
 	/"type"\s*:\s*"teammate_terminated"\s*,\s*"message"\s*:\s*"(.+?) has shut down\./gu;
 const RUNNING_STATUS = "running";
+const QUEUED_COMMAND = "queued_command";
+const TASK_NOTIFICATION_MODE = "task-notification";
 
 export const TranscriptStatsStatus = {
 	Ready: "ready",
@@ -55,6 +70,7 @@ export type TranscriptStatsStatus =
 
 export const TranscriptUnavailableReason = {
 	NoPath: "no transcript path",
+	NotFound: "no transcript path, and no transcript found for this session id",
 	InvalidPath: "transcript path not accepted",
 	ReadFailed: "transcript not readable",
 } as const;
@@ -105,6 +121,15 @@ const stopResultsSchema = z
 
 export type StopResults = z.infer<typeof stopResultsSchema>;
 
+const readCursorSchema = z
+	.object({
+		offset: z.number().int().nonnegative(),
+		skip_to_newline: z.boolean(),
+	})
+	.strict();
+
+type ReadCursor = z.infer<typeof readCursorSchema>;
+
 const transcriptStatsStateSchema = z
 	.object({
 		schema_version: z.literal(TRANSCRIPT_STATS_SCHEMA),
@@ -112,6 +137,11 @@ const transcriptStatsStateSchema = z
 		ino: z.number().nonnegative(),
 		offset: z.number().int().nonnegative(),
 		skip_to_newline: z.boolean(),
+		located_path: z.string().optional(),
+		read_until_at: z.string().nullable().optional(),
+		check_cursor: readCursorSchema.optional(),
+		check_at: z.string().optional(),
+		check_message_ids: z.array(z.string()).optional(),
 		usage: usageTotalsSchema,
 		baseline: usageTotalsSchema.nullable(),
 		baseline_at: z.string().nullable(),
@@ -145,6 +175,13 @@ export interface TranscriptStats {
 	session: UsageTotals;
 	since: UsageTotals;
 	since_at: string | null;
+	since_first: boolean;
+	since_messages: number | null;
+	since_read_bytes: number;
+	since_total_bytes: number;
+	read_until_at: string | null;
+	transcript_path: string | null;
+	located: boolean;
 }
 
 export interface TranscriptStatsInput {
@@ -153,13 +190,77 @@ export interface TranscriptStatsInput {
 	session_id: string;
 	transcript_path: unknown;
 	now: string;
+	locate?: Omit<TranscriptLocateInput, "session_id">;
+	persist?: boolean;
+	fresh?: boolean;
 	budget_ms?: number;
 	max_bytes?: number;
+	interval_budget_ms?: number;
+	interval_max_bytes?: number;
 	clock?: () => number;
+}
+
+interface ReadLimits {
+	started: number;
+	budget_ms: number;
+	max_bytes: number;
+	clock: () => number;
+}
+
+interface IntervalUsage {
+	usage: UsageTotals;
+	messages: number;
+	ids: string[];
+	read_bytes: number;
+	total_bytes: number;
+	cursor: ReadCursor;
+	complete: boolean;
 }
 
 export function transcriptStatsPath(stateRoot: string, key: string): string {
 	return path.join(checkpointStateDir(stateRoot), `stats-${key}.json`);
+}
+
+export function locateMissPath(stateRoot: string, key: string): string {
+	return path.join(checkpointStateDir(stateRoot), `locate-miss-${key}.json`);
+}
+
+function recentLocateMiss(
+	stateRoot: string,
+	key: string,
+	now: string,
+): boolean {
+	try {
+		const parsed: unknown = JSON.parse(
+			fs.readFileSync(locateMissPath(stateRoot, key), "utf8"),
+		);
+		const at = Date.parse(String(asObject(parsed)?.at ?? ""));
+		const age = Date.parse(now) - at;
+		return Number.isFinite(age) && age >= 0 && age < LOCATE_MISS_TTL_MS;
+	} catch {
+		return false;
+	}
+}
+
+function writeLocateMiss(stateRoot: string, key: string, now: string): void {
+	try {
+		ensureCheckpointStateDir(stateRoot);
+		fs.writeFileSync(
+			locateMissPath(stateRoot, key),
+			`${JSON.stringify({ at: now })}\n`,
+			"utf8",
+		);
+	} catch {
+		// comment: a lost miss record only costs one more scan at the next check.
+	}
+}
+
+function clearLocateMiss(stateRoot: string, key: string): void {
+	try {
+		fs.rmSync(locateMissPath(stateRoot, key), { force: true });
+	} catch {
+		// comment: a stale miss record only skips the scan until it expires.
+	}
 }
 
 export function acceptedTranscriptPath(
@@ -253,49 +354,194 @@ function unavailable(reason: TranscriptUnavailableReason): TranscriptStats {
 		session: zeroUsage(),
 		since: zeroUsage(),
 		since_at: null,
+		since_first: true,
+		since_messages: null,
+		since_read_bytes: 0,
+		since_total_bytes: 0,
+		read_until_at: null,
+		transcript_path: null,
+		located: false,
 	};
+}
+
+interface PreviousCheck {
+	cursor: ReadCursor;
+	at: string;
+	ids: string[];
+}
+
+interface ResolvedTranscript {
+	path: string;
+	located: boolean;
+}
+
+function resolveTranscript(
+	input: TranscriptStatsInput,
+	saved: TranscriptStatsState | null,
+): ResolvedTranscript | TranscriptUnavailableReason {
+	if (input.transcript_path !== undefined && input.transcript_path !== null) {
+		const accepted = acceptedTranscriptPath(
+			input.transcript_path,
+			input.session_id,
+		);
+		return accepted
+			? { path: accepted, located: false }
+			: TranscriptUnavailableReason.InvalidPath;
+	}
+	if (!input.locate) return TranscriptUnavailableReason.NoPath;
+	const remembered = saved?.located_path;
+	if (
+		remembered &&
+		sha256(remembered) === saved?.path_hash &&
+		acceptedLocatedTranscript(remembered, input.session_id)
+	) {
+		return { path: remembered, located: true };
+	}
+	const persist = input.persist !== false;
+	// comment: a miss repeats until the session file appears, so the scan of every project folder runs at most once per TTL.
+	const scan =
+		input.fresh === true ||
+		!recentLocateMiss(input.state_root, input.key, input.now);
+	const found = locateClaudeTranscript({
+		...input.locate,
+		session_id: input.session_id,
+		scan,
+	});
+	const accepted = found.path
+		? acceptedTranscriptPath(found.path, input.session_id)
+		: null;
+	if (!persist) {
+		return accepted
+			? { path: accepted, located: true }
+			: TranscriptUnavailableReason.NotFound;
+	}
+	if (!accepted) {
+		if (found.scanned) {
+			writeLocateMiss(input.state_root, input.key, input.now);
+		}
+		return TranscriptUnavailableReason.NotFound;
+	}
+	clearLocateMiss(input.state_root, input.key);
+	return { path: accepted, located: true };
+}
+
+function previousCheck(
+	saved: TranscriptStatsState,
+	size: number,
+): PreviousCheck | null {
+	if (saved.check_cursor && saved.check_at) {
+		return saved.check_cursor.offset <= size
+			? {
+					cursor: { ...saved.check_cursor },
+					at: saved.check_at,
+					ids: [...(saved.check_message_ids ?? [])],
+				}
+			: null;
+	}
+	// comment: a state written before check_cursor existed has its offset at the end of the last caught-up check only while the totals still equal the baseline; else the offset is inside a backlog.
+	if (saved.baseline_at && sameUsage(saved.baseline, saved.usage)) {
+		return {
+			cursor: { offset: saved.offset, skip_to_newline: saved.skip_to_newline },
+			at: saved.baseline_at,
+			ids: saved.recent_message_ids.slice(-MAX_SEAM_MESSAGE_IDS),
+		};
+	}
+	return null;
+}
+
+function sameUsage(left: UsageTotals | null, right: UsageTotals): boolean {
+	return (
+		left !== null &&
+		left.input === right.input &&
+		left.cache_read === right.cache_read &&
+		left.cache_creation === right.cache_creation
+	);
+}
+
+export function openTranscript(file: string, located: boolean): number | null {
+	let fd: number;
+	try {
+		// comment: O_NONBLOCK keeps a FIFO open from waiting for a writer; O_NOFOLLOW keeps a located file swapped for a link after its check from being read.
+		fd = fs.openSync(
+			file,
+			located ? LOCATED_OPEN_FLAGS : TRANSCRIPT_OPEN_FLAGS,
+		);
+	} catch {
+		return null;
+	}
+	try {
+		const stat = fs.fstatSync(fd);
+		const uid = process.getuid?.();
+		const owned = !located || uid === undefined || stat.uid === uid;
+		if (stat.isFile() && owned) return fd;
+	} catch {
+		// comment: the descriptor is closed below.
+	}
+	fs.closeSync(fd);
+	return null;
 }
 
 export function collectTranscriptStats(
 	input: TranscriptStatsInput,
 ): TranscriptStats {
-	if (input.transcript_path === undefined || input.transcript_path === null) {
-		return unavailable(TranscriptUnavailableReason.NoPath);
-	}
-	const transcript = acceptedTranscriptPath(
-		input.transcript_path,
-		input.session_id,
-	);
-	if (!transcript) return unavailable(TranscriptUnavailableReason.InvalidPath);
-	let fd: number;
-	try {
-		// comment: O_NONBLOCK keeps a FIFO open from waiting for a writer; fstat below then rejects anything but a regular file.
-		fd = fs.openSync(transcript, TRANSCRIPT_OPEN_FLAGS);
-	} catch {
-		return unavailable(TranscriptUnavailableReason.ReadFailed);
-	}
+	const saved = readTranscriptStatsState(input.state_root, input.key);
+	const target = resolveTranscript(input, saved);
+	if (typeof target === "string") return unavailable(target);
+	const transcript = target.path;
+	const fd = openTranscript(transcript, target.located);
+	if (fd === null) return unavailable(TranscriptUnavailableReason.ReadFailed);
 	try {
 		const stat = fs.fstatSync(fd);
-		if (!stat.isFile()) {
-			return unavailable(TranscriptUnavailableReason.ReadFailed);
-		}
 		const pathHash = sha256(transcript);
-		const saved = readTranscriptStatsState(input.state_root, input.key);
-		const restarted =
+		const sameFile =
 			saved !== null &&
-			(saved.path_hash !== pathHash ||
-				saved.ino !== stat.ino ||
-				stat.size < saved.offset);
-		const state = saved && !restarted ? saved : newState(pathHash, stat.ino);
-		const read = readNewLines(fd, state, stat.size, input);
-		const caughtUp = !read.stopped_early;
+			saved.path_hash === pathHash &&
+			saved.ino === stat.ino &&
+			stat.size >= saved.offset;
+		const restarted = saved !== null && !sameFile;
+		const check = sameFile && saved ? previousCheck(saved, stat.size) : null;
+		const state =
+			sameFile && saved && input.fresh !== true
+				? saved
+				: newState(pathHash, stat.ino);
+		const clock = input.clock ?? Date.now;
+		const started = clock();
+		const budgetMs = input.budget_ms ?? TRANSCRIPT_READ_BUDGET_MS;
+		const interval = check
+			? readInterval(fd, check, stat.size, {
+					started,
+					clock,
+					budget_ms: Math.min(
+						budgetMs,
+						input.interval_budget_ms ?? INTERVAL_READ_BUDGET_MS,
+					),
+					max_bytes: input.interval_max_bytes ?? INTERVAL_READ_MAX_BYTES,
+				})
+			: null;
+		const forward = readNewLines(
+			fd,
+			state,
+			stat.size,
+			{
+				started,
+				clock,
+				budget_ms: budgetMs,
+				max_bytes: input.max_bytes ?? TRANSCRIPT_READ_MAX_BYTES,
+			},
+			(line) => foldLine(state, line),
+		);
+		const caughtUp = !forward.stopped_early;
 		const totals = state.usage;
 		const result: TranscriptStats = {
 			status: caughtUp
 				? TranscriptStatsStatus.Ready
 				: TranscriptStatsStatus.CatchingUp,
 			reason: null,
-			note: restarted ? TranscriptStatsNote.Restarted : null,
+			// comment: a fresh read counts from the start anyway, and its path can be spelled unlike the hook path, so a replace note would be false.
+			note:
+				restarted && input.fresh !== true
+					? TranscriptStatsNote.Restarted
+					: null,
 			read_bytes: state.offset,
 			total_bytes: stat.size,
 			teammates_started: state.teammates_started,
@@ -307,13 +553,29 @@ export function collectTranscriptStats(
 			subagents_ended: state.subagents.filter((item) => item.ended).length,
 			stop_results: { ...state.stop_results },
 			session: { ...totals },
-			since: subtractUsage(totals, state.baseline),
-			since_at: state.baseline_at,
+			since: interval ? { ...interval.usage } : { ...totals },
+			since_at: check?.at ?? null,
+			since_first: check === null,
+			since_messages: interval ? interval.messages : null,
+			since_read_bytes: interval?.read_bytes ?? 0,
+			since_total_bytes: interval?.total_bytes ?? 0,
+			read_until_at: state.read_until_at ?? null,
+			transcript_path: transcript,
+			located: target.located,
 		};
-		const next = caughtUp
-			? { ...state, baseline: { ...totals }, baseline_at: input.now }
-			: state;
-		writeTranscriptStatsState(input.state_root, input.key, next);
+		if (input.persist !== false) {
+			const next = nextCheck(fd, stat.size, interval, caughtUp ? state : null);
+			const { located_path: _previous, ...rest } = state;
+			writeTranscriptStatsState(input.state_root, input.key, {
+				...rest,
+				...(target.located ? { located_path: transcript } : {}),
+				baseline: caughtUp ? { ...totals } : state.baseline,
+				baseline_at: caughtUp ? input.now : state.baseline_at,
+				check_cursor: next.cursor,
+				check_at: input.now,
+				check_message_ids: next.ids,
+			});
+		}
 		return result;
 	} catch {
 		return unavailable(TranscriptUnavailableReason.ReadFailed);
@@ -322,42 +584,143 @@ export function collectTranscriptStats(
 	}
 }
 
-function subtractUsage(
-	totals: UsageTotals,
-	baseline: UsageTotals | null,
-): UsageTotals {
-	if (!baseline) return { ...totals };
+function readInterval(
+	fd: number,
+	check: PreviousCheck,
+	size: number,
+	limits: ReadLimits,
+): IntervalUsage {
+	const cursor = { ...check.cursor };
+	const start = cursor.offset;
+	const seen = [...check.ids];
+	const totals = { usage: zeroUsage(), messages: 0 };
+	const read = readNewLines(fd, cursor, size, limits, (line) =>
+		foldUsageLine(totals, seen, line),
+	);
 	return {
-		input: Math.max(0, totals.input - baseline.input),
-		cache_read: Math.max(0, totals.cache_read - baseline.cache_read),
-		cache_creation: Math.max(
-			0,
-			totals.cache_creation - baseline.cache_creation,
-		),
+		usage: totals.usage,
+		messages: totals.messages,
+		ids: seen.slice(-MAX_SEAM_MESSAGE_IDS),
+		read_bytes: cursor.offset - start,
+		total_bytes: size - start,
+		cursor,
+		complete: !read.stopped_early,
 	};
+}
+
+function nextCheck(
+	fd: number,
+	size: number,
+	interval: IntervalUsage | null,
+	caughtUp: TranscriptStatsState | null,
+): { cursor: ReadCursor; ids: string[] } {
+	if (interval?.complete) return { cursor: interval.cursor, ids: interval.ids };
+	if (caughtUp) {
+		return {
+			cursor: {
+				offset: caughtUp.offset,
+				skip_to_newline: caughtUp.skip_to_newline,
+			},
+			ids: caughtUp.recent_message_ids.slice(-MAX_SEAM_MESSAGE_IDS),
+		};
+	}
+	return tailCursor(fd, size);
+}
+
+// comment: the next interval starts after the last complete line, and the ids of that tail keep a message split over the seam from counting twice.
+function tailCursor(
+	fd: number,
+	size: number,
+): { cursor: ReadCursor; ids: string[] } {
+	const length = Math.min(READ_CHUNK_BYTES, size);
+	const position = size - length;
+	const buffer = Buffer.allocUnsafe(length);
+	const bytes = length > 0 ? fs.readSync(fd, buffer, 0, length, position) : 0;
+	const chunk = buffer.subarray(0, bytes);
+	const last = chunk.lastIndexOf(NEWLINE);
+	if (last === -1) {
+		return {
+			cursor:
+				position === 0
+					? { offset: 0, skip_to_newline: false }
+					: { offset: size, skip_to_newline: true },
+			ids: [],
+		};
+	}
+	const first = position === 0 ? 0 : chunk.indexOf(NEWLINE) + 1;
+	const seen: string[] = [];
+	const totals = { usage: zeroUsage(), messages: 0 };
+	let start = first;
+	while (start <= last) {
+		const end = chunk.indexOf(NEWLINE, start);
+		if (end === -1) break;
+		foldUsageLine(totals, seen, chunk.subarray(start, end));
+		start = end + 1;
+	}
+	return {
+		cursor: { offset: position + last + 1, skip_to_newline: false },
+		ids: seen.slice(-MAX_SEAM_MESSAGE_IDS),
+	};
+}
+
+function addUsage(
+	totals: UsageTotals,
+	usage: Record<string, unknown>,
+): UsageTotals {
+	return {
+		input: totals.input + tokenCount(usage.input_tokens),
+		cache_read: totals.cache_read + tokenCount(usage.cache_read_input_tokens),
+		cache_creation:
+			totals.cache_creation + tokenCount(usage.cache_creation_input_tokens),
+	};
+}
+
+function foldUsageLine(
+	totals: { usage: UsageTotals; messages: number },
+	seen: string[],
+	line: Buffer,
+): void {
+	if (!line.includes(USAGE_MARKER)) return;
+	let record: Record<string, unknown> | null;
+	try {
+		record = asObject(JSON.parse(line.toString("utf8")));
+	} catch {
+		return;
+	}
+	if (!record || record.isSidechain === true || record.type !== "assistant") {
+		return;
+	}
+	const message = asObject(record.message);
+	const id = stringValue(message?.id);
+	const usage = asObject(message?.usage);
+	if (!id || !usage || seen.includes(id)) return;
+	seen.push(id);
+	if (seen.length > MAX_RECENT_MESSAGE_IDS) seen.shift();
+	totals.usage = addUsage(totals.usage, usage);
+	totals.messages += 1;
 }
 
 function readNewLines(
 	fd: number,
-	state: TranscriptStatsState,
+	cursor: ReadCursor,
 	size: number,
-	input: TranscriptStatsInput,
+	limits: ReadLimits,
+	onLine: (line: Buffer) => void,
 ): { stopped_early: boolean } {
-	const clock = input.clock ?? Date.now;
-	const started = clock();
-	const budgetMs = input.budget_ms ?? TRANSCRIPT_READ_BUDGET_MS;
-	const maxBytes = input.max_bytes ?? TRANSCRIPT_READ_MAX_BYTES;
 	let consumed = 0;
 	let carry: Buffer = Buffer.alloc(0);
-	while (state.offset + carry.length < size) {
-		if (consumed >= maxBytes || clock() - started >= budgetMs) {
+	while (cursor.offset + carry.length < size) {
+		if (
+			consumed >= limits.max_bytes ||
+			limits.clock() - limits.started >= limits.budget_ms
+		) {
 			return { stopped_early: true };
 		}
-		const position = state.offset + carry.length;
+		const position = cursor.offset + carry.length;
 		const length = Math.min(
 			READ_CHUNK_BYTES,
 			size - position,
-			maxBytes - consumed,
+			limits.max_bytes - consumed,
 		);
 		const chunk = Buffer.allocUnsafe(length);
 		const bytes = fs.readSync(fd, chunk, 0, length, position);
@@ -370,20 +733,20 @@ function readNewLines(
 		let start = 0;
 		let newline = buffer.indexOf(NEWLINE, start);
 		while (newline !== -1) {
-			if (state.skip_to_newline) {
-				state.skip_to_newline = false;
+			if (cursor.skip_to_newline) {
+				cursor.skip_to_newline = false;
 			} else {
-				foldLine(state, buffer.subarray(start, newline));
+				onLine(buffer.subarray(start, newline));
 			}
-			state.offset += newline + 1 - start;
+			cursor.offset += newline + 1 - start;
 			start = newline + 1;
 			newline = buffer.indexOf(NEWLINE, start);
 		}
 		carry = buffer.subarray(start);
 		// comment: a single line longer than one chunk is skipped, so a huge tool output can never stall the offset.
 		if (carry.length >= READ_CHUNK_BYTES) {
-			state.offset += carry.length;
-			state.skip_to_newline = true;
+			cursor.offset += carry.length;
+			cursor.skip_to_newline = true;
 			carry = Buffer.alloc(0);
 		}
 	}
@@ -406,6 +769,27 @@ function foldLine(state: TranscriptStatsState, line: Buffer): void {
 		foldAssistant(state, record);
 	} else if (record.type === "user") {
 		foldUser(state, record);
+	} else if (record.type === "attachment") {
+		foldAttachment(state, asObject(record.attachment));
+	}
+}
+
+// comment: Claude Code can record a background agent's completion notice only as a queued-command attachment, never as a user line.
+function foldAttachment(
+	state: TranscriptStatsState,
+	attachment: Record<string, unknown> | null,
+): void {
+	if (
+		attachment?.type !== QUEUED_COMMAND ||
+		attachment.commandMode !== TASK_NOTIFICATION_MODE
+	) {
+		return;
+	}
+	const prompt = attachment.prompt;
+	if (typeof prompt === "string") {
+		foldText(state, prompt);
+	} else if (Array.isArray(prompt)) {
+		foldText(state, blockText(prompt));
 	}
 }
 
@@ -421,14 +805,8 @@ function foldAssistant(
 		state.recent_message_ids = [...state.recent_message_ids, id].slice(
 			-MAX_RECENT_MESSAGE_IDS,
 		);
-		state.usage = {
-			input: state.usage.input + tokenCount(usage.input_tokens),
-			cache_read:
-				state.usage.cache_read + tokenCount(usage.cache_read_input_tokens),
-			cache_creation:
-				state.usage.cache_creation +
-				tokenCount(usage.cache_creation_input_tokens),
-		};
+		state.usage = addUsage(state.usage, usage);
+		state.read_until_at = stringValue(record.timestamp) ?? state.read_until_at;
 	}
 	const content = Array.isArray(message.content) ? message.content : [];
 	for (const raw of content) {
@@ -545,10 +923,7 @@ function markTeammate(
 ): void {
 	if (teammate.ended === ended) return;
 	teammate.ended = ended;
-	state.teammates_ended = Math.max(
-		0,
-		state.teammates_ended + (ended ? 1 : -1),
-	);
+	state.teammates_ended = Math.max(0, state.teammates_ended + (ended ? 1 : -1));
 }
 
 function foldStopResult(
