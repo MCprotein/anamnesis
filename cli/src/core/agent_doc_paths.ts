@@ -28,6 +28,17 @@ export function agentfileRenderSettings(
   };
 }
 
+export function isPersonalPathMode(
+  settings: { agents_md_path?: string; claude_md_path?: string } | undefined,
+): boolean {
+  return (
+    (settings?.agents_md_path ?? AGENTFILE_SETTING_DEFAULTS.agents_md_path) !==
+      AGENTFILE_SETTING_DEFAULTS.agents_md_path ||
+    (settings?.claude_md_path ?? AGENTFILE_SETTING_DEFAULTS.claude_md_path) !==
+      AGENTFILE_SETTING_DEFAULTS.claude_md_path
+  );
+}
+
 export function agentfileDocPathProblems(agentfile: Agentfile): string[] {
   const settings = agentfile.settings;
   const problems = agentDocSettingsErrors(settings ?? {});

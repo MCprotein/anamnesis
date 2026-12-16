@@ -126,6 +126,7 @@ export interface PlanOptions {
   projectRoot: string;
   manifest: Manifest;
   allowExecAdapters: boolean;
+  execBlockReasons?: ReadonlyMap<string, string>;
 }
 
 export interface PlanResult {
@@ -162,6 +163,7 @@ export function planChanges(
         opts.projectRoot,
         manifest,
         opts.allowExecAdapters,
+        opts.execBlockReasons,
       );
       changes.push(change);
       manifest = nextManifest;
@@ -330,6 +332,7 @@ function planFile(
   projectRoot: string,
   manifest: Manifest,
   allowExec: boolean,
+  execBlockReasons?: ReadonlyMap<string, string>,
 ): { change: FileChange; nextManifest: Manifest } {
   const fp = path.join(projectRoot, action.path);
 	assertSafeManagedPath(projectRoot, action.path);
@@ -403,6 +406,23 @@ function planFile(
         newContent: action.content,
         currentContent,
         reason: "executable adapter write requires --allow-exec-adapters",
+      },
+      nextManifest: manifest,
+    };
+  }
+
+  const personalBlock = isExec ? execBlockReasons?.get(action.path) : undefined;
+  if (
+    personalBlock !== undefined &&
+    (status === "create" || status === "update" || status === "noop")
+  ) {
+    return {
+      change: {
+        ...base,
+        status: "blocked",
+        newContent: action.content,
+        currentContent,
+        reason: personalBlock,
       },
       nextManifest: manifest,
     };

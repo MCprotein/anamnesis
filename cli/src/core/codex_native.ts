@@ -644,6 +644,25 @@ export function codexHookRegistrationPresent(
   return false;
 }
 
+export const CODEX_PERSONAL_MODE_WARNING =
+  "personal path mode does not register Codex native hooks, because .codex/hooks.json and .codex/config.toml are shared project files; Codex sessions in this project run without anamnesis hooks";
+
+export function syncCodexHookRegistrationsForMode(
+  projectRoot: string,
+  registrations: CodexHookRegistration[],
+  mode: { personal: boolean },
+): { results: CodexHookSyncResult[]; warnings: string[] } {
+  if (registrations.length === 0) return { results: [], warnings: [] };
+  if (mode.personal) {
+    return { results: [], warnings: [CODEX_PERSONAL_MODE_WARNING] };
+  }
+  return {
+    results: syncCodexNativeHookRegistrations(projectRoot, registrations)
+      .results,
+    warnings: [],
+  };
+}
+
 export function syncCodexNativeHookRegistrations(
   projectRoot: string,
   registrations: CodexHookRegistration[],

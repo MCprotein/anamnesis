@@ -4,6 +4,11 @@ import { stringify as stringifyYaml } from "yaml";
 import { findFile as findFileEntry, type Manifest } from "./manifest.js";
 import type { RenderAction } from "./render.js";
 import { sha256 } from "../util/hash.js";
+import {
+  existingSystemGraphPath,
+  systemGraphPath,
+  systemGraphPathFor,
+} from "./system_graph_path.js";
 
 export type ProjectContextBootstrapOutcome =
   | "written"
@@ -12,7 +17,7 @@ export type ProjectContextBootstrapOutcome =
   | "skipped-no-signals";
 
 export interface ProjectContextBootstrapResult {
-  path: "system_graph.yaml";
+  path: string;
   outcome: ProjectContextBootstrapOutcome;
   writtenToDisk: boolean;
   signals: string[];
@@ -36,7 +41,6 @@ interface PackageInfo {
   devDependencies: Record<string, unknown>;
 }
 
-const SYSTEM_GRAPH_PATH = "system_graph.yaml" as const;
 const LOAD_CONTEXT_SKILL_PATH = ".claude/skills/load-context/SKILL.md";
 const PROJECT_LOAD_CONTEXT_DIR = ".claude/skills/project-load-context";
 
@@ -54,21 +58,27 @@ const SECRET_PATH_PATTERNS = [
 export function bootstrapProjectContext(opts: {
   projectRoot: string;
   dryRun: boolean;
+  ontologyFile?: string;
 }): ProjectContextBootstrapResult {
   const projectRoot = path.resolve(opts.projectRoot);
-  const rel = SYSTEM_GRAPH_PATH;
-  const target = path.join(projectRoot, rel);
-  if (fs.existsSync(target)) {
+  const rel =
+    opts.ontologyFile === undefined
+      ? systemGraphPath(projectRoot)
+      : systemGraphPathFor(opts.ontologyFile);
+  const existing = existingSystemGraphPath(projectRoot, rel);
+  if (existing !== undefined) {
     return {
-      path: rel,
+      path: existing,
       outcome: "skipped-existing",
       writtenToDisk: false,
-      signals: [rel],
+      signals: [existing],
     };
   }
 
+  const target = path.join(projectRoot, rel);
   const graph = buildSystemGraph(projectRoot);
   if (!opts.dryRun) {
+    fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.writeFileSync(target, graph.yaml, "utf8");
   }
   return {

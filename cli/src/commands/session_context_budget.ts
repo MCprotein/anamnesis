@@ -1,5 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { existingSystemGraphPath } from "../core/system_graph_path.js";
 import {
   activeHandoffOpenTaskLines,
 } from "../core/handoff_active_text.js";
@@ -123,9 +124,15 @@ function collectSessionContextSources(input: {
   now: Date;
 }): SourceWithText[] {
   const sources: SourceWithText[] = [];
-  const systemGraph = path.join(input.projectRoot, "system_graph.yaml");
-  if (fs.existsSync(systemGraph)) {
-    sources.push(readSource(input.projectRoot, systemGraph, "system-graph"));
+  const systemGraph = existingSystemGraphPath(input.projectRoot);
+  if (systemGraph !== undefined) {
+    sources.push(
+      readSource(
+        input.projectRoot,
+        path.join(input.projectRoot, systemGraph),
+        "system-graph",
+      ),
+    );
   }
 
   for (const ontologyPath of ontologySourcePaths(input.projectRoot)) {

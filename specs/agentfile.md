@@ -182,7 +182,7 @@ rulebook 이 `declined` 에 있는 fragment 를 매칭해도 **다시 제안하�
 
 | 키 | 타입 | 기본값 | 설명 |
 |---|---|---|---|
-| `ontology_file` | `string` | `system_graph.yaml` | legacy / optional 사용자 관리 top-level 온톨로지 파일. fragment ontology slices 는 별도로 `.anamnesis/ontology/<id>.yaml` 에 렌더링됨 |
+| `ontology_file` | `string` | `system_graph.yaml` (개인 경로 모드 `init`: `.anamnesis/system_graph.yaml`) | 사용자 관리 top-level 온톨로지 파일 위치. 효과가 있는 값은 `system_graph.yaml`과 `.anamnesis/system_graph.yaml` 두 개다. 다른 값은 `system_graph.yaml`로 보고 `doctor`가 경고한다. fragment ontology slices 는 별도로 `.anamnesis/ontology/<id>.yaml` 에 렌더링됨 |
 | `agents_md_path` | `string` | `AGENTS.md` | canonical content 파일 경로 |
 | `claude_md_path` | `string` | `CLAUDE.md` | Claude Code entrypoint 파일 경로. canonical project memory 는 AGENTS.md 이며 CLAUDE.md 는 그 위치를 가리키는 CC 특화 managed region 을 담음 |
 | `commit_on_apply` | `bool` | `false` | **v1 reserved no-op.** 현재 CLI 는 이 값을 읽어도 자동 커밋하지 않는다. 향후 자동 커밋은 이 필드를 조용히 활성화하지 말고 별도 UX 또는 schema migration 으로 다룬다. |
@@ -213,6 +213,19 @@ rulebook 이 `declined` 에 있는 fragment 를 매칭해도 **다시 제안하�
 manifest에서 옛 항목을 뺀다. 이 안내는 같은 scope 안에서, 옛 파일이 scope
 바로 아래 또는 `.anamnesis/` 바로 아래에 있을 때만 나온다. 그 밖의 옛 항목은
 manifest에 그대로 남고 파일도 바뀌지 않는다.
+
+#### 개인 경로 모드
+
+`agents_md_path`나 `claude_md_path` 중 하나라도 기본값이 아니면 개인 경로
+모드다. 이 모드에서 다음 규칙을 따른다.
+
+- `init`은 `ontology_file`을 `.anamnesis/system_graph.yaml`로 쓴다. 그래서 첫 `system_graph.yaml` 초안도 그 위치에 생긴다. 이유: 공용 루트에 새 파일을 만들지 않는다.
+- CLI는 `ontology_file`이 가리키는 위치를 먼저 읽고, 없으면 다른 위치를 읽는다. SessionStart hook은 `.anamnesis/system_graph.yaml`을 먼저 읽고, 없으면 `system_graph.yaml`을 읽는다. hook은 Agentfile을 읽지 않기 때문이다.
+- `apply`는 루트의 `system_graph.yaml`을 옮기지 않는다. 사용자 관리 파일이고 manifest가 추적하지 않기 때문이다. `doctor`가 `system-graph-location` 경고로 옮길 경로를 보인다. 두 위치에 모두 파일이 있을 때와 개인 경로 모드인데 `ontology_file`이 루트일 때도 같은 경고를 낸다.
+- hook·명령·skill은 계속 `--allow-exec-adapters`가 있을 때만 쓴다. 플래그가 있어도 git이 추적하는 경로, git이 무시하지 않는 경로, git 저장소 밖의 경로는 `blocked`로 두고 manifest에 기록하지 않는다. `.gitignore`는 고치지 않는다. `.git/info/exclude`에 `.claude/`를 넣는다.
+- hook 등록은 `.claude/settings.json` 대신 `.claude/settings.local.json`에 쓴다. 이 파일도 git이 무시해야 쓴다. 공용 `.claude/settings.json`에 같은 command가 이미 있으면 로컬에 더하지 않고 경고한다.
+- anamnesis가 `.claude/settings.local.json`에 더한 항목은 `.anamnesis/claude-settings-local.json`에 (event, matcher, command)로 기록한다. 더할 때는 기록을 먼저 쓰고, 지울 때는 설정을 먼저 쓴다. 다음 `apply`에서 더는 필요 없는 항목은 세 값이 정확히 같은 항목만 지운다. 기록이 없거나 읽을 수 없으면 지우지 않는다. 다른 키와 사용자 항목은 그대로 둔다.
+- 기본 모드로 돌아와 `--allow-exec-adapters`로 `apply`하면 기록한 항목을 `.claude/settings.local.json`에서 지우고 기록 파일을 지운다.
 
 `work_prompt_capture.preset: bounded`는 `ttl`(지원되는 양의 `PT...`
 duration), `max_entry_bytes`, `max_total_bytes`, `max_entries`를 선택적으로

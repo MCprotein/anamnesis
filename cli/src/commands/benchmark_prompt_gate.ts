@@ -9,6 +9,7 @@ import {
   type RuntimeEvidenceRecord,
 } from "../core/evidence.js";
 import { newestHandoffArchive } from "../core/handoff_active_text.js";
+import { existingSystemGraphPath } from "../core/system_graph_path.js";
 import {
   SESSION_CONTEXT_BENCHMARK_SCHEMA_VERSION,
   type SessionContextBenchmarkResult,
@@ -677,9 +678,11 @@ function contextFiles(projectRoot: string): PromptDeltaGateContextFile[] {
     }
   });
 
-  const systemGraph = path.join(projectRoot, "system_graph.yaml");
-  if (fs.existsSync(systemGraph)) {
-    out.push(contextFile(projectRoot, systemGraph, "system-graph"));
+  const systemGraph = existingSystemGraphPath(projectRoot);
+  if (systemGraph !== undefined) {
+    out.push(
+      contextFile(projectRoot, path.join(projectRoot, systemGraph), "system-graph"),
+    );
   }
 
   const active = path.join(projectRoot, ".anamnesis", "handoff", "active.md");

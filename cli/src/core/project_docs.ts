@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { RenderAction } from "./render.js";
+import { SYSTEM_GRAPH_PATH } from "./system_graph_path.js";
 
 export type ProjectDocsMode = "scaffold" | "enhance";
 
@@ -30,6 +31,7 @@ export function planProjectDocs(opts: {
   projectName: string;
   scaffoldDocs: boolean;
   enhanceDocs: boolean;
+  systemGraphPath?: string;
 }): ProjectDocsPlan | undefined {
   if (!opts.scaffoldDocs && !opts.enhanceDocs) return undefined;
 
@@ -44,6 +46,7 @@ export function planProjectDocs(opts: {
     mode,
     regionId: "anamnesis-readme-context",
     content: readmeRegionContent({
+      systemGraphPath: opts.systemGraphPath ?? SYSTEM_GRAPH_PATH.root,
       projectName: opts.projectName,
       description,
       existing: fs.existsSync(path.join(opts.projectRoot, "README.md")),
@@ -58,6 +61,7 @@ export function planProjectDocs(opts: {
     mode,
     regionId: "anamnesis-project-context",
     content: projectContextRegionContent({
+      systemGraphPath: opts.systemGraphPath ?? SYSTEM_GRAPH_PATH.root,
       projectName: opts.projectName,
       existing: fs.existsSync(
         path.join(opts.projectRoot, "docs", "PROJECT-CONTEXT.md"),
@@ -112,6 +116,7 @@ function planDocTarget(input: {
 }
 
 function readmeRegionContent(input: {
+  systemGraphPath: string;
   projectName: string;
   description?: string;
   existing: boolean;
@@ -130,7 +135,7 @@ ${intro}
 
 - Canonical agent entrypoint: \`AGENTS.md\`
 - Claude Code pointer surface: \`CLAUDE.md\` when the Claude adapter is installed
-- Project-level ontology: \`system_graph.yaml\`
+- Project-level ontology: \`${input.systemGraphPath}\`
 - Generated ontology slices: \`.anamnesis/ontology/*.yaml\`
 - Semantic enrichment path: run \`/ontology-enrich\` after the project has enough intent, architecture, or operational constraints to record
 - Handoff path: run \`/handoff-prepare\` before switching agents with in-progress work
@@ -138,12 +143,13 @@ ${intro}
 ## Review Checklist
 
 - Fill in the project purpose, user-facing workflow, setup commands, and operating constraints outside this managed region.
-- Move durable architecture facts or invariants into \`system_graph.yaml\` or \`docs/PROJECT-CONTEXT.md\`.
+- Move durable architecture facts or invariants into \`${input.systemGraphPath}\` or \`docs/PROJECT-CONTEXT.md\`.
 - Keep secrets, private customer names, tokens, and infrastructure credentials out of public documentation.
 `;
 }
 
 function projectContextRegionContent(input: {
+  systemGraphPath: string;
   projectName: string;
   existing: boolean;
 }): string {
@@ -167,7 +173,7 @@ This document is a project-facing context scaffold. It is intentionally factual 
 
 - \`AGENTS.md\` carries cross-agent working instructions.
 - \`CLAUDE.md\`, \`.codex/\`, and \`.cursor/\` carry adapter-specific surfaces when installed.
-- \`system_graph.yaml\` is the user-managed top-level ontology.
+- \`${input.systemGraphPath}\` is the user-managed top-level ontology.
 - \`.anamnesis/ontology/*.bootstrap.yaml\` is deterministic Layer A output.
 - \`.anamnesis/ontology/*.enriched.yaml\` is agent-reviewed Layer B semantic context.
 `;

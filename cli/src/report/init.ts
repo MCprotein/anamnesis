@@ -165,11 +165,14 @@ function initNotes(
 	}
 	if (usesCustomDocPaths(result)) {
 		notes.push({
-			chip: CHIP.warn,
-			topic: "shared .claude/",
+			chip: CHIP.info,
+			topic: "personal hooks",
 			detail:
-				"--allow-exec-adapters writes hooks, commands, and skills under .claude/ and registers hooks in .claude/settings.json; leave it off when those files are shared",
+				"--allow-exec-adapters writes hooks, commands, and skills under .claude/ only where git ignores them, and registers hooks in .claude/settings.local.json; .claude/settings.json and git-tracked files are not changed",
 		});
+	}
+	for (const warning of result.hookWarnings) {
+		notes.push({ chip: CHIP.warn, topic: "hook registration", detail: warning });
 	}
 	const ctx = result.contextBootstrap;
 	if (ctx) {

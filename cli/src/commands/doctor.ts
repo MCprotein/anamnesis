@@ -30,12 +30,15 @@ import {
   hookCommandRegistered,
   hookRegistrationLegacy,
   hookRegistrationPresent,
+  mergeHookSettings,
   readSettings,
+  SETTINGS_PATH,
   type HookRegistration,
 } from "../core/settings.js";
 import {
   CODEX_CONFIG_PATH,
   CODEX_HOOKS_PATH,
+  CODEX_PERSONAL_MODE_WARNING,
   analyzeCodexHookOwnership,
   codexHookRegistrationPresent,
   codexHooksFeatureEnabled,
@@ -71,6 +74,7 @@ import {
 import {
   agentfileDocPathProblems,
   agentfileRenderSettings,
+  isPersonalPathMode,
 } from "../core/agent_doc_paths.js";
 import { planClaudeMdEntrypoint } from "../adapters/claude-code/claude_md.js";
 import {
@@ -78,6 +82,8 @@ import {
   RelocatedRegionState,
   relocatedRegionGuidance,
 } from "../core/relocated_regions.js";
+import { systemGraphLocationProblems } from "../core/system_graph_path.js";
+import { CLAUDE_LOCAL_SETTINGS_PATH } from "../core/claude_local_settings.js";
 import {
   collectInstalledRenderActions,
   type InstalledRenderPlanProblem,
@@ -104,9 +110,11 @@ export type DoctorIssueCode =
   | "render-plan-failed"
   | "settings-invalid"
   | "managed-region-relocated"
+  | "system-graph-location"
   | "codex-config-missing"
   | "codex-config-invalid"
   | "codex-hook-config-invalid"
+  | "codex-hooks-personal-mode"
   | "hook-registration-missing"
   | "hook-registration-legacy"
   | "hook-registration-moved"
@@ -325,8 +333,21 @@ export function doctor(opts: DoctorOptions): DoctorResult {
     effectiveScopes(agentfile).map((scope) => scope.path),
     issues,
   );
-  addSettingsIssues(projectRoot, manifest, renderActions, issues);
-  addCodexHookIssues(projectRoot, manifest, renderActions, issues);
+  for (const problem of systemGraphLocationProblems(
+    projectRoot,
+    agentfile.settings ?? {},
+  )) {
+    issues.push({
+      severity: "warning",
+      code: "system-graph-location",
+      target: problem.target,
+      message: problem.message,
+      repair: problem.repair,
+    });
+  }
+  const personal = isPersonalPathMode(agentfileRenderSettings(agentfile));
+  addSettingsIssues(projectRoot, manifest, renderActions, issues, personal);
+  addCodexHookIssues(projectRoot, manifest, renderActions, issues, personal);
   if (opts.codexHookTrust) {
     addCodexHookTrustIssues(opts.codexHookTrust, issues);
   }
@@ -808,6 +829,7 @@ function addSettingsIssues(
   manifest: Manifest,
   actions: RenderAction[],
   issues: DoctorIssue[],
+  personal: boolean,
 ): void {
   const trackedFiles = new Set(manifest.files.map((f) => f.path));
   const expectedHooks: HookRegistration[] = [];
@@ -828,31 +850,47 @@ function addSettingsIssues(
 
   if (expectedHooks.length === 0) return;
 
-  let settings: Record<string, unknown>;
-  try {
-    settings = readSettings(projectRoot);
-  } catch (e) {
-    issues.push({
-      severity: "error",
-      code: "settings-invalid",
-      target: ".claude/settings.json",
-      message: `.claude/settings.json could not be parsed: ${(e as Error).message}`,
-      repair:
-        "Fix `.claude/settings.json` so it is valid JSON, then re-run `anamnesis apply --allow-exec-adapters` to restore hook registrations.",
-    });
-    return;
+  const file = personal ? CLAUDE_LOCAL_SETTINGS_PATH : SETTINGS_PATH;
+  const sources: { relPath: string; settings: Record<string, unknown> }[] = [];
+  for (const relPath of personal
+    ? [SETTINGS_PATH, CLAUDE_LOCAL_SETTINGS_PATH]
+    : [SETTINGS_PATH]) {
+    try {
+      sources.push({ relPath, settings: readSettings(projectRoot, relPath) });
+    } catch (e) {
+      // comment: in personal path mode apply skips an unparsable shared settings.json with a warning and still syncs settings.local.json, so doctor does the same.
+      const sharedInPersonal = personal && relPath === SETTINGS_PATH;
+      issues.push({
+        severity: sharedInPersonal ? "warning" : "error",
+        code: "settings-invalid",
+        target: relPath,
+        message: `${relPath} could not be parsed: ${(e as Error).message}`,
+        repair: `Fix \`${relPath}\` so it is valid JSON, then re-run \`anamnesis apply --allow-exec-adapters\` to restore hook registrations.`,
+      });
+      if (!sharedInPersonal) return;
+    }
   }
+  const settings = sources.reduce<Record<string, unknown>>(
+    (merged, source) => mergeHookSettings(merged, source.settings),
+    {},
+  );
+  const fileWith = (
+    found: (s: Record<string, unknown>) => boolean,
+  ): string => sources.find((source) => found(source.settings))?.relPath ?? file;
 
   for (const reg of expectedHooks) {
+    const bareIn = (s: Record<string, unknown>): boolean =>
+      hookRegistrationLegacy(s, reg, { bareOnly: true });
     // A bare relative command fails when Claude's working directory is a
     // subdirectory, even when the current form is registered as well.
     const bareLeft = hookRegistrationLegacy(settings, reg, { bareOnly: true });
     if (bareLeft && hookCommandRegistered(settings, reg, { projectRoot })) {
+      const target = fileWith(bareIn);
       issues.push({
         severity: "warning",
         code: "hook-registration-legacy",
-        target: ".claude/settings.json",
-        message: `.claude/settings.json still registers ${reg.command} for ${reg.event} as a bare relative command next to ${claudeHookCommand(reg.command)}`,
+        target,
+        message: `${target} still registers ${reg.command} for ${reg.event} as a bare relative command next to ${claudeHookCommand(reg.command)}`,
         repair:
           "Run `anamnesis apply --allow-exec-adapters` to rewrite or remove the bare command.",
       });
@@ -865,12 +903,13 @@ function addSettingsIssues(
     const matcher = reg.matcher ? `:${reg.matcher}` : "";
     // Only the bare relative command is reported: `apply` rewrites it for every
     // hook. A user-modified hook keeps its own matcher after that rewrite.
-    if (hookRegistrationLegacy(settings, reg, { bareOnly: true })) {
+    if (bareLeft) {
+      const target = fileWith(bareIn);
       issues.push({
         severity: "warning",
         code: "hook-registration-legacy",
-        target: ".claude/settings.json",
-        message: `.claude/settings.json registers ${reg.command} for ${reg.event} in a superseded form; expected ${reg.event}${matcher} with command ${claudeHookCommand(reg.command)}`,
+        target,
+        message: `${target} registers ${reg.command} for ${reg.event} in a superseded form; expected ${reg.event}${matcher} with command ${claudeHookCommand(reg.command)}`,
         repair:
           "Run `anamnesis apply --allow-exec-adapters` to migrate the registration. Migration rewrites only anamnesis-written forms and keeps user-modified hook files.",
       });
@@ -878,11 +917,14 @@ function addSettingsIssues(
     }
     const movedTo = hookCommandEvents(settings, reg, { projectRoot });
     if (movedTo.length > 0) {
+      const target = fileWith(
+        (s) => hookCommandEvents(s, reg, { projectRoot }).length > 0,
+      );
       issues.push({
         severity: "warning",
         code: "hook-registration-moved",
-        target: ".claude/settings.json",
-        message: `.claude/settings.json registers ${reg.command} under ${movedTo.join(", ")} instead of ${reg.event}${matcher}`,
+        target,
+        message: `${target} registers ${reg.command} under ${movedTo.join(", ")} instead of ${reg.event}${matcher}`,
         repair:
           "`anamnesis apply --allow-exec-adapters` registers the hook under the expected event again unless the hook file is user-modified. A move is kept only for a user-modified hook file.",
       });
@@ -891,8 +933,8 @@ function addSettingsIssues(
     issues.push({
       severity: "error",
       code: "hook-registration-missing",
-      target: ".claude/settings.json",
-      message: `.claude/settings.json is missing ${reg.event}${matcher} registration for ${reg.command}`,
+      target: file,
+      message: `${file} is missing ${reg.event}${matcher} registration for ${reg.command}`,
       repair:
         "Re-run `anamnesis apply --allow-exec-adapters` after reviewing any user-modified managed hook files. If the hook file itself is user-modified, merge or restore it first so apply can safely register it.",
     });
@@ -904,6 +946,7 @@ function addCodexHookIssues(
   manifest: Manifest,
   actions: RenderAction[],
   issues: DoctorIssue[],
+  personal: boolean,
 ): void {
   const trackedFiles = new Set(manifest.files.map((f) => f.path));
   const expectedHooks: CodexHookRegistration[] = [];
@@ -918,6 +961,17 @@ function addCodexHookIssues(
   }
 
   if (expectedHooks.length === 0) return;
+  if (personal) {
+    issues.push({
+      severity: "warning",
+      code: "codex-hooks-personal-mode",
+      target: CODEX_HOOKS_PATH,
+      message: CODEX_PERSONAL_MODE_WARNING,
+      repair:
+        "Use the default agents_md_path and claude_md_path to register Codex native hooks, or run Codex without anamnesis hooks in this project.",
+    });
+    return;
+  }
 
   const configPath = path.join(projectRoot, CODEX_CONFIG_PATH);
   if (!fs.existsSync(configPath)) {
