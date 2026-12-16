@@ -15,7 +15,21 @@
 set -euo pipefail
 
 PROJECT_ROOT="${CLAUDE_PROJECT_DIR:-$(pwd)}"
-USER_ONTOLOGY="$PROJECT_ROOT/system_graph.yaml"
+# comment: read the Agentfile ontology_file location first, like the CLI; personal path mode sets it to .anamnesis/system_graph.yaml.
+PERSONAL_ONTOLOGY="$PROJECT_ROOT/.anamnesis/system_graph.yaml"
+ROOT_ONTOLOGY="$PROJECT_ROOT/system_graph.yaml"
+PREFERRED_ONTOLOGY="$ROOT_ONTOLOGY"
+OTHER_ONTOLOGY="$PERSONAL_ONTOLOGY"
+for agentfile in Agentfile agentfile.yaml agentfile.yml .anamnesis/agentfile.yaml; do
+  [[ -f "$PROJECT_ROOT/$agentfile" ]] || continue
+  if grep -Eq "^[[:space:]]*ontology_file[[:space:]]*:[[:space:]]*[\"']?\.anamnesis/system_graph\.yaml[\"']?[[:space:]]*(#.*)?$" "$PROJECT_ROOT/$agentfile" 2>/dev/null; then
+    PREFERRED_ONTOLOGY="$PERSONAL_ONTOLOGY"
+    OTHER_ONTOLOGY="$ROOT_ONTOLOGY"
+  fi
+  break
+done
+USER_ONTOLOGY="$PREFERRED_ONTOLOGY"
+[[ -f "$USER_ONTOLOGY" ]] || USER_ONTOLOGY="$OTHER_ONTOLOGY"
 SESSION_CONTEXT_MODE="${ANAMNESIS_SESSION_CONTEXT_MODE:-compact}"
 
 # comment: a linked worktree (for example .claude/worktrees/<name>) holds another checkout's ontology copy; a submodule gitdir has no commondir and stays included.
@@ -153,7 +167,7 @@ if [[ "$SESSION_CONTEXT_MODE" != "full" ]]; then
 fi
 
 if [[ -f "$USER_ONTOLOGY" ]]; then
-  echo "--- system_graph.yaml (user-managed) ---"
+  echo "--- ${USER_ONTOLOGY#$PROJECT_ROOT/} (user-managed) ---"
   cat "$USER_ONTOLOGY"
   echo
 fi
