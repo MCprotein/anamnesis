@@ -198,6 +198,9 @@ Commands:
                                   one session until resume
   checkpoint resume             Clear pause, reset idle and unproductive counts,
                                   and print the next wait command
+  checkpoint stats              Count agents, TaskStop results, and the lead
+                                  cache hit rate from a whole transcript
+                                  (read-only; --session, --transcript, --json)
   migrate agentfile            Plan or apply Agentfile schema migrations
   migrate policy                Remove Agentfile work_policy blocks equal to an
                                   old init default so the user policy applies

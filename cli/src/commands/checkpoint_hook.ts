@@ -232,7 +232,7 @@ function evaluateBatchCheckpoint(
 			status: CheckpointBatchStatus.Injected,
 			context: renderCheckpointContext(
 				policy,
-				statsBlock(session, payload, now),
+				statsBlock(input, session, payload, now),
 			),
 		};
 	} catch {
@@ -301,12 +301,12 @@ export function handleCheckpointStop(
 						? renderBriefingReason(
 								policy,
 								sessionId,
-								statsBlock(session, payload, now),
+								statsBlock(input, session, payload, now),
 							)
 						: renderEvidenceReason(
 								policy,
 								sessionId,
-								statsBlock(session, payload, now),
+								statsBlock(input, session, payload, now),
 							),
 			};
 		}
@@ -365,7 +365,7 @@ export function handleCheckpointStop(
 				: renderStopReason(
 						policy,
 						sessionId,
-						statsBlock(session, payload, now),
+						statsBlock(input, session, payload, now),
 					),
 		};
 	} catch {
@@ -385,16 +385,27 @@ function reportHoldReason(
 }
 
 function statsBlock(
+	input: CheckpointHookInput,
 	session: SessionContext,
 	payload: Record<string, unknown> | null,
 	now: string,
 ): string {
+	const env = input.env ?? process.env;
 	return checkpointStatsBlock({
 		state_root: session.state.state_root,
 		key: session.key,
 		session_id: session.sessionId,
 		payload,
 		now,
+		// comment: a wrapper older than 1.28.7 sends no transcript path, so a Claude Code session is found by its id.
+		...(input.client === "codex"
+			? {}
+			: {
+					locate: {
+						env,
+						project_dirs: [env.CLAUDE_PROJECT_DIR, input.project_root],
+					},
+				}),
 	});
 }
 

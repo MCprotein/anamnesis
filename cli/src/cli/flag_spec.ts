@@ -123,6 +123,7 @@ export const COMMAND_FLAGS: Readonly<Record<string, CommandFlagSpec>> = {
 		"project-root": V,
 		session: V,
 		"state-root": V,
+		transcript: V,
 	},
 	context: {
 		"project-root": V,
