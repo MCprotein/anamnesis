@@ -531,3 +531,47 @@ agents, `TaskStop` results, and tokens. Per-session timing lives
 in `.anamnesis/checkpoints/` under the Work state root, which ignores itself in
 Git, and keeps only a hash of the prompt. Child CLI processes run with
 `NO_COLOR=1` and without `FORCE_COLOR`.
+
+## Hook registration in personal path mode (Claude Code)
+
+Personal path mode is on when `settings.agents_md_path` or
+`settings.claude_md_path` is not the default. In this mode,
+`apply --allow-exec-adapters` registers Claude Code hooks in
+`.claude/settings.local.json`, not in the shared `.claude/settings.json`.
+Without `--allow-exec-adapters`, anamnesis writes no hook files and does not
+change `.claude/settings.local.json`.
+
+Claude Code reads hooks from `.claude/settings.local.json` and adds them to the
+hooks from the other settings files. A handler that is in more than one
+settings file runs once
+([hooks reference](https://code.claude.com/docs/en/hooks)). The
+[settings reference](https://code.claude.com/docs/en/settings) says that Claude
+Code keeps this file out of git only when Claude Code itself creates it, and
+that in a worktree Claude Code uses the file at the main checkout's root for
+the approvals it saves. anamnesis writes the file in the project root it
+applies to.
+
+Rules:
+
+1. anamnesis writes a hook, command, or skill file only when git does not track
+   its path and git ignores it. The same check applies to
+   `.claude/settings.local.json`. Add `.claude/` to `.git/info/exclude`.
+   anamnesis does not change `.gitignore`.
+2. A hook that `.claude/settings.json` already registers is not added to
+   `.claude/settings.local.json`. The apply report shows a warning.
+3. `.anamnesis/claude-settings-local.json` records each entry that anamnesis
+   added, as (event, matcher, command). On the next apply, anamnesis removes
+   only recorded entries that it no longer needs, and only when all three values
+   are the same. It does not remove anything when the record is missing or
+   cannot be read.
+4. Other keys and user hook entries in `.claude/settings.local.json` stay. When
+   the file is not valid JSON, anamnesis does not write it.
+5. Organization policies such as `allowManagedHooksOnly` or `disableAllHooks`
+   can block these hooks.
+
+`anamnesis doctor` checks the registrations in both settings files and reports
+missing ones against `.claude/settings.local.json`.
+
+The `SessionStart` ontology hooks read `.anamnesis/system_graph.yaml` first and
+then `system_graph.yaml`, so a personal system graph stays out of the shared
+root.

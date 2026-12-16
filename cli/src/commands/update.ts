@@ -68,10 +68,11 @@ import {
   type PlannedChange,
 } from "../core/applier.js";
 import {
-  syncHookRegistrations,
   type HookRegistration,
   type HookSyncResult,
 } from "../core/settings.js";
+import { syncClaudeHookRegistrations } from "../core/claude_local_settings.js";
+import { personalExecBlockReasons } from "../core/personal_exec_guard.js";
 import {
   syncCodexNativeHookRegistrations,
   type CodexHookRegistration,
@@ -110,6 +111,7 @@ import {
 import {
   agentfileDocPathProblems,
   agentfileRenderSettings,
+  isPersonalPathMode,
 } from "../core/agent_doc_paths.js";
 import {
   migrateAgentfile,
@@ -148,6 +150,7 @@ export interface UpdateResult {
   prunedBackupDirs?: string[];
   /** Per-registration outcome of post-apply settings.json sync. */
   hookRegistrations: HookSyncResult[];
+  hookWarnings: string[];
   /** Per-registration outcome of post-apply Codex native hook sync. */
   codexHookRegistrations: CodexHookSyncResult[];
   /** Runtime evidence JSONL path written on apply. Dry-runs never set this. */
@@ -659,10 +662,19 @@ export function update(opts: UpdateOptions): UpdateResult {
     dryRun: !opts.apply,
   });
   // 7. Plan changes vs existing manifest.
+  const hookMode = {
+    personal: isPersonalPathMode(renderSettings),
+    allowExecAdapters: opts.allowExecAdapters,
+  };
   const planned = planChanges(dedupedActions, {
     projectRoot,
     manifest,
     allowExecAdapters: opts.allowExecAdapters,
+    execBlockReasons: personalExecBlockReasons(
+      projectRoot,
+      dedupedActions,
+      hookMode,
+    ),
   });
   const { changes } = planned;
   changes.unshift(...privacyChanges);
@@ -709,6 +721,7 @@ export function update(opts: UpdateOptions): UpdateResult {
   let backedUpFiles: string[] | undefined;
   let prunedBackupDirs: string[] | undefined;
   let hookRegistrations: HookSyncResult[] = [];
+  let hookWarnings: string[] = [];
   let codexHookRegistrations: CodexHookSyncResult[] = [];
   let evidencePath: string | undefined;
   if (opts.apply) {
@@ -727,8 +740,9 @@ export function update(opts: UpdateOptions): UpdateResult {
     applyChanges(changes, { projectRoot });
     writeManifest(projectRoot, nextManifest);
     writeAgentfile(projectRoot, updatedAgentfile);
-    const hookSync = syncWrittenHooks(changes, projectRoot);
+    const hookSync = syncWrittenHooks(changes, projectRoot, hookMode);
     hookRegistrations = hookSync.claude;
+    hookWarnings = hookSync.claudeWarnings;
     codexHookRegistrations = hookSync.codex;
     const generatedAt = (opts.now ?? (() => new Date()))().toISOString();
     const command = updateEvidenceCommand({
@@ -792,6 +806,7 @@ export function update(opts: UpdateOptions): UpdateResult {
     backedUpFiles: opts.apply ? backedUpFiles : undefined,
     prunedBackupDirs: opts.apply ? prunedBackupDirs : undefined,
     hookRegistrations,
+    hookWarnings,
     codexHookRegistrations,
     evidencePath,
     surfaceConflicts,
@@ -985,7 +1000,12 @@ function capabilitySupportsTool(capability: Capability, tool: ToolName): boolean
 function syncWrittenHooks(
   changes: PlannedChange[],
   projectRoot: string,
-): { claude: HookSyncResult[]; codex: CodexHookSyncResult[] } {
+  mode: { personal: boolean; allowExecAdapters: boolean },
+): {
+  claude: HookSyncResult[];
+  claudeWarnings: string[];
+  codex: CodexHookSyncResult[];
+} {
   const regs: HookRegistration[] = [];
   const codexRegs: CodexHookRegistration[] = [];
   for (const c of changes) {
@@ -1019,10 +1039,10 @@ function syncWrittenHooks(
       codexRegs.push(c.codexHook);
     }
   }
+  const claude = syncClaudeHookRegistrations(projectRoot, regs, mode);
   return {
-    claude: regs.length === 0
-      ? []
-      : syncHookRegistrations(projectRoot, regs).results,
+    claude: claude.results,
+    claudeWarnings: claude.warnings,
     codex: codexRegs.length === 0
       ? []
       : syncCodexNativeHookRegistrations(projectRoot, codexRegs).results,

@@ -48,7 +48,14 @@ import {
 import { registerClaudeCode } from "../adapters/claude-code/index.js";
 import { normalizeWorkPromptCapturePolicy } from "../core/work_prompt_policy.js";
 import { planClaudeMdEntrypoint } from "../adapters/claude-code/claude_md.js";
-import { codexAgentsPathError } from "../core/agent_doc_paths.js";
+import {
+  codexAgentsPathError,
+  isPersonalPathMode,
+} from "../core/agent_doc_paths.js";
+import {
+  SYSTEM_GRAPH_PATH,
+  systemGraphPathFor,
+} from "../core/system_graph_path.js";
 import { pathsNotIgnoredByGit } from "../core/git_ignore_check.js";
 import { agentDocSettingsErrors } from "../core/agent_doc_path_validation.js";
 import { registerCodex } from "../adapters/codex/index.js";
@@ -59,10 +66,11 @@ import {
   type PlannedChange,
 } from "../core/applier.js";
 import {
-  syncHookRegistrations,
   type HookRegistration,
   type HookSyncResult,
 } from "../core/settings.js";
+import { syncClaudeHookRegistrations } from "../core/claude_local_settings.js";
+import { personalExecBlockReasons } from "../core/personal_exec_guard.js";
 import {
   syncCodexNativeHookRegistrations,
   type CodexHookRegistration,
@@ -177,6 +185,7 @@ export interface InitResult {
    * `create`/`update` status.
    */
   hookRegistrations: HookSyncResult[];
+  hookWarnings: string[];
   /** Per-registration outcome of post-apply Codex native hook sync. */
   codexHookRegistrations: CodexHookSyncResult[];
   /**
@@ -228,6 +237,9 @@ function initSettings(
 ) {
   return {
     ...AGENTFILE_SETTING_DEFAULTS,
+    ...(isPersonalPathMode(docPaths)
+      ? { ontology_file: SYSTEM_GRAPH_PATH.personal }
+      : {}),
     ...docPaths,
     ...(workPolicy.projectConfig ? { work_policy: workPolicy.projectConfig } : {}),
     work_prompt_capture: { preset: "bounded" as const },
@@ -492,6 +504,7 @@ export function init(opts: InitOptions): InitResult {
     projectName,
     scaffoldDocs: opts.scaffoldDocs === true,
     enhanceDocs: opts.enhanceDocs === true,
+    systemGraphPath: systemGraphPathFor(agentfileSettings.ontology_file),
   });
 
   const dedupedActions = dedupeActions([
@@ -512,10 +525,19 @@ export function init(opts: InitOptions): InitResult {
   });
 
   // 10. Plan changes vs blank manifest (init always starts fresh).
+  const hookMode = {
+    personal: isPersonalPathMode(docPaths),
+    allowExecAdapters: opts.allowExecAdapters,
+  };
   const { changes, nextManifest } = planChanges(dedupedActions, {
     projectRoot,
     manifest: emptyManifest(),
     allowExecAdapters: opts.allowExecAdapters,
+    execBlockReasons: personalExecBlockReasons(
+      projectRoot,
+      dedupedActions,
+      hookMode,
+    ),
   });
   changes.unshift(...privacyChanges);
 
@@ -524,18 +546,21 @@ export function init(opts: InitOptions): InitResult {
     contextBootstrap = bootstrapProjectContext({
       projectRoot,
       dryRun: opts.dryRun,
+      ontologyFile: agentfileSettings.ontology_file,
     });
   }
 
   // 11. Apply (or dry-run).
   let hookRegistrations: HookSyncResult[] = [];
+  let hookWarnings: string[] = [];
   let codexHookRegistrations: CodexHookSyncResult[] = [];
   if (!opts.dryRun) {
     applyChanges(changes, { projectRoot });
     writeManifest(projectRoot, nextManifest);
     writeAgentfile(projectRoot, agentfile);
-    const hookSync = syncWrittenHooks(changes, projectRoot);
+    const hookSync = syncWrittenHooks(changes, projectRoot, hookMode);
     hookRegistrations = hookSync.claude;
+    hookWarnings = hookSync.claudeWarnings;
     codexHookRegistrations = hookSync.codex;
   }
 
@@ -628,6 +653,7 @@ export function init(opts: InitOptions): InitResult {
     nextManifest,
     writtenToDisk: !opts.dryRun,
     hookRegistrations,
+    hookWarnings,
     monorepoDetection,
     bootstrapResult,
     bootstrapError,
@@ -891,7 +917,12 @@ function hasProjectMemory(fragments: FragmentDefinition[]): boolean {
 function syncWrittenHooks(
   changes: PlannedChange[],
   projectRoot: string,
-): { claude: HookSyncResult[]; codex: CodexHookSyncResult[] } {
+  mode: { personal: boolean; allowExecAdapters: boolean },
+): {
+  claude: HookSyncResult[];
+  claudeWarnings: string[];
+  codex: CodexHookSyncResult[];
+} {
   const regs: HookRegistration[] = [];
   const codexRegs: CodexHookRegistration[] = [];
   for (const c of changes) {
@@ -928,10 +959,10 @@ function syncWrittenHooks(
       codexRegs.push(c.codexHook);
     }
   }
+  const claude = syncClaudeHookRegistrations(projectRoot, regs, mode);
   return {
-    claude: regs.length === 0
-      ? []
-      : syncHookRegistrations(projectRoot, regs).results,
+    claude: claude.results,
+    claudeWarnings: claude.warnings,
     codex: codexRegs.length === 0
       ? []
       : syncCodexNativeHookRegistrations(projectRoot, codexRegs).results,

@@ -2,7 +2,8 @@
 # anamnesis SessionStart hook — inject ontology context for the agent.
 #
 # Compactly points to two sources, in order:
-#   1. system_graph.yaml — user-managed top-level ontology, if present.
+#   1. .anamnesis/system_graph.yaml or system_graph.yaml — user-managed
+#      top-level ontology, if present.
 #   2. **/.anamnesis/ontology/*.yaml — anamnesis-managed slices, walked
 #      recursively to support monorepo multi-scope layouts (root + sub-scopes).
 #
@@ -15,7 +16,9 @@
 set -euo pipefail
 
 PROJECT_ROOT="${CLAUDE_PROJECT_DIR:-$(pwd)}"
-USER_ONTOLOGY="$PROJECT_ROOT/system_graph.yaml"
+# comment: personal path mode keeps the graph under .anamnesis/ so the shared root stays untouched.
+USER_ONTOLOGY="$PROJECT_ROOT/.anamnesis/system_graph.yaml"
+[[ -f "$USER_ONTOLOGY" ]] || USER_ONTOLOGY="$PROJECT_ROOT/system_graph.yaml"
 SESSION_CONTEXT_MODE="${ANAMNESIS_SESSION_CONTEXT_MODE:-compact}"
 
 # comment: a linked worktree (for example .claude/worktrees/<name>) holds another checkout's ontology copy; a submodule gitdir has no commondir and stays included.
@@ -153,7 +156,7 @@ if [[ "$SESSION_CONTEXT_MODE" != "full" ]]; then
 fi
 
 if [[ -f "$USER_ONTOLOGY" ]]; then
-  echo "--- system_graph.yaml (user-managed) ---"
+  echo "--- ${USER_ONTOLOGY#$PROJECT_ROOT/} (user-managed) ---"
   cat "$USER_ONTOLOGY"
   echo
 fi

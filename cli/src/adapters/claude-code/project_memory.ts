@@ -8,6 +8,18 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import type { CapabilityRenderer, RenderAction } from "../../core/render.js";
 import { RenderError } from "../../core/render.js";
+import {
+  SYSTEM_GRAPH_PATH,
+  systemGraphPathFor,
+} from "../../core/system_graph_path.js";
+
+function withSystemGraphPath(content: string, graphPath: string): string {
+  if (graphPath === SYSTEM_GRAPH_PATH.root) return content;
+  return content.replaceAll(
+    `\`${SYSTEM_GRAPH_PATH.root}\``,
+    `\`${graphPath}\``,
+  );
+}
 
 export const projectMemoryRenderer: CapabilityRenderer = {
   type: "project_memory",
@@ -24,7 +36,10 @@ export const projectMemoryRenderer: CapabilityRenderer = {
         `fragment '${ctx.fragment.id}' project_memory source not found: ${sourcePath}`,
       );
     }
-    const content = fs.readFileSync(sourcePath, "utf8");
+    const content = withSystemGraphPath(
+      fs.readFileSync(sourcePath, "utf8"),
+      systemGraphPathFor(ctx.settings.ontology_file),
+    );
     // Scope into the AGENTS.md belonging to this scope. Root scope (".")
     // or unset writes to the project-root AGENTS.md; sub-scopes write to
     // their own AGENTS.md (e.g. apps/api/AGENTS.md).

@@ -112,6 +112,9 @@ export function reportUpdate(
         : "preserved surface";
 		printWrapped(ui, `${label}: ${conflict.path} -> ${conflict.preservedAs}`);
   }
+	for (const warning of result.hookWarnings) {
+		printWrapped(ui, `hook registration: ${warning}`, { tone: "warning" });
+	}
 	if (result.relocatedRegions.length > 0) {
 		printLines(ui.section("Moved regions"));
 		for (const region of result.relocatedRegions) {

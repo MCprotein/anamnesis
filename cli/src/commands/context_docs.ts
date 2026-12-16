@@ -2,6 +2,10 @@ import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import YAML from "yaml";
+import {
+  isSystemGraphPath,
+  systemGraphPath,
+} from "../core/system_graph_path.js";
 
 export const CONTEXT_DOCS_SCHEMA_VERSION = "anamnesis.context_docs.v1";
 
@@ -118,7 +122,6 @@ const DEFAULT_EXCLUDES = [
 ] as const;
 const DEFAULT_CANONICAL = ["README.md"] as const;
 const DEFAULT_ONTOLOGY_REFERENCE_PREFIXES = [
-  "system_graph.yaml",
   ".anamnesis/ontology/",
 ] as const;
 
@@ -193,6 +196,7 @@ function loadCatalog(
   const excludes: string[] = [...DEFAULT_EXCLUDES];
   const canonical: string[] = [...DEFAULT_CANONICAL];
   const ontologyReferencePrefixes: string[] = [
+    systemGraphPath(projectRoot),
     ...DEFAULT_ONTOLOGY_REFERENCE_PREFIXES,
   ];
 
@@ -535,7 +539,7 @@ function ontologyRefsFromLine(
 
 function isExampleOnlyOntologyLine(line: string): boolean {
   const trimmed = line.trim();
-  return /^`?(?:\.anamnesis\/ontology\/[A-Za-z0-9._/-]+\.ya?ml|system_graph\.yaml)`?:$/.test(
+  return /^`?(?:\.anamnesis\/ontology\/[A-Za-z0-9._/-]+\.ya?ml|(?:\.anamnesis\/)?system_graph\.yaml)`?:$/.test(
     trimmed,
   );
 }
@@ -703,7 +707,7 @@ function ontologyReferenceStatus(
   target: string,
 ): DocumentGraphOntologyRef["status"] {
   if (safeProjectFileExists(projectRoot, target)) return "ok";
-  return target === "system_graph.yaml" ? "optional-missing" : "missing";
+  return isSystemGraphPath(target) ? "optional-missing" : "missing";
 }
 
 function shouldExcludeDocumentPath(

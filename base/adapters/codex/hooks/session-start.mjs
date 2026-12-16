@@ -461,7 +461,10 @@ function invariantDigest(files, projectRoot, maxLines = 12) {
 
 function buildOntologySection(projectRoot, budget, mode = sessionContextMode()) {
   const ontologyFiles = walkOntologyFiles(projectRoot);
-  const systemGraph = join(projectRoot, "system_graph.yaml");
+  const personalGraph = join(projectRoot, ".anamnesis", "system_graph.yaml");
+  const systemGraph = fileExists(personalGraph)
+    ? personalGraph
+    : join(projectRoot, "system_graph.yaml");
   if (ontologyFiles.length === 0 && !fileExists(systemGraph)) return null;
 
   const sections = [
@@ -500,7 +503,7 @@ function buildOntologySection(projectRoot, budget, mode = sessionContextMode()) 
   pushFileSection(
     sections,
     projectRoot,
-    "--- system_graph.yaml (user-managed) ---",
+    `--- ${relative(projectRoot, systemGraph).split(sep).join("/")} (user-managed) ---`,
     systemGraph,
     budget,
   );

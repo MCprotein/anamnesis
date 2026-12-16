@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { spawnSync } from "node:child_process";
 import YAML from "yaml";
+import { existingSystemGraphPaths } from "../core/system_graph_path.js";
 import {
   analyzeHandoffLifecycle,
   type HandoffLifecycleThresholds,
@@ -753,8 +754,9 @@ function isMarkedSuperseded(record: OntologyRecord): boolean {
 
 function ontologySourcePaths(projectRoot: string): string[] {
   const paths = new Set<string>();
-  const systemGraph = path.join(projectRoot, "system_graph.yaml");
-  if (fs.existsSync(systemGraph)) paths.add("system_graph.yaml");
+  for (const systemGraph of existingSystemGraphPaths(projectRoot)) {
+    paths.add(systemGraph);
+  }
   for (const relPath of walkFiles(projectRoot, ".anamnesis/ontology")) {
     if (relPath.endsWith(".yaml") || relPath.endsWith(".yml")) {
       paths.add(relPath);

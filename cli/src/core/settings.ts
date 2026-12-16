@@ -107,8 +107,11 @@ function isClaudeHookCommand(
 // Read / Write
 // ---------------------------------------------------------------------------
 
-export function settingsPath(projectRoot: string): string {
-  return path.join(projectRoot, SETTINGS_PATH);
+export function settingsPath(
+  projectRoot: string,
+  relPath: string = SETTINGS_PATH,
+): string {
+  return path.join(projectRoot, relPath);
 }
 
 /**
@@ -116,8 +119,11 @@ export function settingsPath(projectRoot: string): string {
  * unreadable JSON — settings.json is user-owned, and we never try to
  * recover from corruption (raise to caller via JSON.parse).
  */
-export function readSettings(projectRoot: string): Record<string, unknown> {
-  const fp = settingsPath(projectRoot);
+export function readSettings(
+  projectRoot: string,
+  relPath: string = SETTINGS_PATH,
+): Record<string, unknown> {
+  const fp = settingsPath(projectRoot, relPath);
   if (!fs.existsSync(fp)) return {};
   return JSON.parse(fs.readFileSync(fp, "utf8")) as Record<string, unknown>;
 }
@@ -147,8 +153,9 @@ export function detectIndent(
 export function writeSettings(
   projectRoot: string,
   settings: Record<string, unknown>,
+  relPath: string = SETTINGS_PATH,
 ): void {
-  const fp = settingsPath(projectRoot);
+  const fp = settingsPath(projectRoot, relPath);
   // Preserve the user's existing indent style if present; default to 2 for
   // brand-new files. Avoids the v0.1 bug where `JSON.stringify(.., null, 2)`
   // silently rewrote 4-space user files to 2-space.
@@ -157,11 +164,56 @@ export function writeSettings(
     indent = detectIndent(fs.readFileSync(fp, "utf8"));
   }
   fs.mkdirSync(path.dirname(fp), { recursive: true });
+  const temp = `${fp}.${process.pid}.tmp`;
   fs.writeFileSync(
-    fp,
+    temp,
     JSON.stringify(settings, null, indent) + "\n",
     "utf8",
   );
+  fs.renameSync(temp, fp);
+}
+
+export function mergeHookSettings(
+  base: Record<string, unknown>,
+  extra: Record<string, unknown>,
+): Record<string, unknown> {
+  const hooks: Record<string, unknown[]> = {};
+  for (const source of [base, extra]) {
+    const sourceHooks = source["hooks"];
+    if (!sourceHooks || typeof sourceHooks !== "object") continue;
+    for (const [event, entries] of Object.entries(sourceHooks)) {
+      if (!Array.isArray(entries)) continue;
+      hooks[event] = [...(hooks[event] ?? []), ...entries];
+    }
+  }
+  return { hooks };
+}
+
+export function removeExactHookEntry(
+  settings: Record<string, unknown>,
+  entry: { event: string; matcher?: string; command: string },
+): { settings: Record<string, unknown>; removed: boolean } {
+  const entries = getEventEntries(settings, entry.event);
+  if (!entries) return { settings, removed: false };
+  let removed = false;
+  const eventList = entries.flatMap((group) => {
+    if ((group.matcher ?? undefined) !== (entry.matcher ?? undefined)) {
+      return [group];
+    }
+    if (!Array.isArray(group.hooks)) return [group];
+    const hooks = group.hooks.filter((h) => h.command !== entry.command);
+    if (hooks.length === group.hooks.length) return [group];
+    removed = true;
+    return hooks.length > 0 ? [{ ...group, hooks }] : [];
+  });
+  if (!removed) return { settings, removed };
+  const hooksRoot = { ...(settings["hooks"] as Record<string, unknown>) };
+  if (eventList.length > 0) hooksRoot[entry.event] = eventList;
+  else delete hooksRoot[entry.event];
+  const next: Record<string, unknown> = { ...settings };
+  if (Object.keys(hooksRoot).length > 0) next["hooks"] = hooksRoot;
+  else delete next["hooks"];
+  return { settings: next, removed };
 }
 
 // ---------------------------------------------------------------------------

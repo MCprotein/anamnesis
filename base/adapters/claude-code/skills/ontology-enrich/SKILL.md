@@ -27,7 +27,7 @@ Layer B is re-runnable. Existing semantic entries are user-reviewed project memo
 
 2. **Read project entry points** to understand intent:
    - `CLAUDE.md` / `AGENTS.md` (project conventions, deployment rules)
-   - `system_graph.yaml` if present (user-curated top-level ontology)
+   - `.anamnesis/system_graph.yaml`, or `system_graph.yaml` at the project root, if present (user-curated top-level ontology)
    - `README.md` for high-level service descriptions
    - Any `docs/architecture*.md` or similar
 

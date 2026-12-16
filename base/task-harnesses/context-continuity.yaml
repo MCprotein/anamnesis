@@ -20,6 +20,7 @@ scope:
   read:
     - "AGENTS.md"
     - "system_graph.yaml"
+    - ".anamnesis/system_graph.yaml"
     - ".anamnesis/ontology/*.yaml"
     - ".anamnesis/handoff/active.md"
     - ".anamnesis/context/index.jsonl"

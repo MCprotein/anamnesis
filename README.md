@@ -398,8 +398,31 @@ anamnesis apply --dry-run
 
 `apply`, `status`, and `doctor` read the same paths from
 `settings.agents_md_path` and `settings.claude_md_path` in the Agentfile.
-Leave out `--allow-exec-adapters` here: it writes under the shared `.claude/`
-folder. Codex reads only `AGENTS.md`, so a different `agents_md_path` is
+In this personal path mode, `init` also sets `settings.ontology_file` to
+`.anamnesis/system_graph.yaml`, so the project ontology draft stays out of the
+shared root. An Agentfile written by an earlier release keeps
+`system_graph.yaml`; `doctor` reports a `system-graph-location` warning and
+names the file to move.
+
+`--allow-exec-adapters` still gates hooks, commands, and skills in personal
+path mode. With the flag, anamnesis writes them under `.claude/` only where git
+does not track the path and git ignores it, and it registers hooks in Claude
+Code's personal `.claude/settings.local.json` instead of the shared
+`.claude/settings.json`. To allow this, add `.claude/` to `.git/info/exclude`:
+
+```bash
+printf '%s\n' .claude/ >> .git/info/exclude
+anamnesis apply --allow-exec-adapters
+```
+
+anamnesis does not change `.gitignore`, `.claude/settings.json`, or any file
+that git tracks. It records the hook entries it adds to
+`.claude/settings.local.json` in `.anamnesis/claude-settings-local.json` and
+later removes only those exact entries. A hook that `.claude/settings.json`
+already registers is not added again. Organization policies such as
+`allowManagedHooksOnly` or `disableAllHooks` can still block these hooks.
+
+Codex reads only `AGENTS.md`, so a different `agents_md_path` is
 rejected when `tools` includes `codex`. If you change a path later, `apply`
 writes the regions to the new file, leaves the old blocks in place, and prints
 which blocks to delete by hand (for an old file directly in the project root or

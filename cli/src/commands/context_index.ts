@@ -2,6 +2,10 @@ import * as crypto from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { agentDocReadPaths } from "../core/agent_doc_paths.js";
+import {
+  existingSystemGraphPaths,
+  isSystemGraphPath,
+} from "../core/system_graph_path.js";
 import YAML from "yaml";
 import {
   activeHandoffOpenTaskLines,
@@ -533,7 +537,7 @@ function discoverContextSources(
   };
 
   for (const docPath of agentDocReadPaths(projectRoot)) add(docPath, true);
-  add("system_graph.yaml");
+  for (const graphPath of existingSystemGraphPaths(projectRoot)) add(graphPath);
   add(".anamnesis/manifest.json");
   add(".anamnesis/evidence/events.jsonl");
   for (const doc of DEFAULT_DOCS) add(doc);
@@ -785,7 +789,7 @@ function yamlEntries(ctx: SourceContext): ContextIndexEntry[] {
   if (entries.length === 0) {
     entries.push(
       makeEntry(ctx, {
-        kind: ctx.source.relPath === "system_graph.yaml"
+        kind: isSystemGraphPath(ctx.source.relPath)
           ? "ontology-entity"
           : "ontology-rule",
         stableRef: "file",
@@ -1216,7 +1220,7 @@ function kindPriority(kind: ContextIndexKind): number {
 
 function sourcePriority(sourcePath: string): number {
   if (sourcePath === ".anamnesis/handoff/active.md") return 6;
-  if (sourcePath === "system_graph.yaml") return 5;
+  if (isSystemGraphPath(sourcePath)) return 5;
   if (sourcePath.startsWith(".anamnesis/ontology/")) return 4;
   if (sourcePath.startsWith(".anamnesis/task-harnesses/")) return 3;
   if (sourcePath.startsWith(".anamnesis/handoff/")) return 2;
