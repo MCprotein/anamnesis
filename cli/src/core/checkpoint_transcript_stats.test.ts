@@ -2,10 +2,12 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	acceptedTranscriptPath,
 	collectTranscriptStats,
+	locateMissPath,
+	openTranscript,
 	readTranscriptStatsState,
 	type TranscriptStats,
 	type TranscriptStatsInput,
@@ -20,6 +22,7 @@ const KEY = "abc123";
 const roots: string[] = [];
 
 afterEach(() => {
+	vi.restoreAllMocks();
 	for (const root of roots.splice(0)) {
 		fs.rmSync(root, { recursive: true, force: true });
 	}
@@ -797,5 +800,88 @@ describe("checkpoint transcript stats on a large or old-wrapper session", () => 
 			locate: { ...locate, env: { CLAUDE_CONFIG_DIR: fixture.stateRoot } },
 		});
 		expect(missing.reason).toBe(TranscriptUnavailableReason.NotFound);
+	});
+
+	it("skips the project scan for 10 minutes after a miss and finds the file after that", () => {
+		const fixture = setup();
+		const config = path.join(path.dirname(fixture.stateRoot), "config");
+		fs.mkdirSync(path.join(config, "projects"), { recursive: true });
+		const locate = {
+			env: { CLAUDE_CONFIG_DIR: config },
+			project_dirs: ["/elsewhere/sub"],
+		};
+		const lookup = (now: string, extra: Partial<TranscriptStatsInput> = {}) =>
+			collect(fixture, now, { transcript_path: undefined, locate, ...extra });
+		expect(lookup("2026-12-16T00:00:00.000Z").reason).toBe(
+			TranscriptUnavailableReason.NotFound,
+		);
+		expect(fs.existsSync(locateMissPath(fixture.stateRoot, KEY))).toBe(true);
+		const project = path.join(config, "projects", "-some-project");
+		fs.mkdirSync(project);
+		const located = path.join(project, `${SESSION}.jsonl`);
+		fs.renameSync(fixture.transcript, located);
+		append(located, [assistant("msg_1", { input: 1, read: 3, create: 0 })]);
+		expect(lookup("2026-12-16T00:05:00.000Z").reason).toBe(
+			TranscriptUnavailableReason.NotFound,
+		);
+		expect(
+			lookup("2026-12-16T00:05:00.000Z", { fresh: true, persist: false })
+				.transcript_path,
+		).toBe(located);
+		const later = lookup("2026-12-16T00:11:00.000Z");
+		expect(later.transcript_path).toBe(located);
+		expect(fs.existsSync(locateMissPath(fixture.stateRoot, KEY))).toBe(false);
+	});
+
+	it.skipIf(process.platform === "win32")(
+		"opens a located transcript without following a link and only when the current user owns it",
+		() => {
+			const fixture = setup();
+			const link = path.join(path.dirname(fixture.transcript), "link.jsonl");
+			fs.symlinkSync(fixture.transcript, link);
+			expect(openTranscript(link, true)).toBeNull();
+			const followed = openTranscript(link, false);
+			expect(followed).not.toBeNull();
+			if (followed !== null) fs.closeSync(followed);
+			const owner = fs.statSync(fixture.transcript).uid;
+			vi.spyOn(process, "getuid").mockReturnValue(owner + 1);
+			expect(openTranscript(fixture.transcript, true)).toBeNull();
+			const given = openTranscript(fixture.transcript, false);
+			expect(given).not.toBeNull();
+			if (given !== null) fs.closeSync(given);
+		},
+	);
+
+	it("does not use an old state offset left inside a backlog as the last check position", () => {
+		const fixture = setup();
+		append(fixture.transcript, [
+			assistant("msg_1", { input: 1, read: 1, create: 0 }),
+		]);
+		collect(fixture);
+		append(
+			fixture.transcript,
+			Array.from({ length: 20 }, (_, index) =>
+				assistant(`msg_b${index}`, { input: 1, read: 1, create: 0 }),
+			),
+		);
+		collect(fixture, "2026-12-16T00:20:00.000Z", { max_bytes: 300 });
+		const saved = readTranscriptStatsState(fixture.stateRoot, KEY);
+		if (!saved) throw new Error("no state");
+		expect(saved.usage).not.toEqual(saved.baseline);
+		const {
+			check_cursor: _cursor,
+			check_at: _at,
+			check_message_ids: _ids,
+			...older
+		} = saved;
+		fs.writeFileSync(
+			transcriptStatsPath(fixture.stateRoot, KEY),
+			`${JSON.stringify(older)}\n`,
+		);
+		const next = collect(fixture, "2026-12-16T00:40:00.000Z", {
+			max_bytes: 300,
+		});
+		expect(next.since_first).toBe(true);
+		expect(next.since_at).toBeNull();
 	});
 });

@@ -27,9 +27,12 @@ const MAX_PENDING_STOPS = 256;
 const MAX_TRACKED_AGENTS = 4096;
 const MAX_NAME_LENGTH = 64;
 const NEWLINE = 0x0a;
-// comment: win32 has no O_NONBLOCK constant, so the flag is left out there.
+export const LOCATE_MISS_TTL_MS = 10 * 60_000;
+// comment: win32 has no O_NONBLOCK or O_NOFOLLOW constant, so those flags are left out there.
 const TRANSCRIPT_OPEN_FLAGS =
 	fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0);
+const LOCATED_OPEN_FLAGS =
+	TRANSCRIPT_OPEN_FLAGS | (fs.constants.O_NOFOLLOW ?? 0);
 
 // comment: only lines with one of these markers are parsed, so large lines such as tool output or request blobs cost a byte scan only.
 const LINE_MARKERS = [
@@ -218,6 +221,48 @@ export function transcriptStatsPath(stateRoot: string, key: string): string {
 	return path.join(checkpointStateDir(stateRoot), `stats-${key}.json`);
 }
 
+export function locateMissPath(stateRoot: string, key: string): string {
+	return path.join(checkpointStateDir(stateRoot), `locate-miss-${key}.json`);
+}
+
+function recentLocateMiss(
+	stateRoot: string,
+	key: string,
+	now: string,
+): boolean {
+	try {
+		const parsed: unknown = JSON.parse(
+			fs.readFileSync(locateMissPath(stateRoot, key), "utf8"),
+		);
+		const at = Date.parse(String(asObject(parsed)?.at ?? ""));
+		const age = Date.parse(now) - at;
+		return Number.isFinite(age) && age >= 0 && age < LOCATE_MISS_TTL_MS;
+	} catch {
+		return false;
+	}
+}
+
+function writeLocateMiss(stateRoot: string, key: string, now: string): void {
+	try {
+		ensureCheckpointStateDir(stateRoot);
+		fs.writeFileSync(
+			locateMissPath(stateRoot, key),
+			`${JSON.stringify({ at: now })}\n`,
+			"utf8",
+		);
+	} catch {
+		// comment: a lost miss record only costs one more scan at the next check.
+	}
+}
+
+function clearLocateMiss(stateRoot: string, key: string): void {
+	try {
+		fs.rmSync(locateMissPath(stateRoot, key), { force: true });
+	} catch {
+		// comment: a stale miss record only skips the scan until it expires.
+	}
+}
+
 export function acceptedTranscriptPath(
 	value: unknown,
 	sessionId: string,
@@ -352,16 +397,32 @@ function resolveTranscript(
 	) {
 		return { path: remembered, located: true };
 	}
+	const persist = input.persist !== false;
+	// comment: a miss repeats until the session file appears, so the scan of every project folder runs at most once per TTL.
+	const scan =
+		input.fresh === true ||
+		!recentLocateMiss(input.state_root, input.key, input.now);
 	const found = locateClaudeTranscript({
 		...input.locate,
 		session_id: input.session_id,
+		scan,
 	});
-	const accepted = found
-		? acceptedTranscriptPath(found, input.session_id)
+	const accepted = found.path
+		? acceptedTranscriptPath(found.path, input.session_id)
 		: null;
-	return accepted
-		? { path: accepted, located: true }
-		: TranscriptUnavailableReason.NotFound;
+	if (!persist) {
+		return accepted
+			? { path: accepted, located: true }
+			: TranscriptUnavailableReason.NotFound;
+	}
+	if (!accepted) {
+		if (found.scanned) {
+			writeLocateMiss(input.state_root, input.key, input.now);
+		}
+		return TranscriptUnavailableReason.NotFound;
+	}
+	clearLocateMiss(input.state_root, input.key);
+	return { path: accepted, located: true };
 }
 
 function previousCheck(
@@ -377,14 +438,46 @@ function previousCheck(
 				}
 			: null;
 	}
-	// comment: a state written before check_cursor existed has its offset at the end of the last caught-up check.
-	if (saved.baseline_at) {
+	// comment: a state written before check_cursor existed has its offset at the end of the last caught-up check only while the totals still equal the baseline; else the offset is inside a backlog.
+	if (saved.baseline_at && sameUsage(saved.baseline, saved.usage)) {
 		return {
 			cursor: { offset: saved.offset, skip_to_newline: saved.skip_to_newline },
 			at: saved.baseline_at,
 			ids: saved.recent_message_ids.slice(-MAX_SEAM_MESSAGE_IDS),
 		};
 	}
+	return null;
+}
+
+function sameUsage(left: UsageTotals | null, right: UsageTotals): boolean {
+	return (
+		left !== null &&
+		left.input === right.input &&
+		left.cache_read === right.cache_read &&
+		left.cache_creation === right.cache_creation
+	);
+}
+
+export function openTranscript(file: string, located: boolean): number | null {
+	let fd: number;
+	try {
+		// comment: O_NONBLOCK keeps a FIFO open from waiting for a writer; O_NOFOLLOW keeps a located file swapped for a link after its check from being read.
+		fd = fs.openSync(
+			file,
+			located ? LOCATED_OPEN_FLAGS : TRANSCRIPT_OPEN_FLAGS,
+		);
+	} catch {
+		return null;
+	}
+	try {
+		const stat = fs.fstatSync(fd);
+		const uid = process.getuid?.();
+		const owned = !located || uid === undefined || stat.uid === uid;
+		if (stat.isFile() && owned) return fd;
+	} catch {
+		// comment: the descriptor is closed below.
+	}
+	fs.closeSync(fd);
 	return null;
 }
 
@@ -395,18 +488,10 @@ export function collectTranscriptStats(
 	const target = resolveTranscript(input, saved);
 	if (typeof target === "string") return unavailable(target);
 	const transcript = target.path;
-	let fd: number;
-	try {
-		// comment: O_NONBLOCK keeps a FIFO open from waiting for a writer; fstat below then rejects anything but a regular file.
-		fd = fs.openSync(transcript, TRANSCRIPT_OPEN_FLAGS);
-	} catch {
-		return unavailable(TranscriptUnavailableReason.ReadFailed);
-	}
+	const fd = openTranscript(transcript, target.located);
+	if (fd === null) return unavailable(TranscriptUnavailableReason.ReadFailed);
 	try {
 		const stat = fs.fstatSync(fd);
-		if (!stat.isFile()) {
-			return unavailable(TranscriptUnavailableReason.ReadFailed);
-		}
 		const pathHash = sha256(transcript);
 		const sameFile =
 			saved !== null &&
@@ -452,7 +537,11 @@ export function collectTranscriptStats(
 				? TranscriptStatsStatus.Ready
 				: TranscriptStatsStatus.CatchingUp,
 			reason: null,
-			note: restarted ? TranscriptStatsNote.Restarted : null,
+			// comment: a fresh read counts from the start anyway, and its path can be spelled unlike the hook path, so a replace note would be false.
+			note:
+				restarted && input.fresh !== true
+					? TranscriptStatsNote.Restarted
+					: null,
 			read_bytes: state.offset,
 			total_bytes: stat.size,
 			teammates_started: state.teammates_started,

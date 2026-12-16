@@ -3,7 +3,8 @@ import * as os from "node:os";
 import * as path from "node:path";
 
 const MAX_SCANNED_PROJECT_DIRS = 2000;
-const MAX_LISTED_TRANSCRIPTS = 1000;
+export const MAX_LISTED_TRANSCRIPTS = 1000;
+export const LOCATE_SCAN_BUDGET_MS = 100;
 const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/u;
 const TRANSCRIPT_FILE = /^([A-Za-z0-9][A-Za-z0-9._-]{0,127})\.jsonl$/u;
 
@@ -11,6 +12,20 @@ export interface TranscriptLocateInput {
 	session_id: string;
 	env: NodeJS.ProcessEnv;
 	project_dirs: Array<string | undefined>;
+	scan?: boolean;
+	scan_budget_ms?: number;
+	clock?: () => number;
+}
+
+export interface LocatedTranscript {
+	path: string | null;
+	scanned: boolean;
+}
+
+export interface ProjectTranscripts {
+	dirs: string[];
+	files: TranscriptFile[];
+	too_many: boolean;
 }
 
 export interface TranscriptFile {
@@ -93,45 +108,73 @@ function slugDirs(
 
 export function locateClaudeTranscript(
 	input: TranscriptLocateInput,
-): string | null {
-	if (!safeSessionId(input.session_id)) return null;
+): LocatedTranscript {
+	const none = { path: null, scanned: false };
+	if (!safeSessionId(input.session_id)) return none;
 	const root = projectsRoot(input.env);
-	if (!root) return null;
+	if (!root) return none;
 	const name = `${input.session_id}.jsonl`;
 	for (const dir of slugDirs(root, input.project_dirs)) {
 		const file = path.join(dir, name);
-		if (ownedFile(file)) return file;
+		if (ownedFile(file)) return { path: file, scanned: false };
 	}
+	if (input.scan === false) return none;
+	return { path: scanProjects(root, name, input), scanned: true };
+}
+
+// comment: a partial scan cannot prove the match is the only one, so a cut scan finds nothing.
+function scanProjects(
+	root: string,
+	name: string,
+	input: TranscriptLocateInput,
+): string | null {
+	const clock = input.clock ?? Date.now;
+	const started = clock();
+	const budget = input.scan_budget_ms ?? LOCATE_SCAN_BUDGET_MS;
 	let entries: fs.Dirent[];
 	try {
 		entries = fs.readdirSync(root, { withFileTypes: true });
 	} catch {
 		return null;
 	}
-	// comment: a partial scan cannot prove the match is the only one, so it finds nothing.
 	if (entries.length > MAX_SCANNED_PROJECT_DIRS) return null;
-	const matches = entries
-		.filter((entry) => entry.isDirectory())
-		.map((entry) => path.join(root, entry.name, name))
-		.filter((file) => ownedFile(file) !== null);
-	return matches.length === 1 ? (matches[0] ?? null) : null;
+	let found: string | null = null;
+	for (const entry of entries) {
+		if (clock() - started >= budget) return null;
+		if (!entry.isDirectory()) continue;
+		const file = path.join(root, entry.name, name);
+		if (ownedFile(file) === null) continue;
+		if (found !== null) return null;
+		found = file;
+	}
+	return found;
 }
 
 export function projectTranscripts(
 	env: NodeJS.ProcessEnv,
 	projectDirs: Array<string | undefined>,
-): { dirs: string[]; files: TranscriptFile[] } {
+	maxListed: number = MAX_LISTED_TRANSCRIPTS,
+): ProjectTranscripts {
 	const root = projectsRoot(env);
-	if (!root) return { dirs: [], files: [] };
+	if (!root) return { dirs: [], files: [], too_many: false };
 	const dirs = slugDirs(root, projectDirs);
 	const files: TranscriptFile[] = [];
+	let listed = 0;
 	for (const dir of dirs) {
 		let names: string[];
 		try {
-			names = fs.readdirSync(dir).slice(0, MAX_LISTED_TRANSCRIPTS);
+			names = fs
+				.readdirSync(dir, { withFileTypes: true })
+				.filter(
+					(entry) => !entry.isDirectory() && TRANSCRIPT_FILE.test(entry.name),
+				)
+				.map((entry) => entry.name);
 		} catch {
 			continue;
 		}
+		listed += names.length;
+		// comment: readdir order is not by time, so a cut list could miss the newest transcript.
+		if (listed > maxListed) return { dirs, files: [], too_many: true };
 		for (const name of names) {
 			const match = TRANSCRIPT_FILE.exec(name);
 			const sessionId = match?.[1];
@@ -148,5 +191,5 @@ export function projectTranscripts(
 		}
 	}
 	files.sort((left, right) => right.mtime_ms - left.mtime_ms);
-	return { dirs, files };
+	return { dirs, files, too_many: false };
 }

@@ -1,5 +1,6 @@
 import * as path from "node:path";
 import {
+	MAX_LISTED_TRANSCRIPTS,
 	projectTranscripts,
 	safeSessionId,
 	type TranscriptFile,
@@ -110,7 +111,12 @@ function selectSession(
 			line: null,
 		};
 	}
-	const { files } = projectTranscripts(input.env, projectDirs);
+	const { files, too_many } = projectTranscripts(input.env, projectDirs);
+	if (too_many) {
+		return failure(
+			`anamnesis checkpoint stats: this folder has more than ${MAX_LISTED_TRANSCRIPTS} transcripts, so the newest one is not picked; pass --session <id>.`,
+		);
+	}
 	const newest = files[0];
 	if (!newest) {
 		return failure(

@@ -461,17 +461,22 @@ Cost and limits:
      path with every character that is not a letter or a digit changed to
      `-` (`/Users/me/codes/app` becomes `-Users-me-codes-app`). This rule is
      observed in Claude Code folders. It is not a documented contract.
-  3. Else it looks in every folder under `projects/` (at most 2000). It uses
-     the file only when exactly one folder holds `<session_id>.jsonl`.
-     This also covers a cwd in a subfolder and a long path that Claude Code
-     shortens.
+  3. Else it looks in every folder under `projects/` (at most 2000, at most
+     100 ms). It uses the file only when exactly one folder holds
+     `<session_id>.jsonl`. This also covers a cwd in a subfolder and a long
+     path that Claude Code shortens. When this scan finds no file or more
+     than one, the time is stored in
+     `checkpoints/locate-miss-<session key>.json`, and the scan does not run
+     again for 10 minutes. Step 2 still runs at each check.
   4. The session id must match `[A-Za-z0-9][A-Za-z0-9._-]*`. The project
      folder and the file must not be symbolic links. The file must be a
      regular file of the current user. The `projects` folder may be a link
      (a Claude profile manager can link a profile's `projects` to
      `~/.claude/projects`), but it must lead to a folder of the current
      user. The CLI keeps the path under the config folder, the same path
-     that a new wrapper sends.
+     that a new wrapper sends. It opens the found file with `O_NOFOLLOW`
+     (where the platform has it) and checks again after open that it is a
+     regular file of the current user.
   5. The found path is stored in the stats state and checked again at the
      next check, so the search runs once per session. The block then has one
      more line: "Note: transcript found by session id; the hook wrapper is
@@ -533,7 +538,10 @@ text has no numbers.
   (`CLAUDE_PROJECT_DIR` and the cwd) and prints that session id. When two or
   more transcripts of that folder changed in the last 10 minutes, it picks
   none: it lists them and asks for `--session`, because several sessions can
-  run in one project.
+  run in one project. When the folder has more than 1000 transcripts, it
+  also picks none and asks for `--session`.
+- It does not show the "transcript was replaced" note. It always counts from
+  the start, and its path can be spelled unlike the path that the hook used.
 - The exit code is 1 when no transcript is found.
 
 ### Example: turn off the timer and Stop holds for a short time

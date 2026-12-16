@@ -2,7 +2,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { claudeProjectSlug } from "../core/checkpoint_transcript_locate.js";
+import {
+	claudeProjectSlug,
+	MAX_LISTED_TRANSCRIPTS,
+} from "../core/checkpoint_transcript_locate.js";
 import {
 	collectTranscriptStats,
 	transcriptStatsPath,
@@ -174,4 +177,44 @@ describe("anamnesis checkpoint stats", () => {
 		);
 		expect(run(f).output).toContain("no Claude Code transcript found");
 	});
+
+	it("picks no newest transcript when the folder has more transcripts than the list limit", () => {
+		const f = fixture();
+		for (let index = 0; index <= MAX_LISTED_TRANSCRIPTS; index += 1) {
+			fs.writeFileSync(path.join(f.folder, `s-${index}.jsonl`), "");
+		}
+		const result = run(f, {}, Date.now() + 60 * 60_000);
+		expect(result.ok).toBe(false);
+		expect(result.output).toContain(
+			`more than ${MAX_LISTED_TRANSCRIPTS} transcripts`,
+		);
+		expect(result.output).toContain("pass --session <id>");
+	});
+
+	it.skipIf(process.platform === "win32")(
+		"does not say the transcript was replaced when the path is spelled unlike the hook path",
+		() => {
+			const f = fixture();
+			const file = writeSession(f.folder, SESSION, [9]);
+			const linked = path.join(path.dirname(f.config), "linked-config");
+			fs.symlinkSync(f.config, linked);
+			const session = sessionStateFor(f.project, SESSION, f.stateRoot);
+			collectTranscriptStats({
+				state_root: session.state.state_root,
+				key: session.key,
+				session_id: SESSION,
+				transcript_path: path.join(
+					linked,
+					"projects",
+					path.basename(f.folder),
+					`${SESSION}.jsonl`,
+				),
+				now: "2026-12-16T01:00:00.000Z",
+			});
+			const result = run(f, { transcript_path: file });
+			expect(result.ok).toBe(true);
+			expect(result.stats?.note).toBeNull();
+			expect(result.output).not.toContain("transcript was replaced");
+		},
+	);
 });

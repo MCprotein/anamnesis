@@ -83,6 +83,9 @@ export function renderCheckpointStats(
 			: []),
 		...(stats.located ? [CHECKPOINT_LOCATED_LINE] : []),
 		...(stats.note ? [`- Note: ${stats.note}.`] : []),
+		...(sessionId && usageTotal(stats.session) <= 0
+			? [checkpointStatsCommandLine(sessionId)]
+			: []),
 	].join("\n");
 }
 

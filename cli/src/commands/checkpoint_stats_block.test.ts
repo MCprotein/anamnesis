@@ -147,4 +147,20 @@ describe("checkpoint stats block", () => {
 		);
 		expect(text).toContain(CHECKPOINT_LOCATED_LINE);
 	});
+
+	it("names the stats command when the session token total is 0", () => {
+		const empty = renderCheckpointStats(stats({}), "sess-9");
+		expect(empty).toContain("whole session not checked (no token usage).");
+		expect(empty.split("\n").at(-1)).toBe(
+			"- To count them now, run `anamnesis checkpoint stats --session sess-9`.",
+		);
+		const counted = renderCheckpointStats(
+			stats({ session: { input: 1, cache_read: 1, cache_creation: 0 } }),
+			"sess-9",
+		);
+		expect(counted).not.toContain("anamnesis checkpoint stats");
+		expect(renderCheckpointStats(stats({}))).not.toContain(
+			"anamnesis checkpoint stats",
+		);
+	});
 });
