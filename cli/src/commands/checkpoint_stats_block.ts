@@ -1,3 +1,4 @@
+import type { TranscriptLocateInput } from "../core/checkpoint_transcript_locate.js";
 import {
 	collectTranscriptStats,
 	displayName,
@@ -9,9 +10,17 @@ import {
 export const CHECKPOINT_TRANSCRIPT_PATH_FIELD = "checkpoint_transcript_path";
 export const CHECKPOINT_STATS_HEADER =
 	"Counted by the hook from this session's transcript (lead session file):";
+export const CHECKPOINT_STATS_COMMAND_HEADER =
+	"Counted by `anamnesis checkpoint stats` from the whole transcript (lead session file):";
 export const CHECKPOINT_NO_END_RECORD_LINE =
 	"No end record does not prove it is running; check with ListAgents, then TaskStop each finished one.";
+export const CHECKPOINT_LOCATED_LINE =
+	"- Note: transcript found by session id; the hook wrapper is old (run `anamnesis apply --allow-exec-adapters`).";
+export function checkpointStatsCommandLine(sessionId: string): string {
+	return `- To count them now, run \`anamnesis checkpoint stats --session ${sessionId}\`.`;
+}
 const MAX_LISTED_NAMES = 40;
+const FEW_MESSAGES = 5;
 const MB = 1024 * 1024;
 
 export interface CheckpointStatsInput {
@@ -20,6 +29,7 @@ export interface CheckpointStatsInput {
 	session_id: string;
 	payload: Record<string, unknown> | null;
 	now: string;
+	locate?: Omit<TranscriptLocateInput, "session_id">;
 }
 
 export function checkpointStatsBlock(input: CheckpointStatsInput): string {
@@ -31,26 +41,27 @@ export function checkpointStatsBlock(input: CheckpointStatsInput): string {
 			session_id: input.session_id,
 			transcript_path: input.payload?.[CHECKPOINT_TRANSCRIPT_PATH_FIELD],
 			now: input.now,
+			...(input.locate ? { locate: input.locate } : {}),
 		});
 	} catch {
-		return renderNotChecked("transcript not readable");
+		return renderNotChecked("transcript not readable", input.session_id);
 	}
-	return renderCheckpointStats(stats);
+	return renderCheckpointStats(stats, input.session_id);
 }
 
-export function renderCheckpointStats(stats: TranscriptStats): string {
+export function renderCheckpointStats(
+	stats: TranscriptStats,
+	sessionId: string | null = null,
+	header: string = CHECKPOINT_STATS_HEADER,
+): string {
 	if (stats.status === TranscriptStatsStatus.Unavailable) {
-		return renderNotChecked(stats.reason ?? "transcript not readable");
+		return renderNotChecked(
+			stats.reason ?? "transcript not readable",
+			sessionId,
+			header,
+		);
 	}
-	const note = stats.note ? [`- Note: ${stats.note}.`] : [];
-	if (stats.status === TranscriptStatsStatus.CatchingUp) {
-		return [
-			renderNotChecked(
-				`reading the transcript: ${megabytes(stats.read_bytes)} of ${megabytes(stats.total_bytes)} MB; the next check continues`,
-			),
-			...note,
-		].join("\n");
-	}
+	const partial = stats.status === TranscriptStatsStatus.CatchingUp;
 	const open = groupNames(stats.teammates_open.map(displayName));
 	const listed = open.slice(0, MAX_LISTED_NAMES);
 	const more = open.length - listed.length;
@@ -60,13 +71,45 @@ export function renderCheckpointStats(stats: TranscriptStats): string {
 			: `No end record: ${stats.teammates_open.length}: ${listed.join(", ")}${more > 0 ? ` (+${more} more)` : ""}. ${CHECKPOINT_NO_END_RECORD_LINE}`;
 	const stops = stats.stop_results;
 	return [
-		CHECKPOINT_STATS_HEADER,
+		header,
 		`- Teammates started: ${stats.teammates_started}. Ended (TaskStop or shutdown notice): ${stats.teammates_ended}. ${openText}`,
 		`- Background subagents started: ${stats.subagents_started}. Finished: ${stats.subagents_ended}.`,
 		`- TaskStop results: stopped ${stops.stopped}, no task found ${stops.no_task}, not running ${stops.not_running}, other errors ${stops.other_error}.`,
-		`- Cache hit rate (lead only): since last check${stats.since_at ? ` (${stats.since_at})` : " (first check, whole session)"} ${hitRate(stats.since)}, whole session ${hitRate(stats.session)}.`,
-		...note,
+		`- Cache hit rate (lead only): since last check ${sinceText(stats, partial)}, whole session ${wholeText(stats, partial)}.`,
+		...(partial
+			? [
+					`- Partial: the first ${percent(stats.read_bytes, stats.total_bytes)}% of the transcript is read (${megabytes(stats.read_bytes)} of ${megabytes(stats.total_bytes)} MB${stats.read_until_at ? `, up to ${stats.read_until_at}` : ""}); the counts above cover that part, and the next check continues.`,
+				]
+			: []),
+		...(stats.located ? [CHECKPOINT_LOCATED_LINE] : []),
+		...(stats.note ? [`- Note: ${stats.note}.`] : []),
 	].join("\n");
+}
+
+function sinceText(stats: TranscriptStats, partial: boolean): string {
+	if (stats.since_first) {
+		return partial
+			? "(first check) see whole session"
+			: `(first check, whole session) ${hitRate(stats.since)}`;
+	}
+	const at = stats.since_at ? `(${stats.since_at}) ` : "";
+	const messages =
+		stats.since_messages !== null &&
+		stats.since_messages < FEW_MESSAGES &&
+		usageTotal(stats.since) > 0
+			? ` (${stats.since_messages} messages)`
+			: "";
+	const cut =
+		stats.since_read_bytes < stats.since_total_bytes
+			? ` (first ${megabytes(stats.since_read_bytes)} of ${megabytes(stats.since_total_bytes)} MB of this interval)`
+			: "";
+	return `${at}${hitRate(stats.since)}${messages}${cut}`;
+}
+
+function wholeText(stats: TranscriptStats, partial: boolean): string {
+	if (!partial) return hitRate(stats.session);
+	const until = stats.read_until_at ? `, up to ${stats.read_until_at}` : "";
+	return `${hitRate(stats.session)} (first ${percent(stats.read_bytes, stats.total_bytes)}% of transcript read${until})`;
 }
 
 function groupNames(names: string[]): string[] {
@@ -77,20 +120,33 @@ function groupNames(names: string[]): string[] {
 	);
 }
 
-function renderNotChecked(reason: string): string {
+function renderNotChecked(
+	reason: string,
+	sessionId: string | null,
+	header: string = CHECKPOINT_STATS_HEADER,
+): string {
 	return [
-		CHECKPOINT_STATS_HEADER,
+		header,
 		`- Teammates, subagents, TaskStop results: not checked (${reason}).`,
 		`- Cache hit rate: not checked (${reason}).`,
+		...(sessionId ? [checkpointStatsCommandLine(sessionId)] : []),
 	].join("\n");
 }
 
+function usageTotal(usage: UsageTotals): number {
+	return usage.input + usage.cache_read + usage.cache_creation;
+}
+
 export function hitRate(usage: UsageTotals): string {
-	const total = usage.input + usage.cache_read + usage.cache_creation;
+	const total = usageTotal(usage);
 	if (total <= 0) return "not checked (no token usage)";
 	return `${((usage.cache_read / total) * 100).toFixed(1)}%`;
 }
 
+function percent(part: number, whole: number): string {
+	return whole > 0 ? Math.floor((part / whole) * 100).toString() : "0";
+}
+
 function megabytes(bytes: number): string {
-	return (bytes / MB).toFixed(0);
+	return (bytes / MB).toFixed(1);
 }

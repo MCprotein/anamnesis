@@ -8,6 +8,7 @@ import {
 	collectTranscriptStats,
 	readTranscriptStatsState,
 	type TranscriptStats,
+	type TranscriptStatsInput,
 	TranscriptStatsNote,
 	TranscriptStatsStatus,
 	TranscriptUnavailableReason,
@@ -25,7 +26,9 @@ afterEach(() => {
 });
 
 function setup(): { stateRoot: string; transcript: string } {
-	const root = fs.mkdtempSync(path.join(os.tmpdir(), "anamnesis-ckpt-stats-"));
+	const root = fs.realpathSync(
+		fs.mkdtempSync(path.join(os.tmpdir(), "anamnesis-ckpt-stats-")),
+	);
 	roots.push(root);
 	const stateRoot = path.join(root, "state");
 	const transcript = path.join(root, "projects", `${SESSION}.jsonl`);
@@ -44,12 +47,7 @@ function append(file: string, records: unknown[]): void {
 function collect(
 	fixture: { stateRoot: string; transcript: string },
 	now = "2026-12-16T00:00:00.000Z",
-	extra: {
-		max_bytes?: number;
-		transcript_path?: unknown;
-		budget_ms?: number;
-		clock?: () => number;
-	} = {},
+	extra: Partial<TranscriptStatsInput> = {},
 ): TranscriptStats {
 	return collectTranscriptStats({
 		state_root: fixture.stateRoot,
@@ -322,7 +320,8 @@ describe("checkpoint transcript stats", () => {
 			cache_read: 120,
 			cache_creation: 0,
 		});
-		expect(last.since_at).toBeNull();
+		expect(last.since_first).toBe(false);
+		expect(last.since).toEqual({ input: 0, cache_read: 0, cache_creation: 0 });
 	});
 
 	it("counts again from the start when the transcript is replaced or shorter", () => {
@@ -480,20 +479,18 @@ describe("checkpoint transcript stats", () => {
 		const fixture = setup();
 		append(fixture.transcript, [
 			assistant("msg_1", { input: 1, read: 1, create: 0 }),
-			assistant(
-				"msg_huge",
-				{ input: 1000, read: 1000, create: 0 },
-				[{ type: "text", text: "x".repeat(9 * 1024 * 1024) }],
-			),
+			assistant("msg_huge", { input: 1000, read: 1000, create: 0 }, [
+				{ type: "text", text: "x".repeat(9 * 1024 * 1024) },
+			]),
 			assistant("msg_3", { input: 2, read: 2, create: 0 }),
 		]);
 		const first = collect(fixture, "2026-12-16T00:00:00.000Z", {
 			max_bytes: 5 * 1024 * 1024,
 		});
 		expect(first.status).toBe(TranscriptStatsStatus.CatchingUp);
-		expect(readTranscriptStatsState(fixture.stateRoot, KEY)?.skip_to_newline).toBe(
-			true,
-		);
+		expect(
+			readTranscriptStatsState(fixture.stateRoot, KEY)?.skip_to_newline,
+		).toBe(true);
 		const second = collect(fixture, "2026-12-16T00:20:00.000Z");
 		expect(second.status).toBe(TranscriptStatsStatus.Ready);
 		expect(second.session).toEqual({
@@ -501,9 +498,9 @@ describe("checkpoint transcript stats", () => {
 			cache_read: 3,
 			cache_creation: 0,
 		});
-		expect(readTranscriptStatsState(fixture.stateRoot, KEY)?.skip_to_newline).toBe(
-			false,
-		);
+		expect(
+			readTranscriptStatsState(fixture.stateRoot, KEY)?.skip_to_newline,
+		).toBe(false);
 	});
 
 	it("stops at the time budget and continues on the next check", () => {
@@ -598,5 +595,207 @@ describe("checkpoint transcript stats", () => {
 		);
 		expect(stored).not.toContain("PRIVATE");
 		expect(stored).not.toContain(fixture.transcript);
+	});
+});
+
+describe("checkpoint transcript stats on a large or old-wrapper session", () => {
+	it("shows partial whole-session numbers and an exact since-last-check value while catching up", () => {
+		const fixture = setup();
+		append(
+			fixture.transcript,
+			Array.from({ length: 60 }, (_, index) =>
+				assistant(`msg_${index}`, { input: 1, read: 3, create: 0 }, [], {
+					timestamp: `2026-12-16T00:00:${String(index).padStart(2, "0")}.000Z`,
+				}),
+			),
+		);
+		const size = fs.statSync(fixture.transcript).size;
+		const limit = { max_bytes: Math.floor(size / 4) };
+		const first = collect(fixture, "2026-12-16T01:00:00.000Z", limit);
+		expect(first.status).toBe(TranscriptStatsStatus.CatchingUp);
+		expect(first.since_first).toBe(true);
+		expect(first.session.cache_read).toBeGreaterThan(0);
+		expect(first.read_until_at).toMatch(/^2026-12-16T00:00:/u);
+		append(fixture.transcript, [
+			assistant("msg_new", { input: 1, read: 9, create: 0 }),
+			assistant("msg_new", { input: 1, read: 9, create: 0 }),
+		]);
+		const second = collect(fixture, "2026-12-16T01:20:00.000Z", limit);
+		expect(second.status).toBe(TranscriptStatsStatus.CatchingUp);
+		expect(second.since_first).toBe(false);
+		expect(second.since_at).toBe("2026-12-16T01:00:00.000Z");
+		expect(second.since).toEqual({
+			input: 1,
+			cache_read: 9,
+			cache_creation: 0,
+		});
+		expect(second.since_messages).toBe(1);
+		expect(second.since_read_bytes).toBe(second.since_total_bytes);
+		const third = collect(fixture, "2026-12-16T01:40:00.000Z", limit);
+		expect(third.since).toEqual({ input: 0, cache_read: 0, cache_creation: 0 });
+	});
+
+	it("does not count a message split over the interval seam twice", () => {
+		const fixture = setup();
+		append(
+			fixture.transcript,
+			Array.from({ length: 20 }, (_, index) =>
+				assistant(`msg_${index}`, { input: 1, read: 1, create: 0 }),
+			),
+		);
+		append(fixture.transcript, [
+			assistant("msg_split", { input: 5, read: 5, create: 0 }),
+		]);
+		const size = fs.statSync(fixture.transcript).size;
+		collect(fixture, "2026-12-16T01:00:00.000Z", { max_bytes: 100 });
+		append(fixture.transcript, [
+			assistant("msg_split", { input: 5, read: 5, create: 0 }),
+			assistant("msg_after", { input: 0, read: 7, create: 0 }),
+		]);
+		const next = collect(fixture, "2026-12-16T01:20:00.000Z", {
+			max_bytes: 100,
+		});
+		expect(size).toBeGreaterThan(100);
+		expect(next.since).toEqual({ input: 0, cache_read: 7, cache_creation: 0 });
+	});
+
+	it("marks an interval cut by its byte limit and starts the next interval at the file end", () => {
+		const fixture = setup();
+		append(fixture.transcript, [
+			assistant("msg_0", { input: 1, read: 1, create: 0 }),
+		]);
+		collect(fixture);
+		append(
+			fixture.transcript,
+			Array.from({ length: 30 }, (_, index) =>
+				assistant(`msg_i${index}`, { input: 0, read: 2, create: 0 }),
+			),
+		);
+		const cut = collect(fixture, "2026-12-16T00:20:00.000Z", {
+			interval_max_bytes: 1000,
+		});
+		expect(cut.status).toBe(TranscriptStatsStatus.Ready);
+		expect(cut.since_read_bytes).toBeLessThan(cut.since_total_bytes);
+		expect(cut.since.cache_read).toBeGreaterThan(0);
+		append(fixture.transcript, [
+			assistant("msg_last", { input: 0, read: 4, create: 0 }),
+		]);
+		const next = collect(fixture, "2026-12-16T00:40:00.000Z");
+		expect(next.since).toEqual({ input: 0, cache_read: 4, cache_creation: 0 });
+	});
+
+	it("reads a stats state written before check_cursor existed", () => {
+		const fixture = setup();
+		append(fixture.transcript, [
+			assistant("msg_1", { input: 1, read: 1, create: 0 }),
+		]);
+		collect(fixture);
+		const saved = readTranscriptStatsState(fixture.stateRoot, KEY);
+		if (!saved) throw new Error("no state");
+		const {
+			check_cursor: _cursor,
+			check_at: _at,
+			check_message_ids: _ids,
+			...older
+		} = saved;
+		fs.writeFileSync(
+			transcriptStatsPath(fixture.stateRoot, KEY),
+			`${JSON.stringify(older)}\n`,
+		);
+		append(fixture.transcript, [
+			assistant("msg_2", { input: 0, read: 3, create: 0 }),
+		]);
+		const next = collect(fixture, "2026-12-16T00:20:00.000Z");
+		expect(next.since_at).toBe("2026-12-16T00:00:00.000Z");
+		expect(next.since).toEqual({ input: 0, cache_read: 3, cache_creation: 0 });
+	});
+
+	it("counts a background agent finished only by a queued task-notification attachment once", () => {
+		const fixture = setup();
+		const notice = (id: string): string =>
+			`<task-notification>\n<task-id>${id}</task-id>\n<status>completed</status>\n<summary>Agent finished</summary>\n</task-notification>`;
+		append(fixture.transcript, [
+			toolResult("toolu_a", { status: "async_launched", agentId: "agent-a" }),
+			toolResult("toolu_b", { status: "async_launched", agentId: "agent-b" }),
+			toolResult("toolu_c", { status: "async_launched", agentId: "agent-c" }),
+			{
+				type: "attachment",
+				isSidechain: false,
+				attachment: {
+					type: "queued_command",
+					commandMode: "task-notification",
+					prompt: notice("agent-a"),
+				},
+			},
+			{
+				type: "attachment",
+				isSidechain: false,
+				attachment: {
+					type: "queued_command",
+					commandMode: "task-notification",
+					prompt: notice("agent-b"),
+				},
+			},
+			userText(notice("agent-b")),
+			{
+				type: "attachment",
+				isSidechain: false,
+				attachment: {
+					type: "queued_command",
+					commandMode: "prompt",
+					prompt: notice("agent-c"),
+				},
+			},
+			{
+				type: "queue-operation",
+				operation: "enqueue",
+				content: notice("agent-c"),
+			},
+		]);
+		const stats = collect(fixture);
+		expect(stats.subagents_started).toBe(3);
+		expect(stats.subagents_ended).toBe(2);
+		append(fixture.transcript, [userText(notice("agent-a"))]);
+		expect(collect(fixture, "2026-12-16T00:20:00.000Z").subagents_ended).toBe(
+			2,
+		);
+	});
+
+	it("finds the transcript by session id, remembers it, and does not write state when persist is off", () => {
+		const fixture = setup();
+		const config = path.join(path.dirname(fixture.stateRoot), "config");
+		const project = path.join(config, "projects", "-some-project");
+		fs.mkdirSync(project, { recursive: true });
+		const located = path.join(project, `${SESSION}.jsonl`);
+		fs.renameSync(fixture.transcript, located);
+		append(located, [assistant("msg_1", { input: 1, read: 3, create: 0 })]);
+		const locate = {
+			env: { CLAUDE_CONFIG_DIR: config },
+			project_dirs: ["/elsewhere/sub"],
+		};
+		const readOnly = collect(fixture, undefined, {
+			transcript_path: undefined,
+			locate,
+			persist: false,
+		});
+		expect(readOnly.located).toBe(true);
+		expect(readOnly.session.cache_read).toBe(3);
+		expect(fs.existsSync(transcriptStatsPath(fixture.stateRoot, KEY))).toBe(
+			false,
+		);
+		const found = collect(fixture, undefined, {
+			transcript_path: undefined,
+			locate,
+		});
+		expect(found.transcript_path).toBe(located);
+		expect(readTranscriptStatsState(fixture.stateRoot, KEY)?.located_path).toBe(
+			located,
+		);
+		fs.rmSync(transcriptStatsPath(fixture.stateRoot, KEY));
+		const missing = collect(fixture, undefined, {
+			transcript_path: undefined,
+			locate: { ...locate, env: { CLAUDE_CONFIG_DIR: fixture.stateRoot } },
+		});
+		expect(missing.reason).toBe(TranscriptUnavailableReason.NotFound);
 	});
 });

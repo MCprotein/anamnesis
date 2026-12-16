@@ -33,7 +33,9 @@ import {
 	handleCheckpointPostToolBatch,
 	handleCheckpointStop,
 } from "./checkpoint_hook.js";
+import { claudeProjectSlug } from "../core/checkpoint_transcript_locate.js";
 import {
+	CHECKPOINT_LOCATED_LINE,
 	CHECKPOINT_NO_END_RECORD_LINE,
 	CHECKPOINT_STATS_HEADER,
 	CHECKPOINT_TRANSCRIPT_PATH_FIELD,
@@ -81,7 +83,13 @@ function fixture(checkpoint: Record<string, unknown> | null): {
 			YAML.stringify({ checkpoint }),
 		);
 	}
-	return { root, env: { ANAMNESIS_HOME: home } };
+	return {
+		root,
+		env: {
+			ANAMNESIS_HOME: home,
+			CLAUDE_CONFIG_DIR: path.join(home, "claude-config"),
+		},
+	};
 }
 
 function mutation(
@@ -238,8 +246,9 @@ describe("checkpoint PostToolBatch", () => {
 				"Check the rules.",
 				"Report the status.",
 				CHECKPOINT_STATS_HEADER,
-				"- Teammates, subagents, TaskStop results: not checked (no transcript path).",
-				"- Cache hit rate: not checked (no transcript path).",
+				"- Teammates, subagents, TaskStop results: not checked (no transcript path, and no transcript found for this session id).",
+				"- Cache hit rate: not checked (no transcript path, and no transcript found for this session id).",
+				"- To count them now, run `anamnesis checkpoint stats --session session-1`.",
 				CHECKPOINT_ITEMS_LINE,
 				CHECKPOINT_EVIDENCE_LINE,
 				"Write the report as visible text to the user before you continue the task. Start it with a line that begins with [checkpoint]. Keep that tag as it is and write the rest in the user's language.",
@@ -334,6 +343,58 @@ describe("checkpoint PostToolBatch", () => {
 			"- Cache hit rate (lead only): since last check (first check, whole session) 75.0%, whole session 75.0%.",
 		]);
 		expect(due.context).not.toContain("PRIVATE");
+	});
+
+	it("finds the transcript by session id when an older wrapper sends no path", () => {
+		const { root, env } = fixture({ interval: "PT20M", prompt: "Check." });
+		const projectDir = path.join(
+			env.CLAUDE_CONFIG_DIR ?? "",
+			"projects",
+			claudeProjectSlug(path.resolve(root)),
+		);
+		fs.mkdirSync(projectDir, { recursive: true });
+		const source = writeTranscript(root, "session-1");
+		fs.renameSync(source, path.join(projectDir, "session-1.jsonl"));
+		batch(root, env, "2026-12-01T00:00:00.000Z");
+		const due = batch(root, env, "2026-12-01T00:20:00.000Z");
+		expect(due.checkpoint).toBe(CheckpointBatchStatus.Injected);
+		expect(due.context).toContain(
+			"- Cache hit rate (lead only): since last check (first check, whole session) 75.0%, whole session 75.0%.",
+		);
+		expect(due.context).toContain(CHECKPOINT_LOCATED_LINE);
+		expect(due.context).not.toContain("Cache hit rate: not checked");
+	});
+
+	it("does not look for a transcript by session id for Codex", () => {
+		const { root, env } = fixture({ interval: "PT20M", prompt: "Check." });
+		const projectDir = path.join(
+			env.CLAUDE_CONFIG_DIR ?? "",
+			"projects",
+			claudeProjectSlug(path.resolve(root)),
+		);
+		fs.mkdirSync(projectDir, { recursive: true });
+		fs.renameSync(
+			writeTranscript(root, "session-1"),
+			path.join(projectDir, "session-1.jsonl"),
+		);
+		const result = handleCheckpointPostToolBatch({
+			project_root: root,
+			client: "codex",
+			payload: { session_id: "session-1", prompt_id: "p", events: [] },
+			now: "2026-12-01T00:00:00.000Z",
+			env,
+		});
+		expect(result.checkpoint).toBe(CheckpointBatchStatus.NotDue);
+		const due = handleCheckpointPostToolBatch({
+			project_root: root,
+			client: "codex",
+			payload: { session_id: "session-1", prompt_id: "p2", events: [] },
+			now: "2026-12-01T00:20:00.000Z",
+			env,
+		});
+		expect(due.context).toContain(
+			"- Cache hit rate: not checked (no transcript path).",
+		);
 	});
 
 	it("keeps the checkpoint text when the transcript cannot be read", () => {

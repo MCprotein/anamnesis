@@ -3,12 +3,16 @@ import {
 	type TranscriptStats,
 	TranscriptStatsNote,
 	TranscriptStatsStatus,
+	TranscriptUnavailableReason,
 } from "../core/checkpoint_transcript_stats.js";
 import {
+	CHECKPOINT_LOCATED_LINE,
 	CHECKPOINT_STATS_HEADER,
 	hitRate,
 	renderCheckpointStats,
 } from "./checkpoint_stats_block.js";
+
+const MB = 1024 * 1024;
 
 function stats(overrides: Partial<TranscriptStats>): TranscriptStats {
 	return {
@@ -26,6 +30,13 @@ function stats(overrides: Partial<TranscriptStats>): TranscriptStats {
 		session: { input: 0, cache_read: 0, cache_creation: 0 },
 		since: { input: 0, cache_read: 0, cache_creation: 0 },
 		since_at: null,
+		since_first: false,
+		since_messages: null,
+		since_read_bytes: 0,
+		since_total_bytes: 0,
+		read_until_at: null,
+		transcript_path: null,
+		located: false,
 		...overrides,
 	};
 }
@@ -57,7 +68,7 @@ describe("checkpoint stats block", () => {
 		);
 	});
 
-	it("writes not checked for a zero denominator, catching up, and an unreadable transcript", () => {
+	it("writes not checked only for a zero denominator or a missing transcript", () => {
 		expect(hitRate({ input: 0, cache_read: 0, cache_creation: 0 })).toBe(
 			"not checked (no token usage)",
 		);
@@ -65,18 +76,75 @@ describe("checkpoint stats block", () => {
 			"66.7%",
 		);
 		expect(
-			renderCheckpointStats(
-				stats({
-					status: TranscriptStatsStatus.CatchingUp,
-					read_bytes: 120 * 1024 * 1024,
-					total_bytes: 311 * 1024 * 1024,
-				}),
-			),
-		).toContain(
-			"- Cache hit rate: not checked (reading the transcript: 120 of 311 MB; the next check continues).",
-		);
-		expect(
 			renderCheckpointStats(stats({ since_at: "2026-12-16T00:00:00.000Z" })),
 		).toContain("since last check (2026-12-16T00:00:00.000Z) not checked");
+		const missing = renderCheckpointStats(
+			stats({
+				status: TranscriptStatsStatus.Unavailable,
+				reason: TranscriptUnavailableReason.NotFound,
+			}),
+			"sess-9",
+		);
+		expect(missing.split("\n")).toEqual([
+			CHECKPOINT_STATS_HEADER,
+			"- Teammates, subagents, TaskStop results: not checked (no transcript path, and no transcript found for this session id).",
+			"- Cache hit rate: not checked (no transcript path, and no transcript found for this session id).",
+			"- To count them now, run `anamnesis checkpoint stats --session sess-9`.",
+		]);
+	});
+
+	it("shows partial numbers with their range while the transcript is still read", () => {
+		const text = renderCheckpointStats(
+			stats({
+				status: TranscriptStatsStatus.CatchingUp,
+				read_bytes: 120 * MB,
+				total_bytes: 311 * MB,
+				read_until_at: "2026-12-16T03:02:00.000Z",
+				teammates_started: 2,
+				session: { input: 10, cache_read: 30, cache_creation: 10 },
+				since: { input: 1, cache_read: 9, cache_creation: 0 },
+				since_at: "2026-12-16T04:00:00.000Z",
+				since_messages: 12,
+				since_read_bytes: 2 * MB,
+				since_total_bytes: 2 * MB,
+			}),
+		);
+		expect(text).not.toContain("not checked");
+		expect(text).toContain(
+			"- Cache hit rate (lead only): since last check (2026-12-16T04:00:00.000Z) 90.0%, whole session 60.0% (first 38% of transcript read, up to 2026-12-16T03:02:00.000Z).",
+		);
+		expect(text).toContain(
+			"- Partial: the first 38% of the transcript is read (120.0 of 311.0 MB, up to 2026-12-16T03:02:00.000Z); the counts above cover that part, and the next check continues.",
+		);
+		const first = renderCheckpointStats(
+			stats({
+				status: TranscriptStatsStatus.CatchingUp,
+				since_first: true,
+				read_bytes: 1,
+				total_bytes: 2,
+				session: { input: 1, cache_read: 1, cache_creation: 0 },
+			}),
+		);
+		expect(first).toContain(
+			"since last check (first check) see whole session, whole session 50.0% (first 50% of transcript read).",
+		);
+	});
+
+	it("marks a cut interval, few messages, and a transcript found by session id", () => {
+		const text = renderCheckpointStats(
+			stats({
+				session: { input: 1, cache_read: 3, cache_creation: 0 },
+				since: { input: 1, cache_read: 1, cache_creation: 0 },
+				since_at: "2026-12-16T04:00:00.000Z",
+				since_messages: 2,
+				since_read_bytes: 64 * MB,
+				since_total_bytes: 80 * MB,
+				located: true,
+			}),
+		);
+		expect(text).toContain(
+			"since last check (2026-12-16T04:00:00.000Z) 50.0% (2 messages) (first 64.0 of 80.0 MB of this interval), whole session 75.0%.",
+		);
+		expect(text).toContain(CHECKPOINT_LOCATED_LINE);
 	});
 });
