@@ -50,7 +50,7 @@ it("lays out activity side by side only when both panels fit and keeps Korean ro
 	for (const w of [38, 77, 130]) {
 		const lines = render(data, initial(), "P", w, 30, "now");
 		expect(lines).toHaveLength(30);
-		expect(lines.join("")).toContain("\x1b[1;38;5;210m");
+		expect(lines.join("")).toContain("\x1b[1;38;5;196m");
 		const text = lines.map(strip);
 		expect(
 			text.some((l) => l.includes("에이전트  /") && l.includes("터미널  /")),
@@ -76,6 +76,10 @@ it("opens and folds evidence inline and switches to combined activity with SGR c
 	);
 	feed("\x1b[<0;1");
 	feed("5;2M\x1b[<0;15;2m");
+	const work = screen();
+	expect(work.join("\n")).toContain("보관된 기록");
+	const unitRow = work.findIndex((l) => l.includes("진행 작업 이름")) + 1;
+	feed("\x1b[<0;4;" + unitRow + "M");
 	const y = screen().findIndex((l) => l.includes("막힌 작업")) + 1;
 	expect(y).toBeGreaterThan(0);
 	const tap = "\x1b[<0;4;" + y + "M";

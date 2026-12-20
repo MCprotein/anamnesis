@@ -233,7 +233,9 @@ project and `--once` for a snapshot. The display refreshes every five seconds.
 The overview (0) starts with open work. Press f to cycle through all records
 and blocked work. Select with ↑/↓ or j/k and press Enter or e to open a work
 unit, then again for evidence, completion criteria and update time (KST).
-Esc goes back. In Work (1/w), f filters requirements and g toggles goals.
+Esc goes back. Work (1/w) lists all work units. Click a title or press Enter
+to expand it. Use n/p to move between units and Esc to return to the list.
+Press f to filter units or requirements, and g to toggle goals.
 Use 2/a for the combined agent and shell view (3/s is an alias), Tab to
 switch views, Page Up/Down to move faster, r to refresh and q to exit.
 In terminals supporting SGR mouse reports, click tabs, work cards or

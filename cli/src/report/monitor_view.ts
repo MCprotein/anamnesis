@@ -5,11 +5,11 @@ import {
 	type Unit,
 } from "../commands/monitor.js";
 
-const cyan = 81,
-	green = 78,
-	amber = 221,
-	red = 210,
-	violet = 147,
+const cyan = 45,
+	green = 40,
+	amber = 214,
+	red = 196,
+	violet = 33,
 	muted = 246,
 	white = 255;
 const labels: Record<string, [string, number]> = {
@@ -91,6 +91,7 @@ export function initial() {
 			id?: string;
 		}[],
 		filter: 0,
+		choosing: false,
 		items: 0,
 		unit: "",
 		task: "",
@@ -146,9 +147,19 @@ export function navigate(v: View, data: Snapshot, key: string, h: number) {
 				pagedown: Math.max(1, h - 8),
 			} as Record<string, number>
 		)[key] ?? 0;
+	if (v.page === 1 && (key === "n" || key === "p")) {
+		v.unit = move(list, v.unit, key === "n" ? 1 : -1);
+		v.task = "";
+		v.items = 0;
+		v.detail = false;
+		v.scroll = 0;
+		v.choosing = false;
+		return;
+	}
 	if (delta) {
 		if (v.page >= 2 || v.detail) v.scroll = Math.max(0, v.scroll + delta);
-		else if (v.page === 1 && u) v.task = move(tasks(u, v), v.task, delta);
+		else if (v.page === 1 && u && !v.choosing)
+			v.task = move(tasks(u, v), v.task, delta);
 		else {
 			v.unit = move(list, v.unit, delta);
 			v.task = "";
@@ -159,13 +170,18 @@ export function navigate(v: View, data: Snapshot, key: string, h: number) {
 	if (key === "r") return;
 	if (key === "escape" || key === "left") {
 		if (v.detail) v.detail = false;
-		else v.page = 0;
-	} else if (key === "f" && v.page === 0) {
+		else if (v.page === 1 && !v.choosing) v.choosing = true;
+		else {
+			v.page = 0;
+			v.filter = 0;
+		}
+	} else if (key === "f" && (v.page === 0 || (v.choosing && v.page === 1))) {
 		v.filter = (v.filter + 1) % filters.length;
 		v.unit = "";
 		v.task = "";
 	} else if ((key === "f" || key === "g") && v.page <= 1) {
 		v.page = 1;
+		v.choosing = false;
 		v.items =
 			key === "g"
 				? v.items === 4
@@ -179,7 +195,9 @@ export function navigate(v: View, data: Snapshot, key: string, h: number) {
 		u &&
 		v.page <= 1
 	) {
-		if (!v.page) {
+		if (!v.page || v.choosing) {
+			v.choosing = false;
+			v.detail = false;
 			v.unit = u.id;
 			v.page = 1;
 			v.items = 0;
@@ -192,6 +210,13 @@ export function navigate(v: View, data: Snapshot, key: string, h: number) {
 			] ?? (/^[0-3]$/.test(key) ? Number(key) : -1);
 		if (p < 0) return;
 		v.page = Math.min(2, p);
+		v.choosing = v.page === 1;
+		if (!v.page) v.filter = 0;
+		if (v.choosing) {
+			v.filter = 1;
+			v.task = "";
+			v.items = 0;
+		}
 		v.detail = false;
 	}
 	v.scroll = 0;
@@ -206,9 +231,17 @@ export function click(
 	const hit = v.hits.find((t) => t.y === y && x >= t.left && x <= t.right);
 	if (!hit) return;
 	if (hit.key === "unit") {
+		if (v.page === 1 && !v.choosing && hit.id === v.unit) {
+			v.choosing = true;
+			v.detail = false;
+			v.scroll = 0;
+			return;
+		}
+		v.choosing = true;
 		v.unit = hit.id!;
 		navigate(v, data, "return", h);
 	} else if (hit.key === "task") {
+		v.choosing = false;
 		if (v.page === 0) v.items = 0;
 		v.detail = v.task !== hit.id || !v.detail;
 		v.task = hit.id!;
@@ -338,7 +371,7 @@ export function render(
 	if (v.unit && v.unit !== u?.id) {
 		v.task = "";
 		v.detail = false;
-		v.page = v.page === 1 ? 0 : v.page;
+		v.choosing = v.page === 1;
 	}
 	v.unit = u?.id ?? "";
 	v.hits = [];
@@ -370,7 +403,7 @@ export function render(
 				x += gap.length;
 				return (
 					(i === v.page
-						? "\x1b[1;38;5;17;48;5;81m"
+						? "\x1b[1;38;5;17;48;5;45m"
 						: "\x1b[38;5;252;48;5;238m") +
 					text +
 					"\x1b[0m" +
@@ -452,7 +485,7 @@ export function render(
 		if (!u)
 			body.push(row(w, [muted, "  표시할 작업 없음   ·   f 필터 변경"]), "");
 
-		const room = Math.min(16, Math.ceil(((h - body.length - 4) * 3) / 4));
+		const room = Math.min(16, h - body.length - 4);
 		if (u && room > 0) {
 			const active = u.items.filter((i) => !u.ids.includes(i.id));
 			const states = [
@@ -480,7 +513,7 @@ export function render(
 				row(w, ...counts),
 				"",
 			);
-			for (const [n, i] of recent.slice(0, room).entries()) {
+			for (const i of recent.slice(0, room)) {
 				hit("task", body.length, i.id);
 				body.push(
 					row(
@@ -491,96 +524,134 @@ export function render(
 						[white, i.summary],
 					),
 				);
-				if (n % 3 === 2) body.push("");
 			}
 		}
-	} else if (v.page === 1 && u) {
-		const items = tasks(u, v),
-			i = index(items, v.task),
-			task = items[i];
-		if (v.task && v.task !== task?.id) v.detail = false;
-		v.task = task?.id ?? "";
-		const spacious = h >= 12;
-		if (h >= 9) body.push(...card(w, u, true));
-		if (spacious) body.push("");
-		hit("f", body.length);
+	} else if (v.page === 1) {
+		if (!u) v.choosing = true;
+		const choosing = v.choosing;
+		const limit = choosing
+			? Math.max(1, h - 1)
+			: Math.max(1, Math.min(5, h - 12));
+		const startUnit = windowStart(pos, list.length, limit);
+		if (choosing) hit("f", body.length);
+		else hit("1", body.length);
 		body.push(
 			section(
-				itemFilters[v.items] +
-					"   " +
-					(task ? i + 1 : 0) +
+				"Work   " +
+					(u ? pos + 1 : 0) +
 					" / " +
-					items.length +
-					"    ·    f 필터   g 큰 목표",
+					list.length +
+					"    ·    " +
+					filters[v.filter] +
+					(choosing ? "   f 필터" : "   n/p 전환   Esc 목록"),
 			),
 		);
-		if (spacious) body.push("");
-		const capacity = Math.max(1, h - body.length),
-			step = spacious ? 4 / 3 : 1;
-		const normal = windowStart(i, items.length, Math.ceil(capacity / step));
-		const start = v.detail
-			? Math.max(normal, i - Math.max(0, Math.floor((capacity - 13) / step)))
-			: normal;
-		help = "↑↓ 선택   Enter / 클릭 펼치기   Esc 개요";
-		if (!task) body.push(row(w, [muted, "  해당 항목 없음   ·   f 필터 변경"]));
-		for (const [n, item] of items.slice(start, start + capacity).entries()) {
-			if (body.length >= h) break;
-			const open = item === task && v.detail;
-			hit("task", body.length, item.id);
+		for (const entry of list.slice(startUnit, startUnit + limit)) {
+			const selected = entry === u;
+			hit("unit", body.length, entry.id);
+			const m = metrics(entry.items, entry.ids);
 			body.push(
 				row(
 					w,
-					[item === task ? cyan : muted, open ? " ▾ " : " ▸ "],
-					label(item.status),
-					[muted, " " + item.id + "  "],
+					[selected ? cyan : muted, selected && !choosing ? " ▾ " : " ▸ "],
+					label(entry.lifecycle),
 					[
-						item === task ? cyan : white,
-						(u.ids.includes(item.id) ? "★ " : "") + item.summary,
-						item === task,
+						entry.lifecycle === "error" ? red : green,
+						entry.lifecycle === "error"
+							? " --  "
+							: String(m.verified).padStart(3) + "% ",
 					],
+					[selected ? cyan : white, entry.title, selected],
+					[muted, "   " + entry.id],
 				),
 			);
-			if (open) {
-				help = "↑↓ 스크롤   Enter / 클릭 접기   Esc 접기";
-				const block = (name: string, rows: string[]) => [
-					row(w, [violet, "  │  " + name, true]),
-					...rows.flatMap((t) =>
-						wrap(Math.max(2, w - 6), t).map((l) =>
-							row(w, [violet, "  │   "], [white, l]),
-						),
-					),
-				];
-				const details = [
-					row(w, [muted, "  │  갱신  " + clock(item.updated_at)]),
-					...block("요구사항", [item.summary]),
-					...block("완료 조건", [u.contract || "미등록"]),
-					...block(
-						"근거  " + item.evidence_refs.length,
-						item.evidence_refs.length
-							? item.evidence_refs
-							: ["등록된 근거 없음"],
-					),
-					...block("출처 이벤트", item.source_event_ids),
-					row(w, [violet, "  ╰── 접기"]),
-				];
-				const room = Math.max(1, h - body.length);
-				v.scroll = Math.min(v.scroll, Math.max(0, details.length - room));
-				if (details.length > room)
-					help =
-						"↑↓ 상세 " +
-						(v.scroll + 1) +
-						" / " +
-						details.length +
-						"   Enter · Esc 접기";
-				if (v.scroll + room >= details.length)
-					hit("task", body.length + details.length - v.scroll - 1, item.id);
-				body.push(...details.slice(v.scroll, v.scroll + room));
-			}
-			if (spacious && (open || n % 3 === 2)) body.push("");
 		}
-	} else if (v.page === 1)
-		body.push(row(w, [amber, "  Esc 개요에서 f 로 전체 기록 보기"]));
-	else {
+		if (choosing || !u) {
+			help = "↑↓ 작업 선택   Enter / 클릭 펼치기   f 필터";
+			if (!u)
+				body.push(row(w, [muted, "  표시할 작업 없음   ·   f 필터 변경"]));
+		} else {
+			const items = tasks(u, v),
+				i = index(items, v.task),
+				task = items[i];
+			if (v.task && v.task !== task?.id) v.detail = false;
+			v.task = task?.id ?? "";
+			if (h >= 12) body.push(...card(w, u, true).slice(1));
+			hit("f", body.length);
+			body.push(
+				section(
+					itemFilters[v.items] +
+						"   " +
+						(task ? i + 1 : 0) +
+						" / " +
+						items.length +
+						"    ·    f 필터   g 큰 목표",
+				),
+			);
+			const capacity = Math.max(1, h - body.length);
+			const normal = windowStart(i, items.length, capacity);
+			const start = v.detail
+				? Math.max(normal, i - Math.max(0, capacity - 13))
+				: normal;
+			help = "↑↓ 선택   Enter / 클릭 펼치기   Esc 작업 목록";
+			if (!task)
+				body.push(row(w, [muted, "  해당 항목 없음   ·   f 필터 변경"]));
+			for (const item of items.slice(start, start + capacity)) {
+				if (body.length >= h) break;
+				const open = item === task && v.detail;
+				hit("task", body.length, item.id);
+				body.push(
+					row(
+						w,
+						[item === task ? cyan : muted, open ? " ▾ " : " ▸ "],
+						label(item.status),
+						[muted, " " + item.id + "  "],
+						[
+							item === task ? cyan : white,
+							(u.ids.includes(item.id) ? "★ " : "") + item.summary,
+							item === task,
+						],
+					),
+				);
+				if (open) {
+					help = "↑↓ 스크롤   Enter / 클릭 접기   Esc 접기";
+					const block = (name: string, rows: string[]) => [
+						row(w, [violet, "  │  " + name, true]),
+						...rows.flatMap((t) =>
+							wrap(Math.max(2, w - 6), t).map((l) =>
+								row(w, [violet, "  │   "], [white, l]),
+							),
+						),
+					];
+					const details = [
+						row(w, [muted, "  │  갱신  " + clock(item.updated_at)]),
+						...block("요구사항", [item.summary]),
+						...block("완료 조건", [u.contract || "미등록"]),
+						...block(
+							"근거  " + item.evidence_refs.length,
+							item.evidence_refs.length
+								? item.evidence_refs
+								: ["등록된 근거 없음"],
+						),
+						...block("출처 이벤트", item.source_event_ids),
+						row(w, [violet, "  ╰── 접기"]),
+					];
+					const room = Math.max(1, h - body.length);
+					v.scroll = Math.min(v.scroll, Math.max(0, details.length - room));
+					if (details.length > room)
+						help =
+							"↑↓ 상세 " +
+							(v.scroll + 1) +
+							" / " +
+							details.length +
+							"   Enter · Esc 접기";
+					if (v.scroll + room >= details.length)
+						hit("task", body.length + details.length - v.scroll - 1, item.id);
+					body.push(...details.slice(v.scroll, v.scroll + room));
+				}
+			}
+		}
+	} else {
 		scroll = true;
 		help = "↑↓ 스크롤   PgUp/Dn 이동   Esc 개요";
 		body = activity(Infinity);
