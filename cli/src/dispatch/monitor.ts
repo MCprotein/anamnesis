@@ -1,10 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { emitKeypressEvents, type Key } from "node:readline";
+import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
 import type { ParsedArgs } from "../cli/args.js";
 import { plain, type Snapshot, snapshot } from "../commands/monitor.js";
-import { initial, navigate, render } from "../report/monitor_view.js";
+import { click, initial, navigate, render } from "../report/monitor_view.js";
 
 export { fit } from "../report/monitor_view.js";
 export function hookConfig() {
@@ -27,6 +28,40 @@ export function hookConfig() {
 				],
 			),
 		),
+	};
+}
+// Split SGR reports before readline turns their numeric coordinates into shortcuts.
+export function terminalInput(
+	keys: (s: string) => void,
+	mouse: (button: number, x: number, y: number) => void,
+) {
+	let pending = "",
+		timer: NodeJS.Timeout | undefined;
+	function flush() {
+		const value = pending;
+		pending = "";
+		if (value === "\x1b" || value === "\x1b[") keys(value);
+	}
+	return {
+		stop() {
+			clearTimeout(timer);
+		},
+		feed(chunk: Buffer) {
+			clearTimeout(timer);
+			const text = pending + chunk.toString("utf8");
+			pending = "";
+			let pos = 0;
+			for (const m of text.matchAll(/\x1b\[<(\d+);(\d+);(\d+)([Mm])/g)) {
+				if (m.index > pos) keys(text.slice(pos, m.index));
+				if (m[4] === "M") mouse(Number(m[1]), Number(m[2]), Number(m[3]));
+				pos = m.index + m[0].length;
+			}
+			const rest = text.slice(pos);
+			pending = rest.match(/\x1b(?:\[(?:<[0-9;]*)?)?$/)?.[0] ?? "";
+			if (rest.length > pending.length)
+				keys(rest.slice(0, rest.length - pending.length));
+			if (pending) timer = setTimeout(flush, pending.length <= 2 ? 45 : 500);
+		},
 	};
 }
 export async function runMonitor({ flags }: ParsedArgs) {
@@ -82,11 +117,14 @@ export async function runMonitor({ flags }: ParsedArgs) {
 			clearInterval(timer);
 			input.setRawMode(false);
 			input.pause();
-			input.off("keypress", key);
+			input.off("data", parser.feed);
+			parser.stop();
+			keys.off("keypress", key);
+			keys.destroy();
 			out.off("resize", draw);
 			for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"])
 				process.off(sig, finish);
-			out.write("\x1b[0m\x1b[?25h\x1b[?1049l");
+			out.write("\x1b[?1006l\x1b[?1000l\x1b[0m\x1b[?25h\x1b[?1049l");
 			resolve(0);
 		}
 		function key(_: string, k: Key) {
@@ -105,13 +143,28 @@ export async function runMonitor({ flags }: ParsedArgs) {
 				);
 			draw();
 		}
-		emitKeypressEvents(input);
+		const keys = new PassThrough();
+		const parser = terminalInput(
+			(s) => {
+				if (!closed) keys.write(s);
+			},
+			(button, x, y) => {
+				if (!data || closed) return;
+				if (button === 0) click(view, data, x, y, out.rows);
+				else if (button === 64 || button === 65)
+					navigate(view, data, button === 64 ? "up" : "down", out.rows);
+				else return;
+				draw();
+			},
+		);
+		emitKeypressEvents(keys);
 		input.setRawMode(true);
-		input.on("keypress", key);
+		keys.on("keypress", key);
+		input.on("data", parser.feed);
 		out.on("resize", draw);
 		for (const sig of ["SIGTERM", "SIGINT", "SIGHUP"])
 			process.once(sig, finish);
-		out.write("\x1b[?1049h\x1b[?25l");
+		out.write("\x1b[?1049h\x1b[?25l\x1b[?1000h\x1b[?1006h");
 		draw();
 		void update();
 	});

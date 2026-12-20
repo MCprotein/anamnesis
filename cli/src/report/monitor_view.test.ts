@@ -1,7 +1,8 @@
 import { stripVTControlCharacters as strip } from "node:util";
 import { expect, it } from "vitest";
 import type { Snapshot, Unit } from "../commands/monitor.js";
-import { fit, initial, navigate, render } from "./monitor_view.js";
+import { terminalInput } from "../dispatch/monitor.js";
+import { click, fit, initial, navigate, render } from "./monitor_view.js";
 
 const unit: Unit = {
 	id: "open",
@@ -56,4 +57,38 @@ it("lays out activity side by side only when both panels fit and keeps Korean ro
 		).toBe(w === 130);
 		for (const line of text) expect(fit(line, w - 1)).toBe(line);
 	}
+});
+it("opens and folds evidence inline and switches to combined activity with SGR clicks", () => {
+	const v = initial(),
+		keys: string[] = [];
+	const screen = () => render(data, v, "P", 80, 36, "now").map(strip);
+	const input = terminalInput(
+		(s) => keys.push(s),
+		(button, x, y) => {
+			if (button === 0) click(v, data, x, y, 36);
+			else if (button === 65) navigate(v, data, "down", 36);
+		},
+	);
+	const feed = (text: string) => input.feed(Buffer.from(text));
+	const before = screen();
+	expect(before.findIndex((s) => s.includes("review"))).toBeLessThan(
+		before.findIndex((s) => s.includes("진행 작업 이름")),
+	);
+	feed("\x1b[<0;1");
+	feed("5;2M\x1b[<0;15;2m");
+	const y = screen().findIndex((l) => l.includes("막힌 작업")) + 1;
+	expect(y).toBeGreaterThan(0);
+	const tap = "\x1b[<0;4;" + y + "M";
+	feed(tap);
+	expect(screen().join("\n")).toContain("sourceA");
+	feed(tap);
+	expect(screen().join("\n")).not.toContain("sourceA");
+	feed("\x1b[<0;30;2M");
+	const combined = screen().join("\n");
+	expect(combined).toContain("review");
+	expect(combined).toContain("git");
+	feed("\x1b[<65;4;8Mq");
+	expect(v.scroll).toBe(1);
+	expect(keys).toEqual(["q"]);
+	input.stop();
 });
