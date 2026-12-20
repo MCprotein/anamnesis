@@ -22,6 +22,28 @@ Do not hand-run `npm publish`, hand-create GitHub Releases, or hand-create /
 push release tags unless the incident recovery path in this document explicitly
 applies.
 
+## Privacy check
+
+Run `npm run build && npm run release:privacy` locally before pushing a branch.
+The check scans staged changes, tracked and non-ignored working files, and
+the names and contents of files in a real npm tarball. It blocks home paths,
+including file URLs, and managed personal instruction blocks. The repository
+uses synthetic example usernames in test fixtures and docs.
+
+The local check also looks for copied rules from
+`~/.anamnesis/instructions/common.md` (at least 20 characters after removing
+bullet prefixes) and literal account names or other terms you put in
+`~/.anamnesis/private-terms.txt`, one per line. Matching ignores case and
+normalizes whitespace. Keep both files outside the repository. Findings
+report the stage and category without printing the matching text or filename.
+
+PR checks run after GitHub receives commits. Hosted CI has no access to
+personal rules or terms. It can only apply the generic checks. The release
+runner also checks before publishing, even with `--skip-checks`. The tag
+workflow publishes the same checked archive to both registries. A blocked
+check requires removing the private content and rebuilding. This check does
+not inspect Git author metadata, history, or previously published versions.
+
 ## Trusted Publishing
 
 The release workflow is `.github/workflows/publish.yml`. It uses npm

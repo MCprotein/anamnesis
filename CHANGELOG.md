@@ -12,6 +12,9 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+- Check source files and the npm archive for personal instructions and home paths before publication. Publish the checked archive to both registries.
+- Redact local home paths in retrieval benchmark results and clean the two affected evidence files.
+
 ## [1.30.0] — 2026-12-20
 
 - Align Work disclosure controls and status colors with the Claude monitor. Stack verification, estimated progress and completed counts.

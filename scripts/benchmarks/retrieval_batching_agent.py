@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import pathlib
+import re
 import shutil
 import signal
 import subprocess
@@ -44,6 +45,9 @@ class Fixture:
 def write(root: pathlib.Path, name: str, data: str) -> None:
     path = root / name
     path.parent.mkdir(parents=True, exist_ok=True)
+    # Tool diagnostics may contain home paths even inside synthetic fixtures.
+    # Replace only the home prefix so the remaining diagnostic stays useful.
+    data = re.sub(r"/(?:Users|home)/[^/\s\\\"']+", "<HOME>", data)
     path.write_text(data)
 
 
