@@ -23,7 +23,13 @@ const MAX_LISTED_NAMES = 40;
 const FEW_MESSAGES = 5;
 const MB = 1024 * 1024;
 
+export function overBudget(stats: TranscriptStats): boolean {
+	const b = stats.budget;
+	return !!b && ((b.latest ?? 0) >= 200_000 || b.input >= 10_000_000);
+}
 export interface CheckpointStatsInput {
+	onStats?: (stats: TranscriptStats) => void;
+	persist?: boolean;
 	state_root: string;
 	key: string;
 	session_id: string;
@@ -37,6 +43,7 @@ export function checkpointStatsBlock(input: CheckpointStatsInput): string {
 	try {
 		stats = collectTranscriptStats({
 			state_root: input.state_root,
+			persist: input.persist ?? true,
 			key: input.key,
 			session_id: input.session_id,
 			transcript_path: input.payload?.[CHECKPOINT_TRANSCRIPT_PATH_FIELD],
@@ -46,6 +53,7 @@ export function checkpointStatsBlock(input: CheckpointStatsInput): string {
 	} catch {
 		return renderNotChecked("transcript not readable", input.session_id);
 	}
+	input.onStats?.(stats);
 	return renderCheckpointStats(stats, input.session_id);
 }
 
@@ -76,6 +84,16 @@ export function renderCheckpointStats(
 		`- Background subagents started: ${stats.subagents_started}. Finished: ${stats.subagents_ended}.`,
 		`- TaskStop results: stopped ${stops.stopped}, no task found ${stops.no_task}, not running ${stops.not_running}, other errors ${stops.other_error}.`,
 		`- Cache hit rate (lead only): since last check ${sinceText(stats, partial)}, whole session ${wholeText(stats, partial)}.`,
+		...(stats.budget
+			? [
+					`- Lead input tokens (cache included): latest request ${stats.budget.latest ?? "unknown"}; observed in last 60 minute buckets ${stats.budget.calls ? stats.budget.input + " across " + stats.budget.calls + " calls" : "unknown"}. Not billed usage.`,
+				]
+			: []),
+		...(overBudget(stats)
+			? [
+					"Input budget reached. Save Work progress and handoff; avoid polling, new delegation and timer rearming.",
+				]
+			: []),
 		...(partial
 			? [
 					`- Partial: the first ${percent(stats.read_bytes, stats.total_bytes)}% of the transcript is read (${megabytes(stats.read_bytes)} of ${megabytes(stats.total_bytes)} MB${stats.read_until_at ? `, up to ${stats.read_until_at}` : ""}); the counts above cover that part, and the next check continues.`,

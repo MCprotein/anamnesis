@@ -12,6 +12,9 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+- Add `anamnesis monitor` for Work progress, Orca agents and terminals, with opt-in Codex lifecycle events and no model calls.
+- Count lead request input including cached tokens and recent minute buckets. Avoid checkpoint-driven continuations at 200,000 input tokens on the last request or 10,000,000 observed in 60 minute buckets. These thresholds are not subscription accounting.
+
 ## [1.28.8] — 2026-12-16
 
 - Fix: personal path mode (a custom `settings.agents_md_path` or `settings.claude_md_path`) no longer creates `system_graph.yaml` in the shared project root. `init` in this mode sets `settings.ontology_file` to `.anamnesis/system_graph.yaml`, and the first project context draft goes there. `settings.ontology_file` now takes effect: the CLI (context bootstrap, context index, context docs, context diagnostics, session context budget, prompt gate) reads the configured location first and then the other one. Only `system_graph.yaml` and `.anamnesis/system_graph.yaml` take effect; any other value counts as `system_graph.yaml`. `apply` does not move an existing root file. `doctor` reports a `system-graph-location` warning for a graph at the other location, for files at both locations, for an unsupported value, and for personal path mode with a root `ontology_file`. Default mode is unchanged.

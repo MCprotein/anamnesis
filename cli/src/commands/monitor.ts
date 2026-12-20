@@ -1,0 +1,230 @@
+import { execFile } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { promisify } from "node:util";
+import { hadError, observations } from "../core/monitor_events.js";
+import { resolveStateRootFor } from "../core/work_state_root_resolver.js";
+import { statusWork } from "./work_status.js";
+
+type Item = { id: string; status: string; summary: string };
+const weights = new Map([
+	["verified", 1],
+	["implemented_unverified", 0.7],
+	["in_progress", 0.3],
+	["pending", 0],
+]);
+export function metrics(items: Item[], ids: string[]) {
+	const tasks = items.filter(
+		(i) => !ids.includes(i.id) && i.status !== "waived",
+	);
+	const active = tasks.filter((i) => i.status !== "blocked");
+	const verified = active.filter((i) => i.status === "verified").length;
+	const pct = (n: number) =>
+		active.length
+			? Math.min(
+					verified === active.length ? 100 : 99,
+					Math.round((n * 100) / active.length),
+				)
+			: 100;
+	return {
+		verified: pct(verified),
+		estimate: active.length
+			? pct(active.reduce((n, i) => n + (weights.get(i.status) ?? 0), 0))
+			: 0,
+		blocked: tasks.length - active.length,
+		remaining: tasks.length - verified,
+		total: tasks.length,
+	};
+}
+export function clean(value: unknown) {
+	return String(value).replace(/[\p{Cc}\p{Cf}]/gu, " ");
+}
+const bar = (v: number) =>
+	"█".repeat(Math.floor(v / 10)) +
+	"░".repeat(10 - Math.floor(v / 10)) +
+	" " +
+	v +
+	"%";
+function works(
+	root: string,
+	expanded: boolean,
+	goals: boolean,
+	cache: Map<string, { stamp: string; items: Item[]; title: string }>,
+) {
+	const dir = path.join(
+		resolveStateRootFor({ project_root: root }).state_root,
+		"work-units",
+	);
+	if (!fs.existsSync(dir)) return [];
+	const lines: string[] = [];
+	const units = fs
+		.readdirSync(dir, { withFileTypes: true })
+		.filter((e) => e.isDirectory())
+		.map((e) => {
+			const file = path.join(dir, e.name, "ledger.jsonl");
+			const stat = fs.lstatSync(file, { throwIfNoEntry: false });
+			return {
+				id: e.name,
+				time: stat?.isFile() ? stat.mtimeMs : 0,
+				size: stat?.size,
+			};
+		})
+		.filter((e) => e.time)
+		.sort((a, b) => b.time - a.time);
+	for (const { id, time, size } of units) {
+		try {
+			const stamp = time + ":" + size;
+			let unit = cache.get(id);
+			if (unit?.stamp !== stamp) {
+				const p = statusWork({ project_root: root, work_id: id }).projection;
+				unit = {
+					stamp,
+					items: p.requirements,
+					title: p.lifecycle + " · " + p.title,
+				};
+				cache.set(id, unit);
+			}
+			let ids: string[] = [];
+			try {
+				const data = JSON.parse(
+					fs.readFileSync(path.join(dir, id, "monitor.json"), "utf8"),
+				);
+				if (Array.isArray(data.goal_ids))
+					ids = data.goal_ids.filter((v: unknown) => typeof v === "string");
+			} catch {}
+			const m = metrics(unit.items, ids);
+			lines.push(
+				"◆ " + unit.title,
+				"  " + id,
+				"  검증 " + bar(m.verified) + "  추정 " + bar(m.estimate),
+				"  남음 " +
+					m.remaining +
+					"/" +
+					m.total +
+					" · 막힘 " +
+					m.blocked +
+					" · 큰 목표 " +
+					unit.items.filter((i) => ids.includes(i.id)).length,
+			);
+			for (const i of unit.items)
+				if (ids.includes(i.id) ? goals : expanded)
+					lines.push(
+						"  " +
+							(ids.includes(i.id) ? "★ " : "") +
+							i.id +
+							" " +
+							i.status +
+							" " +
+							i.summary,
+					);
+		} catch {
+			lines.push("! " + id + " · 원장 조회 실패");
+		}
+	}
+	return lines;
+}
+const exec = promisify(execFile);
+export async function orcaRows(roots: string[], args: string[], field: string) {
+	try {
+		const { stdout } = await exec(
+			process.env.ORCA_CLI_COMMAND || "orca",
+			[...args, "--json"],
+			{ timeout: 4000, maxBuffer: 8 * 1024 * 1024 },
+		);
+		const result = JSON.parse(stdout).result;
+		const lines: string[] = [];
+		for (const r of result[field]) {
+			if (r.host && r.host !== "local") continue;
+			const p =
+				r.worktreePath ??
+				(r.worktreeId ?? r.workspace ?? "").split("::").at(-1);
+			if (!roots.includes(p)) continue;
+			if (field === "workers")
+				lines.push(
+					[r.dispatchId, r.state, r.terminalState, r.liveness].join(" · "),
+				);
+			else if (field === "agents")
+				lines.push(
+					[r.agent, r.kind, r.state, r.orcaSessionId?.slice(-6)].join(" · "),
+				);
+			else
+				lines.push(
+					[
+						r.handle?.slice(-7),
+						r.agentIdentity || "shell",
+						r.verdict,
+						r.connected ? "연결" : "분리",
+					].join(" · "),
+				);
+		}
+		if (result.nextCursor || result.truncated)
+			lines.push("… 최근 조회 범위만 표시");
+		return lines;
+	} catch {
+		return ["Orca 조회 불가"];
+	}
+}
+export async function snapshot(
+	root: string,
+	expanded: boolean,
+	goals: boolean,
+	cache: Parameters<typeof works>[3],
+) {
+	let roots = [root];
+	try {
+		const { stdout } = await exec(
+			"git",
+			["-C", root, "worktree", "list", "--porcelain", "-z"],
+			{ timeout: 2000 },
+		);
+		const paths = stdout
+			.split("\0")
+			.filter((v) => v.startsWith("worktree "))
+			.map((v) => v.slice(9));
+		if (paths.includes(root)) roots = paths.filter((v) => fs.existsSync(v));
+	} catch {}
+	const [agents, workers, terms] = await Promise.all([
+		orcaRows(roots, ["agent", "list"], "agents"),
+		orcaRows(roots, ["orchestration", "worker-list"], "workers"),
+		orcaRows(roots, ["terminal", "list"], "terminals"),
+	]);
+	const events = roots.flatMap((p) => observations(p));
+	function activity(kind: string) {
+		let done = 0;
+		const rows = events
+			.filter((r) => r.kind === kind && (!r.ended || done++ < 5))
+			.map((r) => {
+				const age = Math.max(
+					0,
+					Math.floor(((r.ended ?? Date.now()) - r.started) / 1000),
+				);
+				return [
+					r.ended
+						? kind === "agent"
+							? "응답 완료·해제 미확인"
+							: "호출 종료"
+						: age > 1800
+							? "종료 미확인"
+							: "시작 관측",
+					r.label,
+					age + "s",
+					r.id.slice(-6),
+				].join(" · ");
+			});
+		if (!rows.length) rows.push("관측 없음 · 훅 연결 미확인");
+		if (roots.some(hadError)) rows.unshift("최근 10분 수집 오류");
+		return rows;
+	}
+	return [
+		["Work", ...works(root, expanded, goals, cache)],
+		[
+			"Agents",
+			...activity("agent"),
+			"─ Orca",
+			...agents,
+			"─ Workers",
+			...workers,
+		],
+		["Shell", ...activity("shell"), "─ Terminals", ...terms],
+	].map((section) => section.map(clean));
+}
