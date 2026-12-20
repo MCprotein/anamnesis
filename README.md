@@ -222,10 +222,48 @@ there they are priced at the same median, so likely too high.
 Limits: real model compliance is not measured in the simulation above (see
 the report evidence check below); whether Claude Code gives a
 wake turn a new `prompt_id` is not confirmed (if not, fewer Stops are held);
-all times come from one machine; the baseline is one private session; while
-progress continues, nothing limits the number of wakes except
-`checkpoint pause` or turning the checkpoint off. Codex and Cursor are not
-measured.
+all times come from one machine; the baseline is one private session; the simulated sessions do not include the input budget described below.
+Codex and Cursor are not measured.
+
+### Terminal monitor
+
+Run `anamnesis monitor` in a second terminal at the project root. No tmux
+or model calls are needed. Use `--project-root PATH` to select another
+project and `--once` for a snapshot. The display refreshes every five seconds.
+Press 0 for all, 1 for Work, 2 for agents, 3 for shells, j/k or Page Up/Down
+to scroll, e for requirements, g for goals, r to refresh and q to exit.
+The Work view reads the ledger and optional `monitor.json` goal_ids.
+Verification and estimates exclude goals, waived and blocked tasks.
+The estimate weights verified, implemented, in-progress and pending tasks
+at 1, 0.7, 0.3 and 0. Orca CLI reports task and terminal states separately.
+It can show a limited recent page. Git worktrees are included.
+
+For native Codex events, run `anamnesis monitor --codex-hooks` with the
+installed CLI. Review and append its four arrays to the matching events in
+`$CODEX_HOME/hooks.json`, preserving other entries. Review trust in Codex
+and start a new session. Regenerate the entries if Node or the install moves.
+This opt-in collector stores hashed identifiers, timestamps, role or simple
+command names in `~/.anamnesis/monitor`. It never reads transcripts.
+A stop event does not establish resource release. Unpaired starts remain
+visible, including missed stops. Paired records are hidden after a day and
+pruned periodically. The monitor cannot stop agents or terminals.
+
+### Claude Code checkpoint input budget
+
+At a due check, Anamnesis estimates the latest lead request size by adding
+uncached input, cache reads and cache creation. It also sums observed inputs
+in the current minute and 59 preceding minutes. At 200,000 tokens on the latest
+request or 10,000,000 across those minutes, the hook replaces the regular
+check with a handoff warning and allows Stop without forcing another turn.
+These are local heuristics, not subscription quotas. A later check can resume
+normal behavior when both metrics fall below the thresholds.
+
+The guard only controls checkpoint-generated continuations. It cannot cancel
+an existing timer, compact the client, stop other agents or limit normal turns.
+Missing timestamps, partial reads and pre-upgrade cursors may undercount.
+Use `anamnesis checkpoint stats --session <id>` for a fresh read. Set
+`stop_continue: false` and `wake_timer: false` to avoid automatic checkpoint
+wake-ups even when usage data is missing.
 
 Reproduce with `npm run benchmark:checkpoint` (builds the CLI, then runs
 `benchmark checkpoint` with 3 rounds of 20 runs). Rebuild only the charts from

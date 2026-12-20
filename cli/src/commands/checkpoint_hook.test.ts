@@ -10,6 +10,7 @@ import {
 	readCheckpointSessionState,
 	writeCheckpointSessionState,
 } from "../core/checkpoint_state.js";
+import { claudeProjectSlug } from "../core/checkpoint_transcript_locate.js";
 import { waitLockPath } from "../core/checkpoint_wait_lock.js";
 import { newWorkCursor, writeWorkCursorAtomic } from "../core/work_cursor.js";
 import { resolveWorkStateRoot } from "../core/work_storage.js";
@@ -33,7 +34,6 @@ import {
 	handleCheckpointPostToolBatch,
 	handleCheckpointStop,
 } from "./checkpoint_hook.js";
-import { claudeProjectSlug } from "../core/checkpoint_transcript_locate.js";
 import {
 	CHECKPOINT_LOCATED_LINE,
 	CHECKPOINT_NO_END_RECORD_LINE,
@@ -1551,6 +1551,41 @@ describe("checkpoint Stop", () => {
 		);
 		expect(stop(root, env, { prompt_id: "prompt-3" }).decision).toBe(
 			CheckpointStopDecision.Block,
+		);
+	});
+});
+
+describe("checkpoint input budget", () => {
+	it.each([
+		[1, 200000],
+		[100, 100000],
+	])("suppresses automatic continuation after %i requests of %i cached tokens", (count, tokens) => {
+		const { root, env } = fixture({
+			interval: "PT20M",
+			prompt: "KEEP POLLING",
+			stop_continue: true,
+			wake_timer: true,
+		});
+		const file = path.join(root, "session-1.jsonl");
+		const rows = Array.from({ length: count }, (_, i) =>
+			JSON.stringify({
+				type: "assistant",
+				timestamp: "2026-12-01T00:19:00Z",
+				message: {
+					id: "msg_" + i,
+					role: "assistant",
+					usage: { cache_read_input_tokens: tokens, input_tokens: 0 },
+				},
+			}),
+		);
+		fs.writeFileSync(file, rows.join("\n") + "\n");
+		const fields = { [CHECKPOINT_TRANSCRIPT_PATH_FIELD]: file };
+		batch(root, env, "2026-12-01T00:00:00Z");
+		const due = batch(root, env, "2026-12-01T00:20:00Z", "session-1", fields);
+		expect(due.context).toContain("Input budget reached");
+		expect(due.context).not.toContain("KEEP POLLING");
+		expect(stop(root, env, fields, "2026-12-01T00:21:00Z").reason).toBe(
+			CheckpointStopReason.InputBudget,
 		);
 	});
 });

@@ -143,6 +143,17 @@ const transcriptStatsStateSchema = z
 		check_at: z.string().optional(),
 		check_message_ids: z.array(z.string()).optional(),
 		usage: usageTotalsSchema,
+		latest_input: z.number().nonnegative().optional(),
+		minutes: z
+			.array(
+				z.object({
+					minute: z.number().int(),
+					tokens: z.number().nonnegative(),
+					calls: z.number().int().positive(),
+				}),
+			)
+			.max(60)
+			.optional(),
 		baseline: usageTotalsSchema.nullable(),
 		baseline_at: z.string().nullable(),
 		recent_message_ids: z.array(z.string()),
@@ -173,6 +184,7 @@ export interface TranscriptStats {
 	subagents_ended: number;
 	stop_results: StopResults;
 	session: UsageTotals;
+	budget?: { latest: number | null; input: number; calls: number };
 	since: UsageTotals;
 	since_at: string | null;
 	since_first: boolean;
@@ -532,7 +544,16 @@ export function collectTranscriptStats(
 		);
 		const caughtUp = !forward.stopped_early;
 		const totals = state.usage;
+		const minute = Math.floor(Date.parse(input.now) / 60000);
+		const recent = (state.minutes ?? []).filter(
+			(b) => b.minute <= minute && b.minute > minute - 60,
+		);
 		const result: TranscriptStats = {
+			budget: {
+				latest: caughtUp ? (state.latest_input ?? null) : null,
+				input: recent.reduce((n, b) => n + b.tokens, 0),
+				calls: recent.reduce((n, b) => n + b.calls, 0),
+			},
 			status: caughtUp
 				? TranscriptStatsStatus.Ready
 				: TranscriptStatsStatus.CatchingUp,
@@ -806,6 +827,26 @@ function foldAssistant(
 			-MAX_RECENT_MESSAGE_IDS,
 		);
 		state.usage = addUsage(state.usage, usage);
+		const one = addUsage(zeroUsage(), usage);
+		const tokens = one.input + one.cache_read + one.cache_creation;
+		if (tokens > 0) {
+			state.latest_input = tokens;
+			const minute = Math.floor(
+				Date.parse(stringValue(record.timestamp) ?? "") / 60000,
+			);
+			if (Number.isFinite(minute)) {
+				const bins = (state.minutes ??= []);
+				const found = bins.find((b) => b.minute === minute);
+				if (found) {
+					found.tokens += tokens;
+					found.calls++;
+				} else {
+					bins.push({ minute, tokens, calls: 1 });
+					bins.sort((a, b) => b.minute - a.minute);
+					if (bins.length > 60) bins.pop();
+				}
+			}
+		}
 		state.read_until_at = stringValue(record.timestamp) ?? state.read_until_at;
 	}
 	const content = Array.isArray(message.content) ? message.content : [];

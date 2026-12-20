@@ -1,0 +1,135 @@
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+export type Observation = {
+	id: string;
+	kind: "agent" | "shell";
+	label: string;
+	started: number;
+	ended?: number;
+};
+const hash = (s: string) => createHash("sha256").update(s).digest("hex");
+function folder(cwd: string) {
+	return path.join(
+		os.homedir(),
+		".anamnesis",
+		"monitor",
+		hash(fs.realpathSync(cwd)),
+	);
+}
+export function observe(
+	event: Record<string, unknown>,
+	now: number,
+): Observation | null {
+	const kind = event.hook_event_name;
+	const agent = kind === "SubagentStart" || kind === "SubagentStop";
+	if (
+		!agent &&
+		(!(kind === "PreToolUse" || kind === "PostToolUse") ||
+			event.tool_name !== "Bash")
+	)
+		return null;
+	const key = agent ? event.agent_id : event.tool_use_id;
+	if (!key || typeof key !== "string" || typeof event.session_id !== "string")
+		return null;
+	const input = event.tool_input as { command?: unknown } | undefined;
+	const name = agent
+		? event.agent_type
+		: typeof input?.command === "string"
+			? input.command.trim().split(/\s+/, 1)[0]
+			: null;
+	const label =
+		typeof name === "string" && /^[\w.-]{1,48}$/.test(name)
+			? name
+			: agent
+				? "agent"
+				: "shell";
+	return {
+		id: hash(JSON.stringify([event.session_id, agent, key])).slice(0, 24),
+		kind: agent ? "agent" : "shell",
+		label,
+		started: now,
+		...(kind === "PostToolUse" || kind === "SubagentStop"
+			? { ended: now }
+			: {}),
+	};
+}
+export function collectionError(cwd: string) {
+	const dir = folder(cwd);
+	fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+	const file = path.join(dir, "error-" + process.pid);
+	fs.writeFileSync(file, "collection_failed", { flag: "wx", mode: 0o600 });
+	fs.renameSync(file, path.join(dir, "last-error"));
+}
+export function hadError(root: string) {
+	const entry = fs.lstatSync(path.join(folder(root), "last-error"), {
+		throwIfNoEntry: false,
+	});
+	return entry && Date.now() - entry.mtimeMs < 600000;
+}
+export function record(event: Record<string, unknown>) {
+	const row = observe(event, Date.now());
+	if (!row || typeof event.cwd !== "string" || !path.isAbsolute(event.cwd))
+		return;
+	const dir = folder(event.cwd);
+	fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+	const file = path.join(dir, row.id + ".json");
+	if (row.ended) {
+		try {
+			const old = JSON.parse(fs.readFileSync(file, "utf8"));
+			if (!old.ended) {
+				row.started = old.started;
+				row.label = old.label;
+			}
+		} catch {}
+	}
+	// Limit historical file accumulation without discarding unpaired starts.
+	if (row.ended && row.id.startsWith("00")) {
+		for (const name of fs.readdirSync(dir)) {
+			if (!/^[a-f0-9]{24}\.json$/.test(name)) continue;
+			const old = path.join(dir, name);
+			try {
+				const st = fs.lstatSync(old);
+				if (
+					st.isFile() &&
+					st.size <= 1024 &&
+					Date.now() - st.mtimeMs > 86400000 &&
+					JSON.parse(fs.readFileSync(old, "utf8")).ended
+				)
+					fs.unlinkSync(old);
+			} catch {}
+		}
+	}
+	const temp = file + "." + process.pid;
+	fs.writeFileSync(temp, JSON.stringify(row), { mode: 0o600, flag: "wx" });
+	fs.renameSync(temp, file);
+}
+export function observations(root: string) {
+	const dir = folder(root);
+	const result: Observation[] = [];
+	if (!fs.existsSync(dir)) return result;
+	for (const file of fs.readdirSync(dir)) {
+		if (!/^[a-f0-9]{24}\.json$/.test(file)) continue;
+		const full = path.join(dir, file);
+		try {
+			const stat = fs.lstatSync(full);
+			if (!stat.isFile() || stat.size > 1024) continue;
+
+			const row = JSON.parse(fs.readFileSync(full, "utf8"));
+			if (row.ended && Date.now() - stat.mtimeMs > 86400000) continue;
+			if (
+				typeof row.label === "string" &&
+				typeof row.started === "number" &&
+				row.id + ".json" === file
+			)
+				result.push(row);
+		} catch {}
+	}
+	return result.sort(
+		(a, b) =>
+			Number(!!a.ended) - Number(!!b.ended) ||
+			(b.ended ?? b.started) - (a.ended ?? a.started),
+	);
+}

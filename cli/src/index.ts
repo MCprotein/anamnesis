@@ -87,6 +87,8 @@ async function main(argv: string[]): Promise<number> {
       return runDogfood(args);
     case "work":
       return runWork(args);
+    case "monitor":
+      return (await import("./dispatch/monitor.js")).runMonitor(args);
     case "checkpoint":
       return runCheckpoint(args);
     case "context":

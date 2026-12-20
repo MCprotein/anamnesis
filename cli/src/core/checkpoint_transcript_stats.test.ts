@@ -885,3 +885,30 @@ describe("checkpoint transcript stats on a large or old-wrapper session", () => 
 		expect(next.since_at).toBeNull();
 	});
 });
+
+it("counts cached inputs once, excludes sidechains and expires old minutes", () => {
+	const f = setup();
+	const a = assistant("m1", { input: 2, read: 90000, create: 8 }, [], {
+		timestamp: "2026-12-15T23:59:50Z",
+	});
+	append(f.transcript, [
+		a,
+		a,
+		{
+			...a,
+			isSidechain: true,
+			message: { id: "worker", usage: { input_tokens: 999999 } },
+		},
+	]);
+	expect(collect(f).budget).toEqual({ latest: 90010, input: 90010, calls: 1 });
+	append(f.transcript, [
+		assistant("m2", { input: 50, read: 20, create: 0 }, [], {
+			timestamp: "2026-12-16T00:58:01Z",
+		}),
+	]);
+	expect(collect(f, "2026-12-16T00:59:00Z").budget).toEqual({
+		latest: 70,
+		input: 70,
+		calls: 1,
+	});
+});
