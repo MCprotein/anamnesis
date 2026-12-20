@@ -4,9 +4,9 @@ import { emitKeypressEvents, type Key } from "node:readline";
 import { fileURLToPath } from "node:url";
 import type { ParsedArgs } from "../cli/args.js";
 import { plain, type Snapshot, snapshot } from "../commands/monitor.js";
-import { initial, navigate, render } from "./monitor_view.js";
+import { initial, navigate, render } from "../report/monitor_view.js";
 
-export { fit } from "./monitor_view.js";
+export { fit } from "../report/monitor_view.js";
 export function hookConfig() {
 	const quote = (s: string) => "'" + s.replaceAll("'", "'\\''") + "'";
 	const command =
