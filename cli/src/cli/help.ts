@@ -191,7 +191,7 @@ Commands:
                                 Count status questions, repeated corrections,
                                   complaints, and rule violations per speaker
                                   in Claude Code /export text (no raw text)
-  monitor [--project-root PATH] [--once]  Watch Work, agents and terminals
+  monitor [--project-root PATH] [--once] [--codex-usage]  Watch Work, agents and terminals
   checkpoint show               Show the periodic checkpoint values and the
                                   layer (user/project/product) of each value
   checkpoint wait               Sleep for the checkpoint interval, then print

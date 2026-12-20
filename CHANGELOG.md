@@ -12,6 +12,10 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+### Added
+
+- Optional `monitor --codex-usage` shows weekly Codex allowance and rolling local token totals without running checkpoints.
+
 ## [1.30.0] — 2026-12-20
 
 - Align Work disclosure controls and status colors with the Claude monitor. Stack verification, estimated progress and completed counts.

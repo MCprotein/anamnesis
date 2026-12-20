@@ -451,7 +451,44 @@ export function render(
 			})
 			.join(""),
 	];
-	if (height >= 20) head.push("");
+	const usage = data.usage;
+	const remaining = usage?.weeklyRemaining;
+	head.push(
+		usage
+			? row(
+					w,
+					[cyan, " Codex "],
+					[
+						remaining === undefined
+							? muted
+							: remaining <= 40
+								? red
+								: remaining <= 50
+									? amber
+									: green,
+						"주간 잔여 " +
+							(remaining === undefined ? "미확인" : remaining + "%"),
+						true,
+					],
+					[
+						white,
+						usage.available === false
+							? " · 60분 토큰 미확인"
+							: " · 60분 토큰 프로젝트 " +
+								usage.projectTokens.toLocaleString("en-US") +
+								" / 로컬 전체 " +
+								usage.totalTokens.toLocaleString("en-US"),
+					],
+					[usage.partial ? amber : muted, usage.partial ? " · 부분 집계" : ""],
+					[
+						muted,
+						" · 한도 조회 " +
+							clock(new Date(usage.updatedAt).toISOString()).slice(11, 19) +
+							" KST",
+					],
+				)
+			: "",
+	);
 	const h = Math.max(1, height - head.length - 3);
 	let body: string[] = [],
 		help = "↑↓ 선택   Enter 열기",

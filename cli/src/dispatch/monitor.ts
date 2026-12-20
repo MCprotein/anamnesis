@@ -1,3 +1,4 @@
+import { codexUsage } from "../core/codex_usage.js";
 import fs from "node:fs";
 import path from "node:path";
 import { emitKeypressEvents, type Key } from "node:readline";
@@ -71,10 +72,11 @@ export async function runMonitor({ flags }: ParsedArgs) {
 	}
 	const root = fs.realpathSync(String(flags["project-root"] ?? process.cwd()));
 	const cache = new Map();
+	const usage = flags["codex-usage"] === true ? codexUsage() : undefined;
 	const input = process.stdin,
 		out = process.stdout;
 	if (flags.once || !input.isTTY || !out.isTTY) {
-		console.log(plain(await snapshot(root, cache)));
+		console.log(plain(await snapshot(root, cache, usage)));
 		return 0;
 	}
 	const view = initial();
@@ -97,7 +99,7 @@ export async function runMonitor({ flags }: ParsedArgs) {
 		}
 		busy = true;
 		try {
-			data = await snapshot(root, cache);
+			data = await snapshot(root, cache, usage);
 			time = new Date().toTimeString().slice(0, 8);
 		} catch {
 			time = "갱신 실패";

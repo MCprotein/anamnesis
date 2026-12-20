@@ -177,3 +177,66 @@ it("maps 1/2/3 and reports all six counts on a folded Work independently of goal
 	navigate(v, sample, "1", 30);
 	expect(show()).toContain("진행 작업   1 / 1");
 });
+it("shows fresh usage on every tab with warning thresholds and clears unavailable values", () => {
+	const v = initial();
+	for (const [remaining, color] of [
+		[51, 34],
+		[50, 215],
+		[40, 1],
+	] as const) {
+		const sample = {
+			...data,
+			usage: {
+				weeklyRemaining: remaining,
+				projectTokens: 123456,
+				totalTokens: 999999,
+				partial: true,
+				updatedAt: Date.parse("2026-12-21T00:00:00Z"),
+			},
+		};
+		for (const page of [0, 1, 2]) {
+			v.page = page;
+			const lines = render(sample, v, "P", 160, 24, "now");
+			expect(lines[2]).toContain(
+				`\x1b[1;38;5;${color}m주간 잔여 ${remaining}%`,
+			);
+			expect(strip(lines[2]!)).toContain(
+				"60분 토큰 프로젝트 123,456 / 로컬 전체 999,999 · 부분 집계 · 한도 조회 09:00:00 KST",
+			);
+		}
+	}
+	expect(strip(render(data, v, "P", 160, 24, "now")[2]!)).toBe("");
+	const unknown = {
+		...data,
+		usage: { projectTokens: 0, totalTokens: 0, partial: false, updatedAt: 0 },
+	};
+	expect(strip(render(unknown, v, "P", 160, 24, "now")[2]!)).toContain(
+		"주간 잔여 미확인",
+	);
+});
+it("keeps usage rows bounded and Work click targets aligned in compact terminals", () => {
+	const sample = {
+		...data,
+		usage: {
+			weeklyRemaining: 40,
+			projectTokens: 123,
+			totalTokens: 456,
+			partial: true,
+			updatedAt: 0,
+		},
+	};
+	for (const columns of [20, 38, 77, 130]) {
+		for (const height of [8, 12, 20, 30]) {
+			const v = initial();
+			v.page = 1;
+			const lines = render(sample, v, "P", columns, height, "now").map(strip);
+			expect(lines).toHaveLength(height);
+			for (const line of lines) expect(fit(line, columns - 1)).toBe(line);
+			const target = v.hits.find((h) => h.key === "unit")!;
+			expect(lines[target.y - 1]).toContain("진행 작업");
+			click(v, sample, target.left, target.y, height);
+			expect(v.opened.has(unit.id)).toBe(true);
+			expect(v.hits.some((h) => h.y === 3)).toBe(false);
+		}
+	}
+});

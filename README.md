@@ -267,6 +267,22 @@ The estimate weights verified, implemented, in-progress and pending tasks
 at 1, 0.7, 0.3 and 0. Orca CLI reports task and terminal states separately.
 It can show a limited recent page. Git worktrees are included.
 
+Run `anamnesis monitor --codex-usage` to add a usage row while the monitor
+is open. It reads the active Codex account's weekly remaining percentage
+via the local Codex app server every three minutes (amber at 50% or less,
+red at 40% or less). Missing weekly data is shown as unknown. No model
+turn, checkpoint, account change or automatic stop is scheduled.
+
+The separate 60-minute totals use cumulative token deltas from local
+Codex rollout files under `$CODEX_HOME/sessions` (default `~/.codex/sessions`).
+They include available subagent logs and cached input once. Attribution
+uses the starting directory and known worktrees. Shared history can span
+accounts. Archived or missing logs are excluded. A partial indicator flags
+detected gaps or unfinished reads. Only complete lines are processed, up to
+256 MiB per refresh. Session metadata and usage counters stay in memory.
+Raw counts do not predict subscription charges. Omit the flag to disable
+both reads.
+
 For native Codex events, run `anamnesis monitor --codex-hooks` with the
 installed CLI. Review and append its four arrays to the matching events in
 `$CODEX_HOME/hooks.json`, preserving other entries. Review trust in Codex
