@@ -452,7 +452,7 @@ export function render(
 		if (!u)
 			body.push(row(w, [muted, "  표시할 작업 없음   ·   f 필터 변경"]), "");
 
-		const room = Math.min(16, Math.floor((h - body.length - 4) / 2));
+		const room = Math.min(16, Math.ceil(((h - body.length - 4) * 3) / 4));
 		if (u && room > 0) {
 			const active = u.items.filter((i) => !u.ids.includes(i.id));
 			const states = [
@@ -480,7 +480,7 @@ export function render(
 				row(w, ...counts),
 				"",
 			);
-			for (const i of recent.slice(0, room)) {
+			for (const [n, i] of recent.slice(0, room).entries()) {
 				hit("task", body.length, i.id);
 				body.push(
 					row(
@@ -491,7 +491,7 @@ export function render(
 						[white, i.summary],
 					),
 				);
-				body.push("");
+				if (n % 3 === 2) body.push("");
 			}
 		}
 	} else if (v.page === 1 && u) {
@@ -516,14 +516,14 @@ export function render(
 		);
 		if (spacious) body.push("");
 		const capacity = Math.max(1, h - body.length),
-			step = spacious ? 2 : 1;
+			step = spacious ? 4 / 3 : 1;
 		const normal = windowStart(i, items.length, Math.ceil(capacity / step));
 		const start = v.detail
 			? Math.max(normal, i - Math.max(0, Math.floor((capacity - 13) / step)))
 			: normal;
 		help = "↑↓ 선택   Enter / 클릭 펼치기   Esc 개요";
 		if (!task) body.push(row(w, [muted, "  해당 항목 없음   ·   f 필터 변경"]));
-		for (const item of items.slice(start, start + capacity)) {
+		for (const [n, item] of items.slice(start, start + capacity).entries()) {
 			if (body.length >= h) break;
 			const open = item === task && v.detail;
 			hit("task", body.length, item.id);
@@ -576,7 +576,7 @@ export function render(
 					hit("task", body.length + details.length - v.scroll - 1, item.id);
 				body.push(...details.slice(v.scroll, v.scroll + room));
 			}
-			if (spacious) body.push("");
+			if (spacious && (open || n % 3 === 2)) body.push("");
 		}
 	} else if (v.page === 1)
 		body.push(row(w, [amber, "  Esc 개요에서 f 로 전체 기록 보기"]));
