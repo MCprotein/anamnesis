@@ -12,6 +12,8 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+- Make monitor show open Work first with colored progress, responsive agent and shell panels, filters and keyboard navigation to requirement evidence.
+
 ## [1.29.0] — 2026-12-20
 
 - Add `anamnesis monitor` for Work progress, Orca agents and terminals, with opt-in Codex lifecycle events and no model calls.

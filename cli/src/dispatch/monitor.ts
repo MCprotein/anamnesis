@@ -3,16 +3,10 @@ import path from "node:path";
 import { emitKeypressEvents, type Key } from "node:readline";
 import { fileURLToPath } from "node:url";
 import type { ParsedArgs } from "../cli/args.js";
-import { clean, snapshot } from "../commands/monitor.js";
-export function fit(text: string, width: number) {
-	let out = "";
-	for (const ch of text) {
-		width -= ch.codePointAt(0)! >= 0x2e80 ? 2 : 1;
-		if (width < 0) break;
-		out += ch;
-	}
-	return out;
-}
+import { plain, type Snapshot, snapshot } from "../commands/monitor.js";
+import { initial, navigate, render } from "./monitor_view.js";
+
+export { fit } from "./monitor_view.js";
 export function hookConfig() {
 	const quote = (s: string) => "'" + s.replaceAll("'", "'\\''") + "'";
 	const command =
@@ -45,50 +39,21 @@ export async function runMonitor({ flags }: ParsedArgs) {
 	const input = process.stdin,
 		out = process.stdout;
 	if (flags.once || !input.isTTY || !out.isTTY) {
-		console.log((await snapshot(root, false, false, cache)).flat().join("\n"));
+		console.log(plain(await snapshot(root, cache)));
 		return 0;
 	}
-	let page = 0,
-		offset = 0,
-		expanded = false,
-		goals = false,
-		closed = false,
+	const view = initial();
+	let closed = false,
 		busy = false,
 		pending = false;
-	let sections = [["Work", "불러오는 중…"], ["Agents"], ["Shell"]];
+	let data: Snapshot | undefined,
+		time = "불러오는 중…";
 	function draw() {
 		if (closed) return;
-		const h = Math.max(1, out.rows - 3),
-			w = out.columns - 1;
-		const rows = page
-			? sections[page - 1]!.slice(1)
-			: [...sections[1]!, ...sections[2]!, ...sections[0]!];
-		offset = Math.min(Math.max(0, offset), Math.max(0, rows.length - h));
-		const header =
-			" ANAMNESIS · " +
-			clean(path.basename(root)) +
-			" · " +
-			["All", "Work", "Agents", "Shell"][page] +
-			" " +
-			(offset + 1) +
-			"/" +
-			rows.length;
-		const body = rows
-			.slice(offset, offset + h)
-			.map((s) => fit(s, w))
-			.join("\r\n");
-		out.write(
-			"\x1b[H\x1b[2J\x1b[1;36m" +
-				fit(header, w) +
-				"\x1b[0m\r\n" +
-				body +
-				"\x1b[" +
-				Math.max(1, out.rows - 1) +
-				";1H\x1b[7m" +
-				fit(" 0 All  1 Work  2 Agents  3 Shell  j/k ↕", w) +
-				"\x1b[0m\r\n" +
-				fit(" e 상세  g 목표  r 갱신  q 종료", w),
-		);
+		const rows = data
+			? render(data, view, path.basename(root), out.columns, out.rows, time)
+			: [time];
+		out.write("\x1b[H" + rows.map((s) => s + "\x1b[K").join("\r\n") + "\x1b[J");
 	}
 	async function update() {
 		if (busy) {
@@ -97,9 +62,10 @@ export async function runMonitor({ flags }: ParsedArgs) {
 		}
 		busy = true;
 		try {
-			sections = await snapshot(root, expanded, goals, cache);
+			data = await snapshot(root, cache);
+			time = new Date().toTimeString().slice(0, 8);
 		} catch {
-			sections = [["Work", "조회 실패"], ["Agents"], ["Shell"]];
+			time = "갱신 실패";
 		}
 		busy = false;
 		draw();
@@ -126,18 +92,17 @@ export async function runMonitor({ flags }: ParsedArgs) {
 		function key(_: string, k: Key) {
 			const name = k.name ?? "";
 			if (name === "q" || (k.ctrl && name === "c")) return finish();
-			if (/^[0-3]$/.test(k.sequence ?? "")) {
-				page = Number(k.sequence);
-				offset = 0;
+			if (name === "r") {
+				cache.clear();
+				void update();
 			}
-			if (name === "j" || name === "down") offset++;
-			if (name === "k" || name === "up") offset--;
-			if (name === "pagedown") offset += out.rows - 3;
-			if (name === "pageup") offset -= out.rows - 3;
-			if (name === "e") expanded = !expanded;
-			if (name === "g") goals = !goals;
-			if (name === "r") cache.clear();
-			if (["r", "e", "g"].includes(name)) void update();
+			if (data)
+				navigate(
+					view,
+					data,
+					/^[0-3]$/.test(k.sequence ?? "") ? k.sequence! : name,
+					out.rows,
+				);
 			draw();
 		}
 		emitKeypressEvents(input);
