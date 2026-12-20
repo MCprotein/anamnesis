@@ -6,20 +6,20 @@ import {
 } from "../commands/monitor.js";
 
 const cyan = 80,
-	green = 114,
+	green = 2,
 	amber = 215,
-	red = 203,
+	red = 1,
 	blue = 75,
-	yellow = 222,
+	yellow = 3,
 	muted = 249,
 	white = 254;
 const labels: Record<string, [string, number]> = {
 	verified: ["검증됨", green],
-	implemented_unverified: ["검증 대기", yellow],
-	in_progress: ["진행 중", blue],
-	pending: ["대기", muted],
+	implemented_unverified: ["검증 대기", 6],
+	in_progress: ["진행 중", yellow],
+	pending: ["대기", 4],
 	blocked: ["막힘", red],
-	waived: ["면제", muted],
+	waived: ["면제", 8],
 	open: ["진행", blue],
 	completed: ["완료", green],
 	abandoned: ["중단", muted],
@@ -79,14 +79,32 @@ function label(state: string): Span {
 		: ([state, muted] as const);
 	return [color, " " + s + " ", true];
 }
-function meter(color: number, title: string, p: number, n: number): Span[] {
-	const fill = Math.round((p * n) / 100);
+function gauges(w: number, u: Unit) {
+	const m = metrics(u.items, u.ids);
+	const n = Math.max(1, Math.min(20, w - 24));
+	const done = m.total - m.remaining;
+	const bar = (color: number, p: number, title: string, ...extra: Span[]) => {
+		const fill = Math.round((n * p) / 100);
+		return row(
+			w,
+			[color, "█".repeat(fill) + "░".repeat(n - fill)],
+			[white, " " + title, true],
+			...extra,
+		);
+	};
 	return [
-		[color, title + " ", true],
-		[color, "━".repeat(fill)],
-		[240, "─".repeat(n - fill)],
-		[color, String(p).padStart(4) + "%  ", true],
+		bar(green, m.verified, "검증 완료 " + m.verified + "%"),
+		bar(yellow, m.estimate, "진척 추정 " + m.estimate + "%"),
+		bar(
+			green,
+			m.total ? (100 * done) / m.total : 0,
+			"완료 " + done + " / " + m.total,
+			[red, "  막힘 " + m.blocked + "개", true],
+		),
 	];
+}
+function arrow(open: boolean, selected: boolean): Span {
+	return [selected ? cyan : white, open ? "[ ▾ ] " : "[ ▸ ] ", true];
 }
 export function initial() {
 	return {
@@ -316,53 +334,17 @@ function group(
 	return lines;
 }
 function card(w: number, u: Unit, selected: boolean) {
-	const m = metrics(u.items, u.ids),
-		c = selected ? cyan : muted;
-	const n = Math.max(0, Math.min(30, Math.floor((w - 29) / 2)));
 	const lines = [
-		row(w, [c, selected ? "▸ " : "  "], label(u.lifecycle), [
-			white,
-			" " + u.title,
-			true,
-		]),
+		row(w, arrow(false, selected), [selected ? cyan : white, u.title, true]),
 	];
-	if (u.lifecycle === "error") return lines;
-	lines.push(
-		row(
-			w,
-			[c, "  │ "],
-			...meter(green, "검증", m.verified, n),
-			...meter(amber, "추정", m.estimate, n),
-		),
-	);
-	lines.push(
-		row(
-			w,
-			[c, "  ╰ "],
-			[white, "남음 " + m.remaining + " / " + m.total],
-			[m.blocked ? red : muted, "    막힘 " + m.blocked],
-			[muted, "    " + u.id],
-		),
-	);
-	return lines;
+	if (u.lifecycle === "error")
+		return [...lines, row(w, [red, "원장 조회 실패"])];
+	return [...lines, ...gauges(w, u)];
 }
 function workSummary(w: number, u: Unit, selected: boolean, open: boolean) {
 	const edge = selected ? cyan : muted;
-	const progress = metrics(u.items, u.ids);
 	const lines = [
-		row(
-			w,
-			[edge, open ? " ▾ " : " ▸ "],
-			[edge, "◆ Work  ", true],
-			label(u.lifecycle),
-			[
-				green,
-				u.lifecycle === "error"
-					? ""
-					: "검증 " + String(progress.verified).padStart(3) + "%  ",
-			],
-			[selected ? cyan : white, u.title, true],
-		),
+		row(w, arrow(open, selected), [selected ? cyan : white, u.title, true]),
 	];
 	if (u.lifecycle === "error")
 		return [...lines, row(w, [red, "  ╰ 원장 조회 실패 · 집계 불가"])];
@@ -515,11 +497,11 @@ export function render(
 	}
 	if (!v.page) {
 		const panels = activity(h >= 24 ? 4 : 2);
-		if (h >= panels.length + 7) {
+		if (h >= panels.length + 8) {
 			for (let i = 0; i < panels.length; i++) hit("3", i);
 			body.push(...panels, "");
 		}
-		const cap = Math.max(1, Math.floor((h - body.length - 2) / 4)),
+		const cap = Math.max(1, Math.floor((h - body.length - 2) / 5)),
 			start = windowStart(pos, list.length, cap);
 
 		body.push(
@@ -533,7 +515,7 @@ export function render(
 					data.units.length,
 			),
 		);
-		if (h - body.length >= 5) body.push("");
+		if (h - body.length >= 6) body.push("");
 		for (const entry of list.slice(start, start + cap)) {
 			const lines = card(w, entry, entry === u);
 			for (let i = 0; i < lines.length; i++)
@@ -606,7 +588,7 @@ export function render(
 				body.push(line);
 			}
 			if (!open || entry.lifecycle === "error") continue;
-			body.push(...card(w, entry, true).slice(1, 2));
+			body.push(...gauges(w, entry));
 			const active = v.filters.get(entry.id) ?? 1;
 			let prefix = row(w, [blue, "  │ 하위 작업  ", true]),
 				col = size("  │ 하위 작업  ") + 1;
@@ -637,12 +619,23 @@ export function render(
 				body.push(
 					row(
 						w,
-						[blue, "  │ "],
-						[chosen ? cyan : muted, expanded ? " ▾ " : " ▸ "],
-						label(item.status),
-						[muted, " " + item.id + "  "],
+						arrow(expanded, chosen),
+						[white, item.id + " ", true],
 						[
-							chosen ? cyan : white,
+							labels[item.status]?.[1] ?? muted,
+							"[" +
+								(item.status === "implemented_unverified"
+									? "구현·미검증"
+									: item.status === "in_progress"
+										? "진행중"
+										: (labels[item.status]?.[0] ?? item.status)) +
+								"] ",
+							true,
+						],
+						[
+							item.status === "verified" || item.status === "waived"
+								? muted
+								: white,
 							(entry.ids.includes(item.id) ? "★ " : "") + item.summary,
 							chosen,
 						],

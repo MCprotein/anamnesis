@@ -83,7 +83,10 @@ it("lays out activity side by side only when both panels fit and keeps Korean ro
 	for (const w of [38, 77, 130]) {
 		const lines = render(data, initial(), "P", w, 30, "now");
 		expect(lines).toHaveLength(30);
-		expect(lines.join("")).toContain("\x1b[1;38;5;203m");
+		expect(lines.map(strip).join("\n")).toMatch(
+			/█+ 검증 완료 100%\n░+ 진척 추정 0%\n░+ 완료 0 \/ 1  막힘 1개/,
+		);
+		expect(lines.join("")).toContain("\x1b[1;38;5;1m");
 		const text = lines.map(strip);
 		expect(
 			text.some((l) => l.includes("에이전트  /") && l.includes("터미널  /")),
@@ -159,7 +162,7 @@ it("maps 1/2/3 and reports all six counts on a folded Work independently of goal
 	])
 		expect(show()).toContain(text);
 	navigate(v, sample, "return", 30);
-	expect(show()).toMatch(/하위 작업[\s\S]*│  ▸ .*막힌 작업/);
+	expect(show()).toMatch(/하위 작업[\s\S]*\[ ▸ \] 2 \[막힘\] 막힌 작업/);
 	navigate(v, sample, "3", 30);
 	expect(show()).toContain("터미널  /");
 	navigate(v, sample, "1", 30);
