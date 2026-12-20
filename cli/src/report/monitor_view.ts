@@ -6,7 +6,7 @@ import {
 } from "../commands/monitor.js";
 
 const cyan = 80,
-	green = 2,
+	green = 34,
 	amber = 215,
 	red = 1,
 	blue = 75,
