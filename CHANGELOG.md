@@ -12,6 +12,8 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+## [1.30.0] — 2026-12-20
+
 - Align Work disclosure controls and status colors with the Claude monitor. Stack verification, estimated progress and completed counts.
 - Sync opt-in private user guidance for Claude and Codex separately from team files, and shorten generated Codex procedure pointers.
 
