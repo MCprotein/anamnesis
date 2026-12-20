@@ -152,7 +152,18 @@ export async function runMonitor({ flags }: ParsedArgs) {
 				if (!data || closed) return;
 				if (button === 0) click(view, data, x, y, out.rows);
 				else if (button === 64 || button === 65)
-					navigate(view, data, button === 64 ? "up" : "down", out.rows);
+					navigate(
+						view,
+						data,
+						view.page === 1
+							? button === 64
+								? "wheelup"
+								: "wheeldown"
+							: button === 64
+								? "up"
+								: "down",
+						out.rows,
+					);
 				else return;
 				draw();
 			},
