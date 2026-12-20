@@ -20,7 +20,7 @@ const labels: Record<string, [string, number]> = {
 	pending: ["대기", 4],
 	blocked: ["막힘", red],
 	waived: ["면제", 8],
-	open: ["진행", blue],
+	open: ["진행", yellow],
 	completed: ["완료", green],
 	abandoned: ["중단", muted],
 	superseded: ["대체", muted],
@@ -87,8 +87,7 @@ function gauges(w: number, u: Unit) {
 		const fill = Math.round((n * p) / 100);
 		return row(
 			w,
-			[color, "█".repeat(fill) + "░".repeat(n - fill)],
-			[white, " " + title, true],
+			[color, "█".repeat(fill) + "░".repeat(n - fill) + " " + title, true],
 			...extra,
 		);
 	};
@@ -357,7 +356,7 @@ function workSummary(w: number, u: Unit, selected: boolean, open: boolean) {
 	for (const state of states) {
 		const [name, color] = labels[state]!;
 		const count = counts.get(state) ?? 0;
-		totals.push([count ? color : muted, name + " " + count]);
+		totals.push([color, name + " " + count, true]);
 	}
 	if (u.items.length > items.length)
 		totals.push([cyan, "큰 목표 " + (u.items.length - items.length)]);

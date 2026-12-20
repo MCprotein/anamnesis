@@ -83,6 +83,15 @@ it("lays out activity side by side only when both panels fit and keeps Korean ro
 	for (const w of [38, 77, 130]) {
 		const lines = render(data, initial(), "P", w, 30, "now");
 		expect(lines).toHaveLength(30);
+		for (const [code, caption] of [
+			[2, "검증 완료"],
+			[3, "진척 추정"],
+			[2, "완료 0 / 1"],
+		] as const) {
+			const line = lines.find((l) => l.includes(caption))!;
+			expect(line.startsWith("\x1b[1;38;5;" + code + "m")).toBe(true);
+			expect(line.split("\x1b[0m")[0]).toContain(caption);
+		}
 		expect(lines.map(strip).join("\n")).toMatch(
 			/█+ 검증 완료 100%\n░+ 진척 추정 0%\n░+ 완료 0 \/ 1  막힘 1개/,
 		);
