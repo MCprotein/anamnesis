@@ -277,6 +277,10 @@ A stop event does not establish resource release. Unpaired starts remain
 visible, including missed stops. Paired records are hidden after a day and
 pruned periodically. The monitor cannot stop agents or terminals.
 
+### Codex night mode
+
+[Opt in for one Work](docs/HOOKS.md#codex-night-mode) to check unfinished work at turn end and optionally request bounded Orca follow-ups. Daytime sessions stay passive.
+
 ### Claude Code checkpoint input budget
 
 At a due check, Anamnesis estimates the latest lead request size by adding

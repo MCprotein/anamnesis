@@ -1,7 +1,15 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { CodexStdioAppServerTransport } from "../core/codex_hook_trust.js";
+import {
+	runNightHook,
+	armNight,
+	handleNight,
+	decideStop,
+} from "./checkpoint_night.js";
+import { nightPath, readNight } from "../core/night_state.js";
+import { vi, afterEach, describe, expect, it } from "vitest";
 import YAML from "yaml";
 import {
 	briefingPendingPath,
@@ -133,13 +141,17 @@ function mutation(
 	} as WorkMutationInput;
 }
 
-function linkWork(root: string, sessionId: string): string | null {
+function linkWork(
+	root: string,
+	sessionId: string,
+	client: "claude-code" | "codex" = "claude-code",
+): string | null {
 	const created = createWork(mutation(root));
 	const state = resolveWorkStateRoot(root);
 	writeWorkCursorAtomic(
 		state.state_root,
 		newWorkCursor({
-			cursor_id: deriveWorkHookCursorId("claude-code", sessionId),
+			cursor_id: deriveWorkHookCursorId(client, sessionId),
 			client_session_ref: sessionId,
 			worktree_fingerprint: state.worktree_fingerprint,
 			updated_at: "2026-12-01T00:00:00.000Z",
@@ -1587,5 +1599,77 @@ describe("checkpoint input budget", () => {
 		expect(stop(root, env, fields, "2026-12-01T00:21:00Z").reason).toBe(
 			CheckpointStopReason.InputBudget,
 		);
+	});
+});
+
+describe("Codex night mode", () => {
+	afterEach(() => {
+		vi.unstubAllEnvs();
+		vi.restoreAllMocks();
+	});
+	function start() {
+		vi.stubEnv("HOME", tempDir("night-home-"));
+		const root = fs.realpathSync(fixture(null).root);
+		const session = "session-1";
+		linkWork(root, session, "codex");
+		const ev = {
+			session_id: session,
+			turn_id: "t1",
+			cwd: root,
+			hook_event_name: "Stop",
+			last_assistant_message: "일부 진행",
+		};
+		expect(handleNight(ev)).toBeUndefined();
+		expect(() => armNight(root, session, "other", "PT1H")).toThrow(/Link/);
+		const state = armNight(root, session, "wu_checkpoint", "PT8H", "term_1");
+		return { ev, state, file: nightPath(session) };
+	}
+	it("holds once and only queues a deliberate handoff, bounded by progress", () => {
+		const { ev, file } = start();
+		expect(handleNight(ev, "term_1")?.decision).toBe("block");
+		const done = {
+			...ev,
+			stop_hook_active: true,
+			last_assistant_message: "계속 가능\n[night:continue]",
+		};
+		handleNight(done, "term_1");
+		const s = readNight(file)!;
+		expect(s.pending?.after).toBeGreaterThan(Date.now());
+		expect(s.holds).toBe(1);
+		s.pending = undefined;
+		decideStop(s, { ...ev, turn_id: "t2" }, s.progress, Date.now());
+		decideStop(s, { ...done, turn_id: "t2" }, s.progress, Date.now());
+		expect(s.reason).toBe("retry_limit");
+	});
+	it.each([
+		[{ hook_event_name: "Interrupt" }, "interrupted"],
+		[{ hook_event_name: "UserPromptSubmit", prompt: "취소" }, "new_input"],
+		[{ last_assistant_message: "승인 필요" }, "stop_or_question"],
+		[{ cwd: "/" }, "scope_changed"],
+	])("stops safely on %j", (change, reason) => {
+		const { ev, file } = start();
+		expect(handleNight({ ...ev, ...change }, "term_1")).toBeUndefined();
+		expect(readNight(file)?.reason).toBe(reason);
+		expect(handleNight(ev, "term_1")).toBeUndefined();
+	});
+	it("records cancellation even while reservation holds the lock", () => {
+		const { ev, file } = start();
+		fs.mkdirSync(file + ".lock");
+		expect(() =>
+			handleNight({ ...ev, hook_event_name: "Interrupt" }),
+		).toThrow();
+		expect(readNight(file)?.reason).toBe("cancelled");
+	});
+	it("refuses even the first hold at the quota floor", async () => {
+		const { ev, file } = start();
+		vi.stubEnv("ORCA_TERMINAL_HANDLE", "term_1");
+		vi.spyOn(
+			CodexStdioAppServerTransport.prototype,
+			"readRateLimits",
+		).mockResolvedValue({
+			rateLimits: { primary: { windowDurationMins: 10080, usedPercent: 60 } },
+		});
+		expect(await runNightHook(ev)).toBeUndefined();
+		expect(readNight(file)?.reason).toBe("cancelled");
 	});
 });

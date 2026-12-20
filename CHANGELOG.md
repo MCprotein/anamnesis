@@ -12,6 +12,8 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+- Added opt-in Codex night checks for one linked Work, with bounded Orca follow-ups and quota and cancellation checks.
+
 ## [1.30.0] — 2026-12-20
 
 - Align Work disclosure controls and status colors with the Claude monitor. Stack verification, estimated progress and completed counts.

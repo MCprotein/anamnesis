@@ -275,6 +275,10 @@ export class CodexStdioAppServerTransport implements CodexAppServerTransport {
     this.maxStderrBytes = options.maxStderrBytes ?? 16_384;
   }
 
+  async readRateLimits(): Promise<unknown> {
+    return this.request("account/rateLimits/read", {});
+  }
+
   async listHooks(cwds: string[]): Promise<CodexHooksListResponse> {
     const result = await this.request("hooks/list", { cwds });
     return parseHooksListResponse(result);
