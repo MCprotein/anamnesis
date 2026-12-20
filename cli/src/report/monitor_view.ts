@@ -5,13 +5,13 @@ import {
 	type Unit,
 } from "../commands/monitor.js";
 
-const cyan = 73,
-	green = 108,
-	amber = 179,
-	red = 167,
-	violet = 68,
-	muted = 246,
-	white = 252;
+const cyan = 80,
+	green = 114,
+	amber = 215,
+	red = 203,
+	violet = 75,
+	muted = 249,
+	white = 254;
 const labels: Record<string, [string, number]> = {
 	verified: ["검증됨", green],
 	implemented_unverified: ["검증 대기", violet],
