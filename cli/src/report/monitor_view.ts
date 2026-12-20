@@ -5,13 +5,13 @@ import {
 	type Unit,
 } from "../commands/monitor.js";
 
-const cyan = 45,
-	green = 40,
-	amber = 214,
-	red = 196,
-	violet = 33,
+const cyan = 73,
+	green = 108,
+	amber = 179,
+	red = 167,
+	violet = 68,
 	muted = 246,
-	white = 255;
+	white = 252;
 const labels: Record<string, [string, number]> = {
 	verified: ["검증됨", green],
 	implemented_unverified: ["검증 대기", violet],
@@ -460,7 +460,7 @@ export function render(
 				x += gap.length;
 				return (
 					(i === v.page
-						? "\x1b[1;38;5;17;48;5;45m"
+						? "\x1b[1;38;5;254;48;5;24m"
 						: "\x1b[38;5;252;48;5;238m") +
 					text +
 					"\x1b[0m" +
