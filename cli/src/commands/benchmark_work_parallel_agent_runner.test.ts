@@ -1,3 +1,4 @@
+import { parseStageJsonl } from "./benchmark_work_parallel_agent_runner.js";
 import * as fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
@@ -213,103 +214,35 @@ describe("real parallel-agent benchmark", () => {
 		fs.rmSync(root, { recursive: true, force: true });
 	});
 
-	it.each([
-		"mcp_tool_call",
-		"collab_tool_call",
-		"web_search",
-		"todo_list",
-	])("fails closed for unsupported %s benchmark items", async (itemType) => {
-		const root = tempRoot();
-		const baseRunner = runner();
-		const result = await workParallelAgentBenchmark({
-			projectRoot: root,
-			runs: 3,
-			runner: async (request) => {
-				const response = await baseRunner(request);
-				return {
-					...response,
-					stdout: `${JSON.stringify({ type: "item.updated", item: { id: "item-1", type: itemType } })}\n${response.stdout}`,
-				};
-			},
-			requirements: REQUIREMENTS,
-		});
-		expect(
-			result.runs[0]?.disabled.stages[0]?.runner_protocol_summary
-				?.invalid_envelopes,
-		).toBe(1);
-		expect(result.harness_validity.ok).toBe(false);
-		fs.rmSync(root, { recursive: true, force: true });
+	// Exercise envelope variants at the parser. The integration cases above
+	// already verify propagation to the stage and the overall harness.
+	it("rejects unsupported updates and non-object records", () => {
+		const records: unknown[] = [
+			[],
+			...["mcp_tool_call", "collab_tool_call", "web_search", "todo_list"].map(
+				(type) => ({ type: "item.updated", item: { id: "item-1", type } }),
+			),
+		];
+		for (const record of records) {
+			const parsed = parseStageJsonl(JSON.stringify(record), "leader-plan");
+			expect(parsed.summary.invalid_envelopes, JSON.stringify(record)).toBe(1);
+			expect(parsed.protocolValid).toBe(false);
+		}
 	});
-
-	it.each([
-		JSON.stringify({ type: "turn.failed", error: { message: "failed" } }),
-		JSON.stringify({ type: "error", message: "failed" }),
-	])("records a valid Codex failure event explicitly", async (failureEvent) => {
-		const root = tempRoot();
-		const baseRunner = runner();
-		const failureEventRunner: ParallelRunner = async (request) => {
-			const response = await baseRunner(request);
-			return { ...response, stdout: `${failureEvent}\n${response.stdout}` };
-		};
-		const result = await workParallelAgentBenchmark({
-			projectRoot: root,
-			runs: 3,
-			runner: failureEventRunner,
-			requirements: REQUIREMENTS,
-		});
-		const plan = result.runs[0]?.disabled.stages[0];
-		expect(plan?.execution_ok).toBe(false);
-		expect(plan?.runner_protocol_valid).toBe(false);
-		expect(plan?.error).toBe("codex-runner-reported-failure");
-		expect(plan?.runner_protocol_summary?.failure_events).toBe(1);
-		expect(result.harness_validity.ok).toBe(false);
-		fs.rmSync(root, { recursive: true, force: true });
-	});
-
-	it.each([
-		JSON.stringify({ type: "turn.failed", error: {} }),
-		JSON.stringify({ type: "error", message: 7 }),
-	])("classifies a malformed Codex failure event", async (failureEvent) => {
-		const root = tempRoot();
-		const baseRunner = runner();
-		const result = await workParallelAgentBenchmark({
-			projectRoot: root,
-			runs: 3,
-			runner: async (request) => {
-				const response = await baseRunner(request);
-				return { ...response, stdout: `${failureEvent}\n${response.stdout}` };
-			},
-			requirements: REQUIREMENTS,
-		});
-		const plan = result.runs[0]?.disabled.stages[0];
-		expect(plan?.execution_ok).toBe(false);
-		expect(plan?.runner_protocol_valid).toBe(false);
-		expect(plan?.error).toBe("codex-runner-reported-failure");
-		expect(plan?.runner_protocol_summary).toMatchObject({
-			failure_events: 1,
-			invalid_envelopes: 1,
-		});
-		fs.rmSync(root, { recursive: true, force: true });
-	});
-
-	it("counts a parsed non-object JSONL record as an invalid envelope", async () => {
-		const root = tempRoot();
-		const baseRunner = runner();
-		const result = await workParallelAgentBenchmark({
-			projectRoot: root,
-			runs: 3,
-			runner: async (request) => {
-				const response = await baseRunner(request);
-				return { ...response, stdout: `[]\n${response.stdout}` };
-			},
-			requirements: REQUIREMENTS,
-		});
-		expect(
-			result.runs[0]?.disabled.stages[0]?.runner_protocol_summary
-				?.invalid_envelopes,
-		).toBe(1);
-		expect(result.harness_validity.ok).toBe(false);
-		fs.rmSync(root, { recursive: true, force: true });
+	it("distinguishes well-formed and malformed failure envelopes", () => {
+		for (const [event, invalid] of [
+			[{ type: "turn.failed", error: { message: "failed" } }, 0],
+			[{ type: "error", message: "failed" }, 0],
+			[{ type: "turn.failed", error: {} }, 1],
+			[{ type: "error", message: 7 }, 1],
+		] as const) {
+			const parsed = parseStageJsonl(JSON.stringify(event), "leader-plan");
+			expect(parsed, JSON.stringify(event)).toMatchObject({
+				runnerFailed: true,
+				protocolValid: false,
+				summary: { failure_events: 1, invalid_envelopes: invalid },
+			});
+		}
 	});
 
 	it("derives total tokens from current Codex usage events", async () => {
@@ -332,29 +265,20 @@ describe("real parallel-agent benchmark", () => {
 		fs.rmSync(root, { recursive: true, force: true });
 	});
 
-	it.each([null, 11])(
-		"rejects an explicitly malformed or inconsistent total token field: %j",
-		async (total) => {
-			const root = tempRoot();
-			const incompatibleUsageRunner: ParallelRunner = async (request) => {
-				const result = await runner()(request);
-				return {
-					...result,
-					stdout: result.stdout.replace(
-						/"total_tokens":10/gu,
-						`"total_tokens":${JSON.stringify(total)}`,
-					),
-				};
+	it("rejects null and inconsistent total token fields", () => {
+		for (const total_tokens of [null, 11]) {
+			const usage = {
+				input_tokens: 8,
+				cached_input_tokens: 2,
+				output_tokens: 2,
+				total_tokens,
 			};
-			const result = await workParallelAgentBenchmark({
-				projectRoot: root,
-				runs: 3,
-				runner: incompatibleUsageRunner,
-				requirements: REQUIREMENTS,
-			});
-			expect(result.harness_validity.checks.full_token_accounting).toBe(false);
-			fs.rmSync(root, { recursive: true, force: true });
-		},
-		10_000,
-	);
+			const parsed = parseStageJsonl(
+				JSON.stringify({ type: "turn.completed", usage }),
+				"leader-plan",
+			);
+			expect(parsed.summary.completed_turns).toBe(1);
+			expect(parsed.usage).toBeUndefined();
+		}
+	});
 });

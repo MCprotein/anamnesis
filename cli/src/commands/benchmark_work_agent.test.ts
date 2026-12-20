@@ -254,14 +254,10 @@ describe("Work agent A/B benchmark", () => {
 		fs.writeFileSync(path.join(outputDir, "README.md"), sentinel);
 
 		expect(() =>
-			workAgentBenchmark({
-				projectRoot,
-				runs: 3,
-				model: "test-model",
-				runner: fakeRunner([]),
-				write: true,
-				outputPath: "evidence",
-			}),
+			publishWorkAgentBenchmarkArtifacts(
+				{ strict: false, ok: true, project_root: projectRoot, markdown: "candidate report" },
+				"evidence",
+			),
 		).toThrow("artifact destination is not a regular file");
 		expect(fs.readFileSync(path.join(outputDir, "README.md"), "utf8")).toBe(
 			sentinel,
