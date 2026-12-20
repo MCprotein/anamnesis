@@ -12,7 +12,7 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
-- Group agents and shells above Work, space out requirement rows, and support inline expansion, mouse clicks and scrolling in the terminal monitor.
+- Group agents and shells above Work, browse work units in a compact list, and support inline expansion, mouse clicks and scrolling in the terminal monitor.
 
 ## [1.29.1] — 2026-12-20
 

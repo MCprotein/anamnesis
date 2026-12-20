@@ -5,27 +5,35 @@ import {
 	type Unit,
 } from "../commands/monitor.js";
 
-const cyan = 81,
-	green = 78,
-	amber = 221,
-	red = 210,
-	violet = 147,
-	muted = 246,
-	white = 255;
+const cyan = 80,
+	green = 114,
+	amber = 215,
+	red = 203,
+	blue = 75,
+	yellow = 222,
+	muted = 249,
+	white = 254;
 const labels: Record<string, [string, number]> = {
 	verified: ["검증됨", green],
-	implemented_unverified: ["검증 대기", violet],
-	in_progress: ["진행 중", cyan],
-	pending: ["대기", amber],
+	implemented_unverified: ["검증 대기", yellow],
+	in_progress: ["진행 중", blue],
+	pending: ["대기", muted],
 	blocked: ["막힘", red],
 	waived: ["면제", muted],
-	open: ["진행", cyan],
+	open: ["진행", blue],
 	completed: ["완료", green],
 	abandoned: ["중단", muted],
 	superseded: ["대체", muted],
 	error: ["조회 실패", red],
 };
-const filters = ["진행 작업", "전체 기록", "막힘"];
+const taskStages = [
+	"pending",
+	"in_progress",
+	"implemented_unverified",
+	"verified",
+	"blocked",
+];
+const filterKeys = ["t", "u", "b", "v", "g"];
 const itemFilters = ["전체", "미완료", "막힘", "검증 대기", "큰 목표"];
 function width(c: string) {
 	return c.codePointAt(0)! >= 0x2e80 ? 2 : 1;
@@ -89,26 +97,27 @@ export function initial() {
 			right: number;
 			key: string;
 			id?: string;
+			task?: string;
+			filter?: number;
 		}[],
-		filter: 0,
-		items: 0,
+		opened: new Set<string>(),
+		details: new Set<string>(),
+		filters: new Map<string, number>(),
 		unit: "",
 		task: "",
-		detail: false,
 		scroll: 0,
+		reveal: false,
+		treeScroll: 0,
 	};
 }
 export type View = ReturnType<typeof initial>;
-function units(data: Snapshot, v: View) {
+function units(data: Snapshot) {
 	return data.units.filter(
-		(u) =>
-			v.filter === 1 ||
-			u.lifecycle === "error" ||
-			(u.lifecycle === "open" &&
-				(!v.filter || metrics(u.items, u.ids).blocked)),
+		(u) => u.lifecycle === "open" || u.lifecycle === "error",
 	);
 }
 function tasks(u: Unit, v: View) {
+	const f = v.filters.get(u.id) ?? 1;
 	return u.items.filter(
 		(i) =>
 			[
@@ -117,7 +126,7 @@ function tasks(u: Unit, v: View) {
 				i.status === "blocked",
 				i.status === "implemented_unverified",
 				u.ids.includes(i.id),
-			][v.items],
+			][f],
 	);
 }
 function index(list: { id: string }[], id: string) {
@@ -126,15 +135,29 @@ function index(list: { id: string }[], id: string) {
 		list.findIndex((i) => i.id === id),
 	);
 }
-function move(list: { id: string }[], id: string, delta: number) {
-	return (
-		list[Math.min(list.length - 1, Math.max(0, index(list, id) + delta))]?.id ??
-		""
-	);
+function focus(v: View, id: string, task = "") {
+	v.unit = id;
+	v.task = task;
+	v.reveal = true;
+}
+function taskKey(id: string, task: string) {
+	return JSON.stringify([id, task]);
+}
+function toggle(set: Set<string>, id: string) {
+	if (!set.delete(id)) set.add(id);
 }
 export function navigate(v: View, data: Snapshot, key: string, h: number) {
-	const list = units(data, v),
+	const list = units(data),
 		u = list[index(list, v.unit)];
+	const page =
+		({ w: 1, a: 2, s: 2, tab: (v.page + 1) % 3 } as Record<string, number>)[
+			key
+		] ?? (/^[1-3]$/.test(key) ? Number(key) - 1 : -1);
+	if (page >= 0) {
+		v.page = page;
+		v.scroll = 0;
+		return;
+	}
 	const delta =
 		(
 			{
@@ -146,55 +169,63 @@ export function navigate(v: View, data: Snapshot, key: string, h: number) {
 				pagedown: Math.max(1, h - 8),
 			} as Record<string, number>
 		)[key] ?? 0;
-	if (delta) {
-		if (v.page >= 2 || v.detail) v.scroll = Math.max(0, v.scroll + delta);
-		else if (v.page === 1 && u) v.task = move(tasks(u, v), v.task, delta);
-		else {
-			v.unit = move(list, v.unit, delta);
-			v.task = "";
-			v.items = 0;
+	if (v.page === 2) {
+		if (key === "escape" || key === "left") v.page = 0;
+		v.scroll = Math.max(0, v.scroll + delta);
+		return;
+	}
+	if (!u) return;
+	if (
+		v.page === 1 &&
+		(key.startsWith("wheel") || key === "pageup" || key === "pagedown")
+	) {
+		v.treeScroll = Math.max(
+			0,
+			v.treeScroll + (key === "wheelup" ? -3 : key === "wheeldown" ? 3 : delta),
+		);
+		v.reveal = false;
+		return;
+	}
+	if (delta || key === "n" || key === "p") {
+		const step = delta || (key === "n" ? 1 : -1);
+		const rows = list.flatMap((entry) => [
+			{ id: entry.id, task: "" },
+			...(delta && v.page === 1 && v.opened.has(entry.id)
+				? tasks(entry, v).map((i) => ({ id: entry.id, task: i.id }))
+				: []),
+		]);
+		const at = rows.findIndex(
+			(r) => r.id === u.id && r.task === (delta && v.page === 1 ? v.task : ""),
+		);
+		const next = rows[Math.min(rows.length - 1, Math.max(0, at + step))]!;
+		focus(v, next.id, next.task);
+		return;
+	}
+	if (key === "escape" || key === "left") {
+		if (v.page === 1) {
+			if (v.task) {
+				if (!v.details.delete(taskKey(u.id, v.task))) v.task = "";
+			} else v.opened.delete(u.id);
+			v.reveal = true;
 		}
 		return;
 	}
-	if (key === "r") return;
-	if (key === "escape" || key === "left") {
-		if (v.detail) v.detail = false;
-		else v.page = 0;
-	} else if (key === "f" && v.page === 0) {
-		v.filter = (v.filter + 1) % filters.length;
-		v.unit = "";
-		v.task = "";
-	} else if ((key === "f" || key === "g") && v.page <= 1) {
-		v.page = 1;
-		v.items =
-			key === "g"
-				? v.items === 4
-					? 0
-					: 4
-				: (v.items + 1) % itemFilters.length;
-		v.detail = false;
-		v.task = "";
-	} else if (
-		["return", "space", "right", "e"].includes(key) &&
-		u &&
-		v.page <= 1
-	) {
-		if (!v.page) {
-			v.unit = u.id;
-			v.page = 1;
-			v.items = 0;
-			v.task = "";
-		} else if (tasks(u, v).length) v.detail = !v.detail;
-	} else {
-		const p =
-			({ w: 1, a: 2, s: 2, tab: (v.page + 1) % 3 } as Record<string, number>)[
-				key
-			] ?? (/^[0-3]$/.test(key) ? Number(key) : -1);
-		if (p < 0) return;
-		v.page = Math.min(2, p);
-		v.detail = false;
+	if (v.page === 1 && filterKeys.includes(key)) {
+		v.filters.set(u.id, filterKeys.indexOf(key));
+		v.opened.add(u.id);
+		focus(v, u.id);
+		return;
 	}
-	v.scroll = 0;
+	if (!["return", "space", "right", "e"].includes(key)) return;
+	if (!v.page) {
+		v.page = 1;
+		v.opened.add(u.id);
+		focus(v, u.id);
+		return;
+	}
+	if (v.task) toggle(v.details, taskKey(u.id, v.task));
+	else toggle(v.opened, u.id);
+	v.reveal = true;
 }
 export function click(
 	v: View,
@@ -205,15 +236,25 @@ export function click(
 ) {
 	const hit = v.hits.find((t) => t.y === y && x >= t.left && x <= t.right);
 	if (!hit) return;
-	if (hit.key === "unit") {
-		v.unit = hit.id!;
+	if (hit.key === "unit" || hit.key === "task") {
+		if (v.page === 0) {
+			const id = hit.key === "unit" ? hit.id! : v.unit;
+			focus(v, id, hit.key === "task" ? hit.id : "");
+			v.page = 1;
+			v.opened.add(id);
+			if (v.task) {
+				v.filters.set(id, 0);
+				v.details.add(taskKey(id, v.task));
+			}
+			return;
+		}
+		focus(v, hit.id!, hit.task);
 		navigate(v, data, "return", h);
-	} else if (hit.key === "task") {
-		if (v.page === 0) v.items = 0;
-		v.detail = v.task !== hit.id || !v.detail;
-		v.task = hit.id!;
-		v.scroll = 0;
-		v.page = 1;
+		v.reveal = false;
+	} else if (hit.key === "filter") {
+		v.filters.set(hit.id!, hit.filter!);
+		focus(v, hit.id!);
+		v.reveal = false;
 	} else navigate(v, data, hit.key, h);
 }
 function group(
@@ -305,6 +346,57 @@ function card(w: number, u: Unit, selected: boolean) {
 	);
 	return lines;
 }
+function workSummary(w: number, u: Unit, selected: boolean, open: boolean) {
+	const edge = selected ? cyan : muted;
+	const progress = metrics(u.items, u.ids);
+	const lines = [
+		row(
+			w,
+			[edge, open ? " ▾ " : " ▸ "],
+			[edge, "◆ Work  ", true],
+			label(u.lifecycle),
+			[
+				green,
+				u.lifecycle === "error"
+					? ""
+					: "검증 " + String(progress.verified).padStart(3) + "%  ",
+			],
+			[selected ? cyan : white, u.title, true],
+		),
+	];
+	if (u.lifecycle === "error")
+		return [...lines, row(w, [red, "  ╰ 원장 조회 실패 · 집계 불가"])];
+	const goals = new Set(u.ids);
+	const items = u.items.filter((i) => !goals.has(i.id));
+	const counts = new Map<string, number>();
+	for (const i of items) counts.set(i.status, (counts.get(i.status) ?? 0) + 1);
+	const states = [...taskStages, "waived"];
+	const totals: Span[] = [[white, "총 " + items.length + "건", true]];
+	for (const state of states) {
+		const [name, color] = labels[state]!;
+		const count = counts.get(state) ?? 0;
+		totals.push([count ? color : muted, name + " " + count]);
+	}
+	if (u.items.length > items.length)
+		totals.push([cyan, "큰 목표 " + (u.items.length - items.length)]);
+	let parts: Span[] = [],
+		used = 4;
+	for (const span of totals) {
+		if (parts.length && used + size(span[1]) + 3 > w) {
+			lines.push(row(w, [edge, "  │ "], ...parts));
+			parts = [];
+			used = 4;
+		}
+		if (parts.length) {
+			parts.push([240, " · "]);
+			used += 3;
+		}
+		parts.push(span);
+		used += size(span[1]);
+	}
+	lines.push(row(w, [edge, open ? "  │ " : "  ╰ "], ...parts));
+	return lines;
+}
 function windowStart(pos: number, count: number, cap: number) {
 	return Math.max(0, Math.min(count - cap, pos - Math.floor(cap / 2)));
 }
@@ -332,13 +424,12 @@ export function render(
 	time: string,
 ) {
 	const w = Math.max(1, columns - 1);
-	const list = units(data, v),
+	const list = units(data),
 		pos = index(list, v.unit),
 		u = list[pos];
 	if (v.unit && v.unit !== u?.id) {
 		v.task = "";
-		v.detail = false;
-		v.page = v.page === 1 ? 0 : v.page;
+		v.treeScroll = 0;
 	}
 	v.unit = u?.id ?? "";
 	v.hits = [];
@@ -346,8 +437,8 @@ export function render(
 		v.hits.push({ key, id, left: 1, right: w, y: line + head.length + 1 });
 	const tabs =
 		w >= 48
-			? ["  0  개요  ", "  1  Work  ", "  2  에이전트 · 셸  "]
-			: [" 0 개요 ", " 1 Work ", " 2 에이전트·셸 "];
+			? ["  1  개요  ", "  2  Work  ", "  3  에이전트 · 셸  "]
+			: [" 1 개요 ", " 2 Work ", " 3 에이전트·셸 "];
 	let x = 1;
 	const head = [
 		row(
@@ -360,7 +451,7 @@ export function render(
 			.map((label, i) => {
 				const text = fit(label, Math.max(0, w - x + 1));
 				v.hits.push({
-					key: String(i),
+					key: String(i + 1),
 					y: 2,
 					left: x,
 					right: x + size(text) - 1,
@@ -370,7 +461,7 @@ export function render(
 				x += gap.length;
 				return (
 					(i === v.page
-						? "\x1b[1;38;5;17;48;5;81m"
+						? "\x1b[1;38;5;254;48;5;24m"
 						: "\x1b[38;5;252;48;5;238m") +
 					text +
 					"\x1b[0m" +
@@ -382,12 +473,12 @@ export function render(
 	if (height >= 20) head.push("");
 	const h = Math.max(1, height - head.length - 3);
 	let body: string[] = [],
-		help = "↑↓ 선택   Enter 열기   f 필터   Esc 뒤로",
+		help = "↑↓ 선택   Enter 열기",
 		scroll = false;
 	const section = (title: string) =>
 		row(
 			w,
-			[violet, " ━  " + title + "  ", true],
+			[blue, " ━  " + title + "  ", true],
 			[240, "─".repeat(Math.max(0, w - size(title) - 6))],
 		);
 	const wide = w >= 112;
@@ -396,7 +487,7 @@ export function render(
 		group(
 			pane,
 			"에이전트  /  A",
-			violet,
+			blue,
 			[
 				...data.sub,
 				...data.agents.map((x) => "Orca  " + x),
@@ -425,15 +516,15 @@ export function render(
 	if (!v.page) {
 		const panels = activity(h >= 24 ? 4 : 2);
 		if (h >= panels.length + 7) {
-			for (let i = 0; i < panels.length; i++) hit("2", i);
+			for (let i = 0; i < panels.length; i++) hit("3", i);
 			body.push(...panels, "");
 		}
 		const cap = Math.max(1, Math.floor((h - body.length - 2) / 4)),
 			start = windowStart(pos, list.length, cap);
-		hit("f", body.length);
+
 		body.push(
 			section(
-				filters[v.filter] +
+				"진행 작업" +
 					"   " +
 					(u ? pos + 1 : 0) +
 					" / " +
@@ -449,26 +540,18 @@ export function render(
 				hit("unit", body.length + i, entry.id);
 			body.push(...lines, "");
 		}
-		if (!u)
-			body.push(row(w, [muted, "  표시할 작업 없음   ·   f 필터 변경"]), "");
+		if (!u) body.push(row(w, [muted, "  진행 중인 Work 없음"]), "");
 
-		const room = Math.min(16, Math.floor((h - body.length - 4) / 2));
+		const room = Math.min(16, h - body.length - 4);
 		if (u && room > 0) {
 			const active = u.items.filter((i) => !u.ids.includes(i.id));
-			const states = [
-				"blocked",
-				"in_progress",
-				"implemented_unverified",
-				"pending",
-				"verified",
-			];
 			const counts: Span[] = [];
-			for (const state of states) {
+			for (const state of taskStages) {
 				const count = active.filter((i) => i.status === state).length;
 				if (count) counts.push(label(state), [white, count + "  "]);
 			}
 			const recent = active
-				.filter((i) => states.includes(i.status))
+				.filter((i) => taskStages.includes(i.status))
 				.sort(
 					(a, b) =>
 						Number(b.status === "blocked") - Number(a.status === "blocked") ||
@@ -491,69 +574,93 @@ export function render(
 						[white, i.summary],
 					),
 				);
-				body.push("");
 			}
 		}
-	} else if (v.page === 1 && u) {
-		const items = tasks(u, v),
-			i = index(items, v.task),
-			task = items[i];
-		if (v.task && v.task !== task?.id) v.detail = false;
-		v.task = task?.id ?? "";
-		const spacious = h >= 12;
-		if (h >= 9) body.push(...card(w, u, true));
-		if (spacious) body.push("");
-		hit("f", body.length);
-		body.push(
-			section(
-				itemFilters[v.items] +
-					"   " +
-					(task ? i + 1 : 0) +
-					" / " +
-					items.length +
-					"    ·    f 필터   g 큰 목표",
-			),
-		);
-		if (spacious) body.push("");
-		const capacity = Math.max(1, h - body.length),
-			step = spacious ? 2 : 1;
-		const normal = windowStart(i, items.length, Math.ceil(capacity / step));
-		const start = v.detail
-			? Math.max(normal, i - Math.max(0, Math.floor((capacity - 13) / step)))
-			: normal;
-		help = "↑↓ 선택   Enter / 클릭 펼치기   Esc 개요";
-		if (!task) body.push(row(w, [muted, "  해당 항목 없음   ·   f 필터 변경"]));
-		for (const item of items.slice(start, start + capacity)) {
-			if (body.length >= h) break;
-			const open = item === task && v.detail;
-			hit("task", body.length, item.id);
-			body.push(
-				row(
-					w,
-					[item === task ? cyan : muted, open ? " ▾ " : " ▸ "],
-					label(item.status),
-					[muted, " " + item.id + "  "],
-					[
-						item === task ? cyan : white,
-						(u.ids.includes(item.id) ? "★ " : "") + item.summary,
-						item === task,
-					],
-				),
-			);
-			if (open) {
-				help = "↑↓ 스크롤   Enter / 클릭 접기   Esc 접기";
-				const block = (name: string, rows: string[]) => [
-					row(w, [violet, "  │  " + name, true]),
-					...rows.flatMap((t) =>
-						wrap(Math.max(2, w - 6), t).map((l) =>
-							row(w, [violet, "  │   "], [white, l]),
+	} else if (v.page === 1) {
+		const targets: View["hits"] = [];
+		let selected = 0;
+		const target = (
+			key: string,
+			id: string,
+			task?: string,
+			left = 1,
+			right = w,
+			filter?: number,
+		) => {
+			targets.push({ key, id, task, y: body.length, left, right, filter });
+		};
+		help =
+			"↑↓ 이동   Enter / 클릭 접기·펼치기   n/p Work 이동   PgUp/Dn 스크롤";
+		body.push(section("진행 중인 Work  " + list.length));
+		if (!list.length) body.push(row(w, [muted, " 진행 중인 Work 없음"]));
+		for (const entry of list) {
+			const open = v.opened.has(entry.id),
+				current = entry === u;
+			const items = tasks(entry, v);
+			if (current) {
+				if (!open || !items.some((i) => i.id === v.task)) v.task = "";
+				selected = body.length;
+			}
+			for (const line of workSummary(w, entry, current && !v.task, open)) {
+				target("unit", entry.id);
+				body.push(line);
+			}
+			if (!open || entry.lifecycle === "error") continue;
+			body.push(...card(w, entry, true).slice(1, 2));
+			const active = v.filters.get(entry.id) ?? 1;
+			let prefix = row(w, [blue, "  │ 하위 작업  ", true]),
+				col = size("  │ 하위 작업  ") + 1;
+			for (const [n, name] of itemFilters.entries()) {
+				const text =
+					(active === n ? "[● " : "[  ") + name + " " + filterKeys[n] + " ]";
+				if (col + size(text) > w) {
+					body.push(prefix);
+					prefix = row(w, [blue, "  │ "]);
+					col = 5;
+				}
+				target("filter", entry.id, undefined, col, col + size(text) - 1, n);
+				prefix +=
+					row(Math.max(0, w - col + 1), [
+						active === n ? cyan : white,
+						text,
+						active === n,
+					]) + (col + size(text) <= w ? " " : "");
+				col += size(text) + 1;
+			}
+			body.push(prefix);
+			if (!items.length) body.push(row(w, [muted, "  │  해당 항목 없음"]));
+			for (const item of items) {
+				const chosen = current && v.task === item.id,
+					expanded = v.details.has(taskKey(entry.id, item.id));
+				if (chosen) selected = body.length;
+				target("task", entry.id, item.id);
+				body.push(
+					row(
+						w,
+						[blue, "  │ "],
+						[chosen ? cyan : muted, expanded ? " ▾ " : " ▸ "],
+						label(item.status),
+						[muted, " " + item.id + "  "],
+						[
+							chosen ? cyan : white,
+							(entry.ids.includes(item.id) ? "★ " : "") + item.summary,
+							chosen,
+						],
+					),
+				);
+				if (!expanded) continue;
+				const block = (name: string, values: string[]) => [
+					row(w, [blue, "  │    │  " + name, true]),
+					...values.flatMap((t) =>
+						wrap(Math.max(2, w - 10), t).map((l) =>
+							row(w, [blue, "  │    │  "], [white, l]),
 						),
 					),
 				];
-				const details = [
-					row(w, [muted, "  │  갱신  " + clock(item.updated_at)]),
+				body.push(
+					row(w, [muted, "  │    │  갱신  " + clock(item.updated_at)]),
 					...block("요구사항", [item.summary]),
-					...block("완료 조건", [u.contract || "미등록"]),
+					...block("완료 조건", [entry.contract || "미등록"]),
 					...block(
 						"근거  " + item.evidence_refs.length,
 						item.evidence_refs.length
@@ -561,33 +668,30 @@ export function render(
 							: ["등록된 근거 없음"],
 					),
 					...block("출처 이벤트", item.source_event_ids),
-					row(w, [violet, "  ╰── 접기"]),
-				];
-				const room = Math.max(1, h - body.length);
-				v.scroll = Math.min(v.scroll, Math.max(0, details.length - room));
-				if (details.length > room)
-					help =
-						"↑↓ 상세 " +
-						(v.scroll + 1) +
-						" / " +
-						details.length +
-						"   Enter · Esc 접기";
-				if (v.scroll + room >= details.length)
-					hit("task", body.length + details.length - v.scroll - 1, item.id);
-				body.push(...details.slice(v.scroll, v.scroll + room));
+				);
+				target("task", entry.id, item.id);
+				body.push(row(w, [blue, "  │    ╰── 접기"]));
 			}
-			if (spacious) body.push("");
+			target("unit", entry.id);
+			body.push(row(w, [cyan, "  ╰── Work 접기"]));
 		}
-	} else if (v.page === 1)
-		body.push(row(w, [amber, "  Esc 개요에서 f 로 전체 기록 보기"]));
-	else {
+		if (v.reveal) {
+			if (selected < v.treeScroll) v.treeScroll = selected;
+			if (selected >= v.treeScroll + h) v.treeScroll = selected - h + 1;
+			v.reveal = false;
+		}
+		v.treeScroll = Math.max(0, Math.min(v.treeScroll, body.length - h));
+		for (const t of targets) {
+			const y = t.y - v.treeScroll;
+			if (y >= 0 && y < h) v.hits.push({ ...t, y: y + head.length + 1 });
+		}
+		body = body.slice(v.treeScroll, v.treeScroll + h);
+	} else {
 		scroll = true;
 		help = "↑↓ 스크롤   PgUp/Dn 이동   Esc 개요";
 		body = activity(Infinity);
 	}
-	if (!v.detail) {
-		v.scroll = scroll ? Math.min(v.scroll, Math.max(0, body.length - h)) : 0;
-	}
+	v.scroll = scroll ? Math.min(v.scroll, Math.max(0, body.length - h)) : 0;
 	const offset = scroll ? v.scroll : 0;
 	const visible = body.slice(offset, offset + h);
 	while (visible.length < h) visible.push("");
