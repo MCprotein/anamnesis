@@ -59,6 +59,25 @@ multi-turn behavior are not measured. Required searches and source reads remain.
 <details>
 <summary>Earlier Astra studies — different baselines and metrics</summary>
 
+### Personal and team instructions
+
+Keep shared constraints in the repository's `AGENTS.md`. Put personal rules in
+`~/.anamnesis/instructions/common.md` outside the checkout. Run
+`anamnesis context user-instructions` to preview and add `--apply` to sync
+after each edit. Claude imports the file. Codex receives a managed copy.
+Only existing standard home directories are targeted. Check the reported
+missing clients and active profile before applying. A separate Codex profile
+must link to the standard file. A custom Claude profile must import the
+standard user file. Restart the client session to pick up changes.
+
+The command reads the root project AGENTS.md for size and matching line
+numbers (normalized whitespace, at least 20 characters). It never rewrites
+project rules. Review differences in scope and obligations before treating
+similar instructions as duplicates. To remove the integration, remove only
+the marked user blocks from the two home files. Keep the common file until
+both are removed. Each home file is replaced separately. If interrupted,
+preview again before retrying.
+
 ### Earlier Astra instruction-efficiency studies
 
 Version 1.24 reduces Codex fallback context and repeated startup

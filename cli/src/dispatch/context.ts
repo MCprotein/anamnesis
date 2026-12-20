@@ -1,3 +1,4 @@
+import { userInstructions } from "../commands/user_instructions.js";
 import { parseContextLimitFlag, type ParsedArgs } from "../cli/args.js";
 import { writeStdoutFully } from "../cli/stdout.js";
 import { contextDiagnostics } from "../commands/context_diagnostics.js";
@@ -45,6 +46,7 @@ export async function runContext({ positional, flags }: ParsedArgs): Promise<num
   }
   if (sub === "policy") return runContextPolicy(positional, flags);
   if (
+    sub !== "user-instructions" &&
     sub !== "index" &&
     sub !== "docs" &&
     sub !== "query" &&
@@ -78,6 +80,13 @@ export async function runContext({ positional, flags }: ParsedArgs): Promise<num
     return 1;
   }
   try {
+    if (sub === "user-instructions") {
+      if (positional.length !== 1 || Object.keys(flags).some(k => !["apply", "json", "project-root"].includes(k)) || (flags.apply !== undefined && flags.apply !== true))
+        throw new Error("usage: anamnesis context user-instructions [--apply] [--json] [--project-root PATH]");
+      const result = userInstructions((flags["project-root"] as string | undefined) ?? process.cwd(), flags.apply === true);
+      await writeStdoutFully(JSON.stringify(result, null, 2) + "\n");
+      return 0;
+    }
     if (sub === "index") {
       const result = contextIndex({
         projectRoot:

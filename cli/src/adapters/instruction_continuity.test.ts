@@ -65,7 +65,7 @@ function region(actions: RenderAction[], id: string): RegionAction {
 function procedure(actions: RenderAction[], id: string): string {
 	const routing = region(actions, id).content;
 	const source = routing.match(
-		/Full procedure and manual fallback[^\n]*`([^`]+)`/,
+		/Project-root manual:[^\n]*`([^`]+)`/,
 	);
 	if (!source && id.startsWith("codex-cmd-")) return routing;
 	expect(source, `missing procedure pointer for ${id}`).not.toBeNull();

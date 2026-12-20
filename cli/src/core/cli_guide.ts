@@ -231,7 +231,11 @@ function namespaceRows(namespace: HelpNamespace) {
 						"Search indexed context and print exact source pointers.",
 				},
 				{
-					command: "context audit-instructions",
+					command: "context user-instructions [--apply]",
+          description: "Preview or sync personal Claude and Codex guidance locally.",
+        },
+        {
+          command: "context audit-instructions",
           description: "Audit instruction ownership, size and duplicate candidates (read-only).",
         },
         {

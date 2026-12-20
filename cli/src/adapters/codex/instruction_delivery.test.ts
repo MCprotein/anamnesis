@@ -28,14 +28,10 @@ describe("Codex instruction delivery", () => {
 		expect(short.content).toContain(full.path);
 		expect(short.content).toContain("Stop");
 		expect(short.content).toContain("only at its declared trigger");
-		expect(short.content).toContain("Do not preload future-trigger manuals");
+		expect(short.content).toContain("Never replay or preload");
 		expect(short.content).not.toContain("printf");
-		expect(short.content).toContain(
-			"Enabled native handlers may succeed silently",
-		);
-		expect(short.content).toContain(
-			"Another handler on the same event does not establish support for this one",
-		);
+		expect(short.content).toContain("Silent native success is possible");
+		expect(short.content).toContain("Check per handler, not per event");
 		expect(region).toEqual(original);
 	});
 

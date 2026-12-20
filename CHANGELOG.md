@@ -12,6 +12,8 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+- Sync opt-in private user guidance for Claude and Codex separately from team files, and shorten generated Codex procedure pointers.
+
 ## [1.29.2] — 2026-12-20
 
 - Group agents and shells above Work, browse work units in a compact list, and support inline expansion, mouse clicks and scrolling in the terminal monitor.
