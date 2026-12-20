@@ -104,12 +104,23 @@ export function userInstructions(
 			fs.existsSync(standard) &&
 			fs.realpathSync(current) === fs.realpathSync(standard)
 		);
+	const claudeHome = env.CLAUDE_CONFIG_DIR || path.join(home, ".claude");
+	const profile = path.join(claudeHome, "CLAUDE.md");
+	const differentClaudeProfile =
+		path.resolve(profile) !== path.resolve(home, ".claude/CLAUDE.md") &&
+		!(
+			fs.existsSync(profile) &&
+			fs
+				.readFileSync(profile, "utf8")
+				.split(/\r?\n/)
+				.some((line) => line.trim() === "@~/.claude/CLAUDE.md")
+		);
 	const overrides = [active, path.join(home, ".codex")].some((dir) =>
 		fs.existsSync(path.join(dir, "AGENTS.override.md")),
 	);
-	if (apply && (differentProfile || !plans.length))
+	if (apply && (differentProfile || differentClaudeProfile || !plans.length))
 		throw Error(
-			"Check CODEX_HOME and installed user directories before applying.",
+			"Check CODEX_HOME, CLAUDE_CONFIG_DIR and installed user directories before applying.",
 		);
 	if (apply && overrides)
 		throw Error("AGENTS.override.md shadows the user file. Resolve it first.");
@@ -127,6 +138,7 @@ export function userInstructions(
 		}
 	return {
 		missing,
+		differentClaudeProfile,
 		differentProfile,
 		apply,
 		overrides,

@@ -8,8 +8,8 @@
       "fragment_version": 37,
       "template_version": 37,
       "base_rendered_hash": "sha256:3a4aef3eb8b037c645248060c47b10bde66d96f83deba5b724286e6d9a71e9ca",
-      "last_applied_hash": "sha256:4f632c976fa030e432632066fe27ec7235b285aeb7ae524a5fb2f3096db52e38",
-      "current_user_hash": "sha256:4f632c976fa030e432632066fe27ec7235b285aeb7ae524a5fb2f3096db52e38"
+      "last_applied_hash": "sha256:7d1e7bcc65895c24acb74d2e48737bb965b01cc207b3e98e2741b185031a9ffa",
+      "current_user_hash": "sha256:7d1e7bcc65895c24acb74d2e48737bb965b01cc207b3e98e2741b185031a9ffa"
     },
     {
       "file": "AGENTS.md",
