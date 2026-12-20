@@ -230,13 +230,14 @@ Codex and Cursor are not measured.
 Run `anamnesis monitor` in a second terminal at the project root. No tmux
 or model calls are needed. Use `--project-root PATH` to select another
 project and `--once` for a snapshot. The display refreshes every five seconds.
-The overview (0) starts with open work. Press f to cycle through all records
+The overview (1) starts with open work. Press f to cycle through all records
 and blocked work. Select with ↑/↓ or j/k and press Enter or e to open a work
 unit, then again for evidence, completion criteria and update time (KST).
-Esc goes back. Work (1/w) lists all work units. Click a title or press Enter
+Esc goes back. Work (2/w) lists all work units with totals and six status counts.
+Totals include waived tasks and show goals separately. Click a title or press Enter
 to expand it. Use n/p to move between units and Esc to return to the list.
 Press f to filter units or requirements, and g to toggle goals.
-Use 2/a for the combined agent and shell view (3/s is an alias), Tab to
+Use 3/a/s for the combined agent and shell view, Tab to
 switch views, Page Up/Down to move faster, r to refresh and q to exit.
 In terminals supporting SGR mouse reports, click tabs, work cards or
 requirement rows and use the wheel to navigate. Enter or Space toggles

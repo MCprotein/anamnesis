@@ -96,3 +96,39 @@ it("opens and folds evidence inline and switches to combined activity with SGR c
 	expect(keys).toEqual(["q"]);
 	input.stop();
 });
+it("maps 1/2/3 and reports all six counts on a folded Work independently of goals", () => {
+	const v = initial();
+	const items = (
+		[
+			"in_progress",
+			"pending",
+			"blocked",
+			"implemented_unverified",
+			"verified",
+			"waived",
+			"pending",
+		] as const
+	).map((status, i) => ({ ...unit.items[0]!, id: String(i), status }));
+	const sample = { ...data, units: [{ ...unit, items, ids: ["6"] }] };
+	const show = () =>
+		render(sample, v, "P", 43, 30, "now").map(strip).join("\n");
+	navigate(v, sample, "2", 30);
+	expect(show()).not.toContain("막힌 작업");
+	for (const text of [
+		"총 6건",
+		"진행 중 1",
+		"대기 1",
+		"막힘 1",
+		"검증 대기 1",
+		"검증됨 1",
+		"면제 1",
+		"큰 목표 1",
+	])
+		expect(show()).toContain(text);
+	navigate(v, sample, "return", 30);
+	expect(show()).toMatch(/하위 작업[\s\S]*│  ▸ .*막힌 작업/);
+	navigate(v, sample, "3", 30);
+	expect(show()).toContain("터미널  /");
+	navigate(v, sample, "1", 30);
+	expect(show()).toContain("진행 작업   1 / 1");
+});
