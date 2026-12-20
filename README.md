@@ -230,8 +230,13 @@ Codex and Cursor are not measured.
 Run `anamnesis monitor` in a second terminal at the project root. No tmux
 or model calls are needed. Use `--project-root PATH` to select another
 project and `--once` for a snapshot. The display refreshes every five seconds.
-Press 0 for all, 1 for Work, 2 for agents, 3 for shells, j/k or Page Up/Down
-to scroll, e for requirements, g for goals, r to refresh and q to exit.
+The overview (0) starts with open work. Press f to cycle through all records
+and blocked work. Select with ↑/↓ or j/k and press Enter or e to open a work
+unit, then again for evidence, completion criteria and update time (KST).
+Esc goes back. In Work (1/w), f filters requirements and g toggles goals.
+Use 2/a for agents, 3/s for shells, Tab to switch views, Page Up/Down to
+move faster, r to refresh and q to exit. Wide terminals show activity side
+by side. The plain --once output includes archived work.
 The Work view reads the ledger and optional `monitor.json` goal_ids.
 Verification and estimates exclude goals, waived and blocked tasks.
 The estimate weights verified, implemented, in-progress and pending tasks

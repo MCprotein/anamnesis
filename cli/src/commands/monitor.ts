@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import { hadError, observations } from "../core/monitor_events.js";
+import type { ProjectedRequirement } from "../core/work_projection.js";
 import { resolveStateRootFor } from "../core/work_state_root_resolver.js";
 import { statusWork } from "./work_status.js";
 
@@ -45,18 +46,22 @@ const bar = (v: number) =>
 	" " +
 	v +
 	"%";
-function works(
-	root: string,
-	expanded: boolean,
-	goals: boolean,
-	cache: Map<string, { stamp: string; items: Item[]; title: string }>,
-) {
+export type Unit = {
+	id: string;
+	stamp: string;
+	items: ProjectedRequirement[];
+	title: string;
+	lifecycle: string;
+	contract: string | null;
+	ids: string[];
+};
+function works(root: string, cache: Map<string, Unit>) {
 	const dir = path.join(
 		resolveStateRootFor({ project_root: root }).state_root,
 		"work-units",
 	);
 	if (!fs.existsSync(dir)) return [];
-	const lines: string[] = [];
+	const unitsData: Unit[] = [];
 	const units = fs
 		.readdirSync(dir, { withFileTypes: true })
 		.filter((e) => e.isDirectory())
@@ -80,7 +85,11 @@ function works(
 				unit = {
 					stamp,
 					items: p.requirements,
-					title: p.lifecycle + " · " + p.title,
+					id,
+					title: p.title || id,
+					lifecycle: p.lifecycle,
+					contract: p.completion_contract,
+					ids: [],
 				};
 				cache.set(id, unit);
 			}
@@ -92,36 +101,20 @@ function works(
 				if (Array.isArray(data.goal_ids))
 					ids = data.goal_ids.filter((v: unknown) => typeof v === "string");
 			} catch {}
-			const m = metrics(unit.items, ids);
-			lines.push(
-				"◆ " + unit.title,
-				"  " + id,
-				"  검증 " + bar(m.verified) + "  추정 " + bar(m.estimate),
-				"  남음 " +
-					m.remaining +
-					"/" +
-					m.total +
-					" · 막힘 " +
-					m.blocked +
-					" · 큰 목표 " +
-					unit.items.filter((i) => ids.includes(i.id)).length,
-			);
-			for (const i of unit.items)
-				if (ids.includes(i.id) ? goals : expanded)
-					lines.push(
-						"  " +
-							(ids.includes(i.id) ? "★ " : "") +
-							i.id +
-							" " +
-							i.status +
-							" " +
-							i.summary,
-					);
+			unitsData.push({ ...unit, ids });
 		} catch {
-			lines.push("! " + id + " · 원장 조회 실패");
+			unitsData.push({
+				id,
+				stamp: "",
+				title: id,
+				lifecycle: "error",
+				contract: null,
+				ids: [],
+				items: [],
+			});
 		}
 	}
-	return lines;
+	return unitsData;
 }
 const exec = promisify(execFile);
 export async function orcaRows(roots: string[], args: string[], field: string) {
@@ -164,12 +157,7 @@ export async function orcaRows(roots: string[], args: string[], field: string) {
 		return ["Orca 조회 불가"];
 	}
 }
-export async function snapshot(
-	root: string,
-	expanded: boolean,
-	goals: boolean,
-	cache: Parameters<typeof works>[3],
-) {
+export async function snapshot(root: string, cache: Map<string, Unit>) {
 	let roots = [root];
 	try {
 		const { stdout } = await exec(
@@ -215,16 +203,47 @@ export async function snapshot(
 		if (roots.some(hadError)) rows.unshift("최근 10분 수집 오류");
 		return rows;
 	}
+	return {
+		units: works(root, cache),
+		agents,
+		workers,
+		terms,
+		sub: activity("agent"),
+		shell: activity("shell"),
+	};
+}
+export type Snapshot = Awaited<ReturnType<typeof snapshot>>;
+export function plain(s: Snapshot) {
 	return [
-		["Work", ...works(root, expanded, goals, cache)],
-		[
-			"Agents",
-			...activity("agent"),
-			"─ Orca",
-			...agents,
-			"─ Workers",
-			...workers,
-		],
-		["Shell", ...activity("shell"), "─ Terminals", ...terms],
-	].map((section) => section.map(clean));
+		"Work",
+		...s.units.flatMap((u) => {
+			if (u.lifecycle === "error") return ["! " + u.id + " · 원장 조회 실패"];
+			const m = metrics(u.items, u.ids);
+			return [
+				"◆ " + u.lifecycle + " · " + u.title,
+				"  " + u.id,
+				"  검증 " + bar(m.verified) + "  추정 " + bar(m.estimate),
+				"  남음 " +
+					m.remaining +
+					"/" +
+					m.total +
+					" · 막힘 " +
+					m.blocked +
+					" · 큰 목표 " +
+					u.items.filter((i) => u.ids.includes(i.id)).length,
+			];
+		}),
+		"Agents",
+		...s.sub,
+		"─ Orca",
+		...s.agents,
+		"─ Workers",
+		...s.workers,
+		"Shell",
+		...s.shell,
+		"─ Terminals",
+		...s.terms,
+	]
+		.map(clean)
+		.join("\n");
 }
