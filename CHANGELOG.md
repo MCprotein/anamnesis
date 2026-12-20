@@ -12,6 +12,8 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+## [1.29.1] — 2026-12-20
+
 - Make monitor show open Work first with colored progress, responsive agent and shell panels, filters and keyboard navigation to requirement evidence.
 
 ## [1.29.0] — 2026-12-20
