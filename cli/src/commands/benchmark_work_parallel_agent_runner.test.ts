@@ -1,4 +1,3 @@
-import { parseStageJsonl } from "./benchmark_work_parallel_agent_runner.js";
 import * as fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
@@ -10,6 +9,7 @@ import {
 	runner,
 	tempRoot,
 } from "./benchmark_work_parallel_agent.test-support.js";
+import { parseStageJsonl } from "./benchmark_work_parallel_agent_runner.js";
 
 describe("real parallel-agent benchmark", () => {
 	it("fails token-accounting validity when a usage event is malformed", async () => {
@@ -185,6 +185,7 @@ describe("real parallel-agent benchmark", () => {
 		});
 		const plan = result.runs[0]?.disabled.stages[0];
 		expect(plan?.execution_ok).toBe(false);
+		expect(plan?.error).toBe("codex-runner-reported-failure");
 		expect(plan?.runner_protocol_valid).toBe(false);
 		expect(plan?.runner_protocol_summary?.failure_events).toBe(1);
 		expect(result.harness_validity.ok).toBe(false);
