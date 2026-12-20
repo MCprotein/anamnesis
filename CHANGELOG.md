@@ -12,6 +12,8 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+## [1.29.0] — 2026-12-20
+
 - Add `anamnesis monitor` for Work progress, Orca agents and terminals, with opt-in Codex lifecycle events and no model calls.
 - Count lead request input including cached tokens and recent minute buckets. Avoid checkpoint-driven continuations at 200,000 input tokens on the last request or 10,000,000 observed in 60 minute buckets. These thresholds are not subscription accounting.
 
