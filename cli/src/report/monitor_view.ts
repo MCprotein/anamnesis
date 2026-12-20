@@ -9,22 +9,30 @@ const cyan = 80,
 	green = 114,
 	amber = 215,
 	red = 203,
-	violet = 75,
+	blue = 75,
+	yellow = 222,
 	muted = 249,
 	white = 254;
 const labels: Record<string, [string, number]> = {
 	verified: ["검증됨", green],
-	implemented_unverified: ["검증 대기", violet],
-	in_progress: ["진행 중", cyan],
-	pending: ["대기", amber],
+	implemented_unverified: ["검증 대기", yellow],
+	in_progress: ["진행 중", blue],
+	pending: ["대기", muted],
 	blocked: ["막힘", red],
 	waived: ["면제", muted],
-	open: ["진행", cyan],
+	open: ["진행", blue],
 	completed: ["완료", green],
 	abandoned: ["중단", muted],
 	superseded: ["대체", muted],
 	error: ["조회 실패", red],
 };
+const taskStages = [
+	"pending",
+	"in_progress",
+	"implemented_unverified",
+	"verified",
+	"blocked",
+];
 const filterKeys = ["t", "u", "b", "v", "g"];
 const itemFilters = ["전체", "미완료", "막힘", "검증 대기", "큰 목표"];
 function width(c: string) {
@@ -362,14 +370,7 @@ function workSummary(w: number, u: Unit, selected: boolean, open: boolean) {
 	const items = u.items.filter((i) => !goals.has(i.id));
 	const counts = new Map<string, number>();
 	for (const i of items) counts.set(i.status, (counts.get(i.status) ?? 0) + 1);
-	const states = [
-		"in_progress",
-		"implemented_unverified",
-		"pending",
-		"blocked",
-		"verified",
-		"waived",
-	];
+	const states = [...taskStages, "waived"];
 	const totals: Span[] = [[white, "총 " + items.length + "건", true]];
 	for (const state of states) {
 		const [name, color] = labels[state]!;
@@ -477,7 +478,7 @@ export function render(
 	const section = (title: string) =>
 		row(
 			w,
-			[violet, " ━  " + title + "  ", true],
+			[blue, " ━  " + title + "  ", true],
 			[240, "─".repeat(Math.max(0, w - size(title) - 6))],
 		);
 	const wide = w >= 112;
@@ -486,7 +487,7 @@ export function render(
 		group(
 			pane,
 			"에이전트  /  A",
-			violet,
+			blue,
 			[
 				...data.sub,
 				...data.agents.map((x) => "Orca  " + x),
@@ -544,20 +545,13 @@ export function render(
 		const room = Math.min(16, h - body.length - 4);
 		if (u && room > 0) {
 			const active = u.items.filter((i) => !u.ids.includes(i.id));
-			const states = [
-				"blocked",
-				"in_progress",
-				"implemented_unverified",
-				"pending",
-				"verified",
-			];
 			const counts: Span[] = [];
-			for (const state of states) {
+			for (const state of taskStages) {
 				const count = active.filter((i) => i.status === state).length;
 				if (count) counts.push(label(state), [white, count + "  "]);
 			}
 			const recent = active
-				.filter((i) => states.includes(i.status))
+				.filter((i) => taskStages.includes(i.status))
 				.sort(
 					(a, b) =>
 						Number(b.status === "blocked") - Number(a.status === "blocked") ||
@@ -614,14 +608,14 @@ export function render(
 			if (!open || entry.lifecycle === "error") continue;
 			body.push(...card(w, entry, true).slice(1, 2));
 			const active = v.filters.get(entry.id) ?? 1;
-			let prefix = row(w, [violet, "  │ 하위 작업  ", true]),
+			let prefix = row(w, [blue, "  │ 하위 작업  ", true]),
 				col = size("  │ 하위 작업  ") + 1;
 			for (const [n, name] of itemFilters.entries()) {
 				const text =
 					(active === n ? "[● " : "[  ") + name + " " + filterKeys[n] + " ]";
 				if (col + size(text) > w) {
 					body.push(prefix);
-					prefix = row(w, [violet, "  │ "]);
+					prefix = row(w, [blue, "  │ "]);
 					col = 5;
 				}
 				target("filter", entry.id, undefined, col, col + size(text) - 1, n);
@@ -643,7 +637,7 @@ export function render(
 				body.push(
 					row(
 						w,
-						[violet, "  │ "],
+						[blue, "  │ "],
 						[chosen ? cyan : muted, expanded ? " ▾ " : " ▸ "],
 						label(item.status),
 						[muted, " " + item.id + "  "],
@@ -656,10 +650,10 @@ export function render(
 				);
 				if (!expanded) continue;
 				const block = (name: string, values: string[]) => [
-					row(w, [violet, "  │    │  " + name, true]),
+					row(w, [blue, "  │    │  " + name, true]),
 					...values.flatMap((t) =>
 						wrap(Math.max(2, w - 10), t).map((l) =>
-							row(w, [violet, "  │    │  "], [white, l]),
+							row(w, [blue, "  │    │  "], [white, l]),
 						),
 					),
 				];
@@ -676,7 +670,7 @@ export function render(
 					...block("출처 이벤트", item.source_event_ids),
 				);
 				target("task", entry.id, item.id);
-				body.push(row(w, [violet, "  │    ╰── 접기"]));
+				body.push(row(w, [blue, "  │    ╰── 접기"]));
 			}
 			target("unit", entry.id);
 			body.push(row(w, [cyan, "  ╰── Work 접기"]));
