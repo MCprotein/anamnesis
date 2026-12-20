@@ -132,6 +132,7 @@ Commands:
                                   backlinks, and ontology source refs
   context query                 Search the local context index and print
                                   source pointers for exact follow-up reads
+  context user-instructions     Preview personal guidance sync. Use --apply to update home files.
   context audit-instructions    Read-only instruction ownership and duplication audit.
   context diagnose              Report stale handoff pointers, ontology
                                   conflicts, and missing evidence artifacts

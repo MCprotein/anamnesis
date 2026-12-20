@@ -25,16 +25,39 @@ export function compactInstructionDelivery(
 					line.startsWith("**When:**") ||
 					line.startsWith("**Codex") ||
 					line.startsWith("**Declared side effects:**") ||
-					line.startsWith("**Intent:**"),
+					(line.startsWith("**Intent:**") &&
+						line !==
+							"**Intent:** the script below documents what should happen at this trigger point. Codex agents should manually invoke or replicate the behavior when the corresponding situation arises (e.g., after editing a file matching the event)."),
 			)
 			.map((line) =>
 				line
-					.replace("follow the steps below", "follow the referenced procedure")
-					.replace("the script below", "the referenced procedure")
 					.replace(
-						"Codex agents should manually invoke or replicate the behavior when the corresponding situation arises (e.g., after editing a file matching the event).",
-						"Use the manual fallback only when the corresponding native execution is unavailable.",
-					),
+						" (Claude Code event; Codex uses native support where available, otherwise fallback instructions).",
+						"",
+					)
+					.replace(
+						"when executable adapter writes are allowed, anamnesis installs a JSON wrapper under `.anamnesis/codex-native-hooks/` and registers ",
+						"if enabled, ",
+					)
+					.replace(
+						"when executable adapter writes are allowed, anamnesis installs `.anamnesis/codex-native-hooks/session-start.mjs` and registers it",
+						"if enabled, `.anamnesis/codex-native-hooks/session-start.mjs`",
+					)
+					.replace(" This region remains the manual fallback.", "")
+					.replace(
+						"follow the steps below. (CC users get this as a native slash command; Codex agents follow it from this region.)",
+						"read the procedure.",
+					)
+					.replace(
+						"follow the steps below. Codex should load the native project skill from ",
+						"prefer ",
+					)
+					.replace(
+						" when available; this region is the compatibility fallback.",
+						" if available.",
+					)
+					.replace("follow the steps below", "read the procedure")
+					.replace("the script below", "the referenced procedure"),
 			);
 		return [
 			{
@@ -44,12 +67,12 @@ export function compactInstructionDelivery(
 					"",
 					...routing,
 					"",
-					`Full procedure and manual fallback (relative to project root): \`${source}\`.`,
+					`Project-root manual: \`${source}\`.`,
 					action.regionId.startsWith("codex-hook-")
-						? "Read this manual only at its declared trigger when this specific handler lacks enabled native support, or when asked to inspect it. Enabled native handlers may succeed silently; absent output alone is not a fallback trigger. Another handler on the same event does not establish support for this one. Do not preload future-trigger manuals or replay enabled native handlers."
+						? "Inspect on request. Otherwise read only at its declared trigger if this handler lacks native support. Check per handler, not per event. Silent native success is possible. Never replay or preload."
 						: action.regionId.startsWith("codex-skill-")
-							? "A routine startup check does not itself invoke this skill. Read its full procedure when the current task matches its purpose or relevant context is missing; preserve its invocation and continuation rules."
-							: "When the user invokes this command, read the full procedure and preserve its standalone or auxiliary continuation rules. Do not preload it for unrelated tasks.",
+							? "Read on match or missing relevant context, not routine startup. Follow continuation rules."
+							: "Read only on invocation. Follow standalone or auxiliary continuation rules.",
 				].join("\n"),
 			},
 			{
