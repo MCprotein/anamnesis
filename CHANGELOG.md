@@ -12,6 +12,8 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+- Align Work disclosure controls and status colors with the Claude monitor. Stack verification, estimated progress and completed counts.
+
 ## [1.29.2] — 2026-12-20
 
 - Group agents and shells above Work, browse work units in a compact list, and support inline expansion, mouse clicks and scrolling in the terminal monitor.
