@@ -12,6 +12,10 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+### Fixed
+
+- Keep the native Codex result visible when a late message arrives without further tool activity.
+
 ### Added
 
 - Codex Autopilot checks for missing Stop events on bound Orca terminals, guards reattachment by terminal identity and reports watcher and hook activity separately.

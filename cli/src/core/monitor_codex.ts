@@ -27,6 +27,7 @@ type Observation = {
 	updated: number;
 	finished: number | null;
 	active: number | null;
+	received: number | null;
 };
 export async function codexRows(
 	roots: string[],
@@ -62,11 +63,13 @@ export async function codexRows(
  (SELECT max(l.ts) FROM lg.logs l
   WHERE l.thread_id=r.id
     AND l.ts BETWEEN max(r.created_at,unixepoch()-3600) AND unixepoch()
-    AND (l.target='codex_core::tools::parallel'
-      OR (l.target='codex_otel.agent_communication'
-        AND instr(l.feedback_log_body,'state="receive"')))
- ) active`
-			: "NULL finished,NULL active"
+    AND l.target='codex_core::tools::parallel') active,
+ (SELECT max(l.ts) FROM lg.logs l
+  WHERE l.thread_id=r.id
+    AND l.ts BETWEEN max(r.created_at,unixepoch()-3600) AND unixepoch()
+    AND l.target='codex_otel.agent_communication'
+    AND instr(l.feedback_log_body,'state="receive"')) received`
+			: "NULL finished,NULL active,NULL received"
 } FROM recent r;`;
 			const { stdout } = await exec(
 				"sqlite3",
@@ -87,8 +90,13 @@ export async function codexRows(
 			)
 			.map((r) => {
 				const done = r.finished !== null && r.finished >= (r.active ?? 0);
-				const live = !done && r.active !== null && now - r.active < 90;
-				const at = done ? r.finished! : Math.max(r.updated, r.active ?? 0);
+				// A late receipt by itself does not establish a new turn after a result.
+				const activity =
+					r.finished === null
+						? Math.max(r.active ?? 0, r.received ?? 0)
+						: (r.active ?? 0);
+				const live = !done && now - activity < 90;
+				const at = done ? r.finished! : Math.max(r.updated, activity);
 				return {
 					rank: live ? 0 : done ? 2 : 1,
 					at,
@@ -102,8 +110,7 @@ export async function codexRows(
 						"초 전",
 				};
 			})
-			.sort((a, b) => a.rank - b.rank || b.at - a.at)
-			.slice(0, 8);
+			.sort((a, b) => a.rank - b.rank || b.at - a.at);
 		return items.length
 			? [
 					...items.map((i) => i.text),
