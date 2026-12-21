@@ -1,12 +1,13 @@
 import {
+	autopilotDetails,
 	autopilotLabel,
 	autopilotMode,
 	clean,
 	metrics,
-	monitorDetails,
 	type Snapshot,
 	tokenRate,
 	type Unit,
+	usageDetails,
 } from "../commands/monitor.js";
 
 const cyan = 80,
@@ -112,6 +113,8 @@ function arrow(open: boolean, selected: boolean): Span {
 export function initial() {
 	return {
 		page: 0,
+		diagnostics: false,
+		diagnosticPage: 0,
 		hits: [] as {
 			y: number;
 			left: number;
@@ -168,6 +171,15 @@ function toggle(set: Set<string>, id: string) {
 	if (!set.delete(id)) set.add(id);
 }
 export function navigate(v: View, data: Snapshot, key: string, h: number) {
+	if (key === "d" || (key === "escape" && v.diagnostics)) {
+		v.diagnostics = !v.diagnostics;
+		v.diagnosticPage = 0;
+		return;
+	}
+	if (v.diagnostics && (key === "[" || key === "]")) {
+		v.diagnosticPage = Math.max(0, v.diagnosticPage + (key === "[" ? -1 : 1));
+		return;
+	}
 	const list = units(data),
 		u = list[index(list, v.unit)];
 	const page =
@@ -456,67 +468,190 @@ export function render(
 			.join(""),
 	];
 	const usage = data.usage;
+	const mode = autopilotMode(data);
+	const stale =
+		data.speedAt !== undefined && Date.now() - data.speedAt > 120000;
 	const remaining = usage?.weeklyRemaining;
-	if (usage)
+	const rate =
+		usage?.available === false || usage?.partial
+			? undefined
+			: usage?.diagnostics?.projectFive?.net;
+	const quotaColor =
+		remaining === undefined
+			? muted
+			: remaining <= 40
+				? red
+				: remaining <= 50
+					? amber
+					: green;
+	const statusColor = { on: green, off: muted, limited: amber }[mode];
+	const compact = w < 72;
+	const toggle = v.diagnostics ? "▾" : "▸";
+	const info: string[] = [];
+	const expandable = !!usage || !!data.autopilot.length;
+	const filled =
+		remaining === undefined
+			? 0
+			: Math.max(0, Math.min(10, Math.round(remaining / 10)));
+	if (usage) {
 		head.push(
 			row(
 				w,
-				[cyan, " Codex "],
+				[cyan, compact ? " " : " Codex   "],
 				[
-					remaining === undefined
-						? muted
-						: remaining <= 40
-							? red
-							: remaining <= 50
-								? amber
-								: green,
-					"주간 잔여 " + (remaining === undefined ? "미확인" : remaining + "%"),
+					quotaColor,
+					(compact ? "잔여 " : "주간 잔여 ") +
+						(remaining === undefined ? "미확인" : remaining + "%"),
 					true,
 				],
 				[
-					white,
-					usage.available === false
-						? " · 60분 토큰 미확인"
-						: " · 60분 토큰 프로젝트 " +
-							usage.projectTokens.toLocaleString("en-US") +
-							" / 로컬 전체 " +
-							usage.totalTokens.toLocaleString("en-US"),
+					quotaColor,
+					w >= 90 && remaining !== undefined ? "  " + "━".repeat(filled) : "",
 				],
-				[usage.partial ? amber : muted, usage.partial ? " · 부분 집계" : ""],
 				[
-					muted,
-					" · 한도 조회 " +
-						clock(new Date(usage.updatedAt).toISOString()).slice(11, 19) +
-						" KST",
+					240,
+					w >= 90 && remaining !== undefined ? "─".repeat(10 - filled) : "",
 				],
+				[240, "  │  "],
+				[muted, compact ? "비캐시 " : "프로젝트 비캐시  "],
+				[
+					white,
+					usage.partial
+						? "부분 집계"
+						: rate === undefined
+							? "미확인"
+							: Math.round(rate / 5).toLocaleString("en-US") + "/분",
+					true,
+				],
+				[muted, compact ? "" : "  (최근 5분)"],
 			),
 		);
-	head.push(
-		row(w, [
-			{ on: green, off: muted, limited: amber }[autopilotMode(data)],
-			" " + autopilotLabel(data),
-			true,
-		]),
-	);
-	if (usage && tokenRate(usage)) {
-		const [rates, sample] = tokenRate(usage, data.speedAt)
-			.slice(2)
-			.split(" · 로컬 점검 ");
-		head.push(row(w, [white, rates]));
-		if (sample)
-			head.push(
-				row(w, [
-					sample.includes("지연") ? amber : muted,
-					" 로컬 점검 " + sample + " KST",
-				]),
+	}
+	const labelText = autopilotLabel(data);
+	const auto = labelText.split(" · ")[0]!;
+	if (v.diagnostics && expandable) {
+		const add = (text: string, color = white) => {
+			for (const part of wrap(Math.max(2, w - 4), text))
+				info.push(row(w, [blue, "  │ "], [color, part]));
+		};
+		if (usage) {
+			add(
+				"사용량  ─  한도 조회 " +
+					clock(new Date(usage.updatedAt).toISOString()).slice(11, 19) +
+					" KST",
+				cyan,
 			);
+			add(
+				usage.available === false
+					? "60분 토큰 미확인"
+					: "60분 토큰 프로젝트 " +
+							usage.projectTokens.toLocaleString("en-US") +
+							" / 로컬 전체 " +
+							usage.totalTokens.toLocaleString("en-US") +
+							(usage.partial ? " · 부분 집계" : ""),
+			);
+			const d =
+				usage.available !== false && !usage.partial
+					? usage.diagnostics
+					: undefined;
+			const table = !!d && w >= 55;
+			if (table) {
+				const cell = (n?: number) =>
+					n === undefined ? "미확인" : Math.round(n).toLocaleString("en-US");
+				const pad = (t: string) => " ".repeat(Math.max(0, 15 - size(t))) + t;
+				const pair = (name: string, a?: number, b?: number, color = white) => {
+					info.push(
+						row(
+							w,
+							[blue, "  │ "],
+							[muted, name + " ".repeat(Math.max(0, 20 - size(name)))],
+							[
+								color,
+								pad(cell(a === undefined ? undefined : a / 5)) +
+									pad(cell(b === undefined ? undefined : b / 15)),
+							],
+						),
+					);
+				};
+				add(
+					"토큰 / 분" +
+						" ".repeat(20 - size("토큰 / 분")) +
+						pad("최근 5분") +
+						pad("최근 15분"),
+					cyan,
+				);
+				pair(
+					"프로젝트 비캐시",
+					d.projectFive?.net,
+					d.projectFifteen?.net,
+					cyan,
+				);
+				pair("로컬 비캐시", d.five?.net, d.fifteen?.net);
+				pair("직전 로컬 비캐시", d.five?.previous, d.fifteen?.previous, muted);
+				pair("하위 에이전트", d.five?.subagent, d.fifteen?.subagent);
+				pair("프로젝트 전체", usage.projectFive, usage.projectFifteen);
+				pair("로컬 전체", usage.five, usage.fifteen);
+				const f = d.fifteen;
+				if (f)
+					add(
+						"15분  압축 직후 입력 " +
+							cell(f.postCompact) +
+							" · 캐시 급락 후 회복 " +
+							cell(f.cacheDip) +
+							" · 출력 " +
+							cell(f.output),
+						muted,
+					);
+			} else {
+				const rates = tokenRate(usage).slice(2);
+				if (rates) add(rates);
+			}
+			if (data.speedAt !== undefined)
+				add(
+					"로컬 점검 " +
+						(stale ? "지연 " : "") +
+						clock(new Date(data.speedAt).toISOString()).slice(11, 19) +
+						" KST",
+					stale ? amber : muted,
+				);
+			for (const line of usageDetails(data, !table)) add(line, muted);
+		}
+		if (data.autopilot.length) {
+			add("자동 진행  ─  " + labelText, statusColor);
+			for (const line of autopilotDetails(data)) add(line);
+		}
 	}
-	for (const line of monitorDetails(data).slice(
-		0,
-		Math.max(0, height - head.length - 6),
-	)) {
-		head.push(row(w, [white, " " + line]));
-	}
+	const room = Math.max(1, height - head.length - (usage ? 5 : 6));
+	const pages = Math.max(1, Math.ceil(info.length / room));
+	v.diagnosticPage = Math.min(pages - 1, v.diagnosticPage);
+	const pageHint =
+		pages > 1 ? "  [ ] " + (v.diagnosticPage + 1) + "/" + pages : "";
+	const action = expandable
+		? "  " +
+			toggle +
+			" d " +
+			(compact ? "상세" : v.diagnostics ? "진단 접기" : "진단 펼치기") +
+			pageHint
+		: "";
+	const autoY = head.length + 1;
+	const tiny = w < 45;
+	const lineStatus =
+		tiny && expandable && w < 32
+			? { on: "ON", limited: "제한", off: "OFF" }[mode]
+			: auto;
+	head.push(
+		row(
+			w,
+			[statusColor, " " + lineStatus, true],
+			[amber, stale ? (tiny ? " !지연" : "  ! 점검 지연") : ""],
+			[cyan, action, true],
+		),
+	);
+	if (expandable) v.hits.push({ key: "d", left: 1, right: w, y: autoY });
+	head.push(
+		...info.slice(v.diagnosticPage * room, (v.diagnosticPage + 1) * room),
+	);
+	if (height - head.length >= 10 && expandable) head.push("");
 	const divider = usage ? [] : [row(w, [240, "─".repeat(w)])];
 	const h = Math.max(1, height - head.length - divider.length - 2);
 	let body: string[] = [],
@@ -589,7 +724,7 @@ export function render(
 		if (h - body.length >= 6) body.push("");
 		for (const entry of list.slice(start, start + cap)) {
 			const lines = card(w, entry, entry === u);
-			for (let i = 0; i < lines.length; i++)
+			for (let i = 0; i < lines.length && body.length + i < h; i++)
 				hit("unit", body.length + i, entry.id);
 			body.push(...lines, "");
 		}

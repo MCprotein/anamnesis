@@ -396,6 +396,9 @@ function nextStep(a: Snapshot["autopilot"][number], stale: boolean) {
 }
 
 export function monitorDetails(s: Snapshot) {
+	return [...autopilotDetails(s), ...usageDetails(s)];
+}
+export function autopilotDetails(s: Snapshot) {
 	const lines: string[] = [];
 	const a = s.autopilot.find((x) => !x.reason) ?? s.autopilot.at(-1);
 	if (a && a.holds !== undefined) {
@@ -435,13 +438,18 @@ export function monitorDetails(s: Snapshot) {
 			`최근 예약 해제  ${kst(a.discarded.at)} KST · ${labels[a.discarded.reason]}`,
 		);
 	}
+	return lines;
+}
+export function usageDetails(s: Snapshot, includeRates = true) {
+	const lines: string[] = [];
+	const a = s.autopilot.find((x) => !x.reason) ?? s.autopilot.at(-1);
 	const e = s.usage?.efficiency;
 	if (e && s.usage?.available !== false) {
 		const five = e.windows.find((x) => x.minutes === 5);
 		const fmt = (n?: number) =>
 			n === undefined ? "미확인" : Math.round(n).toLocaleString("en-US");
 		const d = s.usage?.diagnostics;
-		if (d) {
+		if (d && includeRates) {
 			const pair = (a?: number, b?: number) =>
 				fmt(a === undefined ? undefined : a / 5) +
 				" / " +
