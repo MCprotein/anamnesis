@@ -12,6 +12,8 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+## [1.35.3] — 2026-12-21
+
 ### Fixed
 
 - Codex Watch drops a stale wake when work resumes, keeps observing the next turn and reports why a reservation or guard ended. Temporary status read failures get bounded retries.
