@@ -12,6 +12,8 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+## [1.33.0] — 2026-12-21
+
 - Codex Autopilot now defaults to on for linked, actionable main Work with the updated user hooks. Explicit opt-out, interruption and expiry prevent automatic reactivation.
 - Checkpoint measures local 5/15/60-minute throughput without scheduled model calls. Warn in the current turn, suppress extra turns at extreme rates and show recent speeds in the usage monitor.
 
