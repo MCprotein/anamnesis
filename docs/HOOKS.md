@@ -665,29 +665,14 @@ first.
 
 ## Codex Autopilot
 
+[Install the user hooks](AUTOPILOT.md#install-the-hooks) to guard a
+linked Codex Work. The Stop hook can request more work in the same
+turn. A running Orca watcher can deliver a follow-up after the turn ends.
+The [monitor](MONITOR.md#autopilot-status) shows these signals separately.
+
 Autopilot is the public name for Codex night mode. Existing
 `checkpoint night`, `night-show`, `night-off` and `night-hooks` subcommands,
 hook registrations, handoff markers and session files remain compatible.
-In a Codex turn, `anamnesis autopilot on` uses the linked Work for eight
-hours by default. Without an Orca coordinator it only checks turn end.
-`anamnesis autopilot status` and `anamnesis autopilot off` use the same
-thread. The monitor shows active guards for this account and project,
-including linked worktrees, with their mode, expiry (KST) and Work ID.
-
-Install the command groups printed by
-`anamnesis autopilot hooks` in the user's Codex hooks configuration,
-preserving other groups. Review and trust those commands and open a new session.
-Regenerate after moving the installation. Upgrade older registrations to include
-`PostToolUse`. Do not commit machine paths.
-
-With the hooks enabled, a direct `anamnesis work` invocation in a main
-Codex session starts an eight-hour guard by default if a matching cursor
-already links an actionable Work. A shell script, compound command, or
-unlinked session can miss this trigger. The hook never picks a Work by
-recency. Use `autopilot off` to opt out even before the first invocation.
-Cancellation, expiry and interruption require an explicit `autopilot on`
-to start again in the same thread. To switch an existing guard to an Orca
-coordinator, turn it off first and then use the coordinator command below.
 
 ### Token speed checkpoint
 
@@ -734,70 +719,8 @@ create a Work entry or certify that a debate occurred.
 
 ### Start and monitor
 
-1. In the target project, start a Codex turn with the authorized scope and
-   completion criteria. Select one open Work with actionable requirements.
-   The guard checks the Codex cursor and its client session reference.
-   If missing, the command prints the corresponding `work switch` command.
-   Check the intended Work before switching.
-2. To arm a guard manually when it is not active, run inside that turn
-   `anamnesis autopilot on --work WORK_ID --for PT8H`.
-   The session defaults to CODEX_THREAD_ID.
-3. For bounded follow-up turns **instead**, run the following from another
-   Orca terminal in the same project root and with the same CODEX_HOME
-   while the target is working. Keep this foreground process running.
-   Use the target Codex thread ID and Orca terminal handle.
-
-```sh
-anamnesis autopilot on --work WORK_ID --session THREAD_ID --terminal TARGET_HANDLE --for PT8H
-# From another shell
-anamnesis autopilot status --session THREAD_ID
-anamnesis autopilot off --session THREAD_ID
-```
-
-The local watcher checks its private state every 30 seconds without model
-requests. Stop checks the linked Work before asking the model to continue. A repeat
-in the same turn requires an increase in verified requirements since the
-previous hold and actionable work remaining. The total stays capped at
-five holds per window (one minute to twelve hours). A final standalone
-`[night:continue]` after that check can schedule an Orca handoff after
-15 minutes. The watcher checks the original terminal, session and final
-message again. It makes at most four attempts and never retries uncertain
-delivery. Two consecutive rounds without a change to requirement status
-or evidence end the watch. A required decision, `[night:stop]`,
-a pending decision or an interrupt stops continuation. New input stops it
-except for an expected Orca notification or a recognized standalone progress
-check such as “지금 어디까지 했어?” or “status?”. A progress check clears
-a queued wake, preserves expiry and limits, and asks for a short update
-before continuing the same Work. Mixed or unrecognized requests and
-questions during delivery stop the guard. No other Work is selected.
-
-When a Stop event is missing, the coordinator can also queue a handoff after
-observing the same terminal move from working to done with a changed reply.
-It requires a standalone continuation marker or both new verified progress
-and a direct Korean closing statement of intent to continue. A Korean report
-ending with an explicit remaining task or a simple “계속 진행할까요?” can
-also resume after one minute if requirement status or evidence changed
-without a decrease in verified items. An unchanged report cannot repeat.
-Ambiguous
-replies, questions, stop signals, approval requests, failed observations and
-stale sessions do not trigger a new handoff. Other handoffs retain the 15-minute delay.
-All paths share the same retry budget. With no hook history, the watcher
-requires the matching handoff to be marked handled and the bound terminal to be working. Otherwise
-an unacknowledged handoff ends the guard. If a requirement
-is blocked, only already active or implemented siblings qualify for an
-independence check. Global gates still stop the Work.
-
-The monitor reports recent successful watcher observations (90 seconds)
-separately from hook receipt (five minutes). Missing observations can
-also mean inactivity. After stopping a coordinator, run
-`anamnesis autopilot watch --session THREAD_ID` from the original coordinator
-once its heartbeat expires. This preserves the original deadline and
-requires the same terminal identities. Guards created before 1.34 lack
-this binding and cannot be reattached with this command.
-
-Before a hold or handoff, the Codex weekly window must be available and
-all reported primary and secondary windows must have more than 30% left.
-These checks limit extra turns. They cannot cap tokens within a running
-turn, cancel an already sent message, recover a crash or guarantee completion.
-Use autopilot off to disarm future checks. Stopping the watcher alone disables
-delivery but does not remove the Stop hook. No Claude timers are changed.
+Follow the [setup guide](AUTOPILOT.md#start-and-monitor) to link a
+thread, check its deadline and choose a terminal. Before a final reply,
+[record independent actions and waits](AUTOPILOT.md#record-the-next-actions).
+See [continuation limits](AUTOPILOT.md#continuation-limits) and
+[troubleshooting](AUTOPILOT.md#troubleshooting) for interrupted sessions.

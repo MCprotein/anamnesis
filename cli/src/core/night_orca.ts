@@ -3,6 +3,8 @@ import { realpathSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { sha256 } from "../util/hash.js";
 
+import { accountHome, nightPath, readNight } from "./night_state.js";
+
 export interface NightTarget {
 	root: string;
 	handle: string;
@@ -109,6 +111,31 @@ function inspect(root: string, handle: string) {
 
 export function bindNightTerminal(root: string, handle: string): NightTarget {
 	return inspect(root, handle).target;
+}
+
+// Reuse only the exact pair explicitly authorized for this session and Work.
+export function recoverNightTerminal(
+	root: string,
+	session: string,
+	work: string,
+) {
+	const prior = readNight(nightPath(session));
+	if (
+		!prior?.terminal ||
+		prior.root !== root ||
+		prior.accountHome !== accountHome() ||
+		prior.work !== work ||
+		(!prior.reason && prior.until > Date.now())
+	)
+		return;
+	if (!prior.binding || prior.pending || prior.expecting !== undefined)
+		throw new Error(
+			"기존 Watch 연결을 안전하게 복구할 수 없습니다. 이전 전달 상태와 --terminal 대상을 확인하세요.",
+		);
+	const target = bindNightTerminal(root, prior.terminal);
+	if (sha256(JSON.stringify(target)) !== prior.binding)
+		throw new Error("Orca identity changed. --terminal 대상을 확인하세요.");
+	return { target, id: prior.id };
 }
 
 export function wakeNightTerminal(

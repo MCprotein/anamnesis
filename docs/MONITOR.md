@@ -1,0 +1,96 @@
+# Terminal monitor
+
+[README](../README.md#terminal-monitor) · [Codex Autopilot](AUTOPILOT.md) · [Hook reference](HOOKS.md#codex-autopilot)
+
+Run `anamnesis monitor` in a second terminal at the project root. No tmux
+or model calls are needed. Use `--project-root PATH` to select another
+project and `--once` for a snapshot. The display refreshes every five seconds.
+
+## Navigate Work
+
+Overview (1) and Work (2/w) show open units. In Work, click a title or
+press Enter to expand or fold its rows in place. Multiple units and evidence
+sections can stay open. Use ↑/↓ or j/k to select rows and n/p to jump between
+units. Esc folds the focused detail or moves up to its parent.
+Each unit starts with unfinished rows. Click its filter directly or use t (all),
+u (unfinished), b (blocked), v (awaiting verification) or g (goals). The six
+status counts include waived tasks and show goals separately.
+Use 3/a/s for the combined agent and shell view, Tab to
+switch views, Page Up/Down to move faster, r to refresh and q to exit.
+In terminals supporting SGR mouse reports, click tabs, work cards or
+requirement rows and use the wheel to navigate. Enter or Space toggles
+details inline. Wide terminals show activity side by side. The plain --once output includes archived work.
+The Work view reads the ledger and optional `monitor.json` goal_ids.
+Verification and estimates exclude goals, waived and blocked tasks.
+The estimate weights verified, implemented, in-progress and pending tasks
+at 1, 0.7, 0.3 and 0. Orca CLI reports task and terminal states separately.
+It can show a limited recent page. Git worktrees are included.
+
+## Usage and local token counts
+
+Run `anamnesis monitor --codex-usage` to add a usage row while the monitor
+is open. It reads the active Codex account's weekly remaining percentage
+via the local Codex app server every three minutes (amber at 50% or less,
+red at 40% or less). Missing weekly data is shown as unknown. No model
+turn, checkpoint, account change or automatic stop is scheduled.
+
+The separate 60-minute totals use cumulative token deltas from local
+Codex rollout files under `$CODEX_HOME/sessions` (default `~/.codex/sessions`).
+They include available subagent logs and cached input once. Attribution
+uses the starting directory and known worktrees. Shared history can span
+accounts. Archived or missing logs are excluded. A partial indicator flags
+detected gaps or unfinished reads. Only complete lines are processed, up to
+256 MiB per refresh. Session metadata and usage counters stay in memory.
+Raw counts do not predict subscription charges. Omit the flag to disable
+both reads.
+
+## Agent and shell activity
+
+For native Codex events, run `anamnesis monitor --codex-hooks` with the
+installed CLI. Review and append its four arrays to the matching events in
+`$CODEX_HOME/hooks.json`, preserving other entries. Review trust in Codex
+and start a new session. Regenerate the entries if Node or the install moves.
+This opt-in collector stores hashed identifiers, timestamps, role or simple
+command names in `~/.anamnesis/monitor`. It never reads transcripts.
+A stop event does not establish resource release. Unpaired starts remain
+visible, including missed stops. Paired records are hidden after a day and
+pruned periodically. The monitor cannot stop agents or terminals.
+
+When no recent unpaired agent start is available, the monitor can also
+show native Codex activity from the local SQLite databases using the
+`sqlite3` CLI. It matches both parent and child directories to the project
+and known worktrees. A shared database can include multiple accounts.
+Recent tool activity or receipt within 90 seconds is an estimate. Sending
+a result does not prove release. Unsupported schemas degrade to unknown
+or hook-only output. The monitor reads agent names, timestamps and event
+metadata locally and does not display message bodies.
+
+Agent and shell rows show start and end times in KST, including the date
+for earlier days. The monitor checks the project hook directory every half
+second alongside its regular refresh. A start alone suggests activity for
+90 seconds, then the end remains unknown. Shell times cover tool calls,
+which can return before a background process exits. Agent times cover a
+response or, for SQLite observations, thread creation and result delivery.
+Missing times, including unavailable Orca terminal timestamps, stay unknown.
+
+## Autopilot status
+
+Check the Work ID and deadline (KST) before interpreting a row. The
+monitor includes linked worktrees for the current account. An active
+guard can still have limited coverage.
+
+| Signal | What it tells you |
+| --- | --- |
+| `AUTOPILOT ON (제한)` | At least one active guard lacks a recent Watch or hook signal. Hook-only operation normally shows this label. |
+| `AUTOPILOT OFF` | No active guard. Look for a recorded reason and Work ID, such as `시간 만료` (expired) or `사용자 중단` (interrupted). |
+| `터미널 지정` | A target was selected for Orca follow-ups. Check Watch separately. |
+| Watch ON | The coordinator successfully observed the target within 90 seconds. |
+| `훅 최근 수신` | A Codex hook arrived within five minutes. An idle session can have no recent hook. |
+| `진행`, `승인`, `대기` | Counts from the Work plan distinguish independent tasks from tasks that need permission or a dependency. |
+
+Watch and hook times show the last recorded signals in KST when available.
+The monitor only observes. Closing it leaves Autopilot running.
+See [troubleshooting](AUTOPILOT.md#troubleshooting) to check a specific
+thread, restore Watch or disarm the guard. The optional activity collector
+above and the [Autopilot hooks](AUTOPILOT.md#install-the-hooks) serve
+different purposes.

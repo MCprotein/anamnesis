@@ -56,6 +56,7 @@ const bar = (v: number) =>
 export type Unit = {
 	id: string;
 	stamp: string;
+	head?: string | null;
 	items: ProjectedRequirement[];
 	title: string;
 	lifecycle: string;
@@ -91,6 +92,7 @@ function works(root: string, cache: Map<string, Unit>) {
 				const p = statusWork({ project_root: root, work_id: id }).projection;
 				unit = {
 					stamp,
+					head: p.ledger_head,
 					items: p.requirements,
 					id,
 					title: p.title || id,
@@ -239,7 +241,7 @@ export async function snapshot(
 		return rows;
 	}
 	return {
-		autopilot: projectAutopilot(roots),
+		autopilot: projectAutopilot(roots, true),
 		...({ speedAt: lastSpeedCheck() } as { speedAt?: number }),
 		...(usage ? { usage } : {}),
 		units: works(root, cache),
@@ -251,14 +253,91 @@ export async function snapshot(
 	};
 }
 export type Snapshot = Awaited<ReturnType<typeof snapshot>>;
+const stopLabels = new Map([
+	["expired", "시간 만료"],
+	["plan_stale_or_stopped", "실행 계획 변경 또는 중단"],
+	["cancelled", "취소됨"],
+	["interrupted", "사용자 중단"],
+	["new_input", "새 입력"],
+	["stop", "응답 종료"],
+	["plan_stale_or_stopped", "계획 변경 또는 중단"],
+	["stop_or_question", "중단 또는 질문"],
+	["hold_limit", "연장 한도"],
+	["retry_limit", "재시도 한도"],
+	["window_ending", "종료 임박"],
+	["scope_changed", "대상 변경"],
+	["work_unavailable", "Work 확인 실패"],
+	["no_verified_progress", "검증 진척 없음"],
+	["token_rate", "토큰 사용량 제한"],
+	["budget_or_expired", "예산 또는 시간 만료"],
+	["delivery_unconfirmed", "전달 미확인"],
+	["work_or_delivery_unavailable", "Work 또는 전달 확인 실패"],
+]);
+export function autopilotMode(s: Snapshot) {
+	const active = s.autopilot.filter((a) => !a.reason);
+	if (!active.length) return "off";
+	return active.some((a) => a.watch === false || a.hook === false)
+		? "limited"
+		: "on";
+}
+function kst(ms: number) {
+	return new Date(ms + 32400000).toISOString().slice(11, 16);
+}
 export function autopilotLabel(s: Snapshot) {
-	const active = s.autopilot;
-	if (!active.length) return "AUTOPILOT OFF";
-	const details = active.map(({ work, until, resume, watch, hook }) => {
-		const end = new Date(until + 32400000).toISOString().slice(11, 16);
-		return `${resume ? "터미널 지정" : "터미널 미지정"}${watch === undefined ? "" : " · Watch " + (watch ? "ON" : "OFF")}${hook === undefined ? "" : " · 훅 " + (hook ? "최근 수신" : "미확인")} · ${end}까지 KST · ${work}`;
-	});
-	return `● AUTOPILOT ON${active.length > 1 ? " (" + active.length + ")" : ""} · ${details.join(" / ")}`;
+	const active = s.autopilot.filter((a) => !a.reason);
+	if (!active.length) {
+		const last = s.autopilot.at(-1);
+		return (
+			"AUTOPILOT OFF" +
+			(last?.reason
+				? " · " +
+					(stopLabels.get(last.reason) ?? clean(last.reason)) +
+					" · " +
+					last.work
+				: "")
+		);
+	}
+	const details = active.map(
+		({
+			work,
+			until,
+			resume,
+			watch,
+			hook,
+			watchAt,
+			hookAt,
+			ready,
+			approval,
+			waiting,
+			planHead,
+		}) => {
+			const parts = [resume ? "터미널 지정" : "터미널 미지정"];
+			if (watch !== undefined)
+				parts.push(
+					"Watch " +
+						(watch ? "ON" : "OFF") +
+						(watchAt !== undefined ? " " + kst(watchAt) : ""),
+				);
+			if (hook !== undefined)
+				parts.push(
+					"훅 " +
+						(hook ? "최근 수신" : "미확인") +
+						(hookAt !== undefined ? " " + kst(hookAt) : ""),
+				);
+			if (
+				planHead &&
+				!s.units.some((u) => u.id === work && u.head === planHead)
+			)
+				parts.push("계획 갱신 필요");
+			else if (ready)
+				parts.push(
+					`진행 ${ready.length} 승인 ${approval?.length ?? 0} 대기 ${waiting?.length ?? 0}`,
+				);
+			parts.push(kst(until) + "까지 KST", work);
+			return parts.join(" · ");
+		},
+	);
+	return `● AUTOPILOT ON${autopilotMode(s) === "limited" ? " (제한)" : ""}${active.length > 1 ? " (" + active.length + ")" : ""} · ${details.join(" / ")}`;
 }
 export function tokenRate(usage: NonNullable<Snapshot["usage"]>, at?: number) {
 	if (

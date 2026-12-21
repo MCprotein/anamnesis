@@ -12,6 +12,12 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+### Added
+
+- Codex Autopilot can record independent active requirements, approval waits and dependency waits with `autopilot plan`. A fresh Work result allows one scoped recheck through the Stop hook or Watch. User stops, budget limits and global gates still take priority.
+- The terminal monitor distinguishes limited coverage, recent hook and Watch activity, planned counts and stop reasons. Explicitly rearming the same Work can recover a previously verified Orca binding.
+- Split [Autopilot](docs/AUTOPILOT.md) and [monitor](docs/MONITOR.md) guides out of the hook reference and README.
+
 ## [1.34.3] — 2026-12-21
 
 ### Fixed

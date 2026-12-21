@@ -25,7 +25,23 @@ const nightSchema = z.object({
 	verifiedAtHold: z.number().int().nonnegative().optional(),
 	progress: z.string(),
 	stalled: z.number().int().nonnegative(),
-	pending: z.object({ digest: z.string(), after: z.number() }).optional(),
+	plan: z
+		.object({
+			head: z.string(),
+			progress: z.string(),
+			ready: z.array(z.string()).min(1).max(64),
+			approval: z.array(z.string()).max(64),
+			waiting: z.array(z.string()).max(64),
+		})
+		.optional(),
+	checkedProgress: z.string().optional(),
+	pending: z
+		.object({
+			digest: z.string(),
+			after: z.number(),
+			planned: z.boolean().optional(),
+		})
+		.optional(),
 	expecting: z.number().optional(),
 	reason: z.string().optional(),
 });
@@ -86,7 +102,7 @@ export function changeNight<T>(
 export const accountHome = () =>
 	sha256(process.env.CODEX_HOME || os.homedir() + "/.codex");
 
-export function projectAutopilot(roots: string[]) {
+export function projectAutopilot(roots: string[], includeStopped = false) {
 	const dir = path.join(os.homedir(), ".anamnesis", "codex-night");
 	const result: {
 		work: string;
@@ -94,6 +110,13 @@ export function projectAutopilot(roots: string[]) {
 		resume: boolean;
 		watch: boolean;
 		hook: boolean;
+		reason?: string;
+		watchAt?: number;
+		hookAt?: number;
+		planHead?: string;
+		ready?: string[];
+		approval?: string[];
+		waiting?: string[];
 	}[] = [];
 	const now = Date.now(),
 		account = accountHome();
@@ -109,8 +132,7 @@ export function projectAutopilot(roots: string[]) {
 			const s = readNight(path.join(dir, file));
 			if (
 				s &&
-				!s.reason &&
-				s.until > now &&
+				(includeStopped || (!s.reason && s.until > now)) &&
 				s.accountHome === account &&
 				roots.includes(s.root)
 			)
@@ -119,6 +141,17 @@ export function projectAutopilot(roots: string[]) {
 					until: s.until,
 					resume: !!s.terminal,
 					...nightHealth(path.join(dir, file), s, now),
+					...(includeStopped
+						? {
+								reason: s.reason ?? (s.until <= now ? "expired" : undefined),
+								watchAt: markerTime(path.join(dir, file), s, "watch"),
+								hookAt: markerTime(path.join(dir, file), s, "hook"),
+								planHead: s.plan?.head,
+								ready: s.plan?.ready,
+								approval: s.plan?.approval,
+								waiting: s.plan?.waiting,
+							}
+						: {}),
 				});
 		} catch {
 			/* One unreadable guard must not break the entire monitor. */
@@ -170,4 +203,12 @@ export function nightHealth(file: string, s: Night, now = Date.now()) {
 		watch: !!s.terminal && recent("watch", 90000),
 		hook: recent("hook", 300000),
 	};
+}
+
+function markerTime(file: string, s: Night, kind: "hook" | "watch") {
+	try {
+		return fs.statSync(file + "." + s.id + "." + kind).mtimeMs;
+	} catch {
+		return undefined;
+	}
 }

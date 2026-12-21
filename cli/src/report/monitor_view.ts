@@ -1,5 +1,6 @@
 import {
 	autopilotLabel,
+	autopilotMode,
 	clean,
 	metrics,
 	type Snapshot,
@@ -491,7 +492,7 @@ export function render(
 		);
 	head.push(
 		row(w, [
-			data.autopilot.length ? green : muted,
+			{ on: green, off: muted, limited: amber }[autopilotMode(data)],
 			" " + autopilotLabel(data),
 			true,
 		]),
