@@ -12,6 +12,8 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+## [1.34.0] — 2026-12-21
+
 ### Fixed
 
 - Keep the native Codex result visible when a late message arrives without further tool activity.
