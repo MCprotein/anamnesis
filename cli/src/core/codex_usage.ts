@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { CodexStdioAppServerTransport } from "./codex_hook_trust.js";
 
-type Cursor = {
+export type Cursor = {
 	ino: number;
 	offset: number;
 	cwd?: string;
@@ -82,6 +82,7 @@ function append(
 				Math.min(buf.length, end - c.offset),
 				c.offset,
 			);
+			if (!n) throw new Error("rollout truncated");
 			const chunk = buf.subarray(0, n);
 			let start = 0;
 			for (let i = chunk.indexOf(10); i !== -1; i = chunk.indexOf(10, start)) {
@@ -150,8 +151,9 @@ function weekly(response: unknown, now: number) {
 export function codexUsage(
 	home = process.env.CODEX_HOME || path.join(os.homedir(), ".codex"),
 	query = rateLimits,
+	cursors = new Map<string, Cursor>(),
+	maxBytes = 256 * 1024 * 1024,
 ) {
-	const cursors = new Map<string, Cursor>();
 	const buf = Buffer.alloc(1024 * 1024);
 	let quota: ReturnType<typeof weekly>,
 		checked = 0,
@@ -167,14 +169,23 @@ export function codexUsage(
 			totalTokens = 0,
 			available = false;
 		const seen = new Set<string>();
-		let budget = 256 * 1024 * 1024;
+		let budget = maxBytes;
+		let backlog = false;
+		let five = 0,
+			fifteen = 0;
 		try {
 			for (const file of files(path.join(home, "sessions"))) {
 				try {
 					const stat = fs.lstatSync(file);
 					if (!stat.isFile() || stat.mtimeMs <= now - hour) continue;
 					let c = cursors.get(file);
-					if (!c || c.ino !== stat.ino || c.offset > stat.size) {
+					if (
+						!c ||
+						c.ino !== stat.ino ||
+						!Number.isSafeInteger(c.offset) ||
+						c.offset < 0 ||
+						c.offset > stat.size
+					) {
 						c = {
 							ino: stat.ino,
 							offset: 0,
@@ -196,6 +207,7 @@ export function codexUsage(
 						);
 						budget -= c.offset - before;
 					}
+					backlog ||= budget <= 0 && c.offset < stat.size;
 					partial ||= c.partial || !c.cwd || c.offset < stat.size;
 					c.events = c.events.filter(([t]) => t > now - hour);
 					const sum = c.events.reduce(
@@ -203,6 +215,11 @@ export function codexUsage(
 						0,
 					);
 					totalTokens += sum;
+					for (const [t, count] of c.events) {
+						if (t > now) continue;
+						if (t > now - 900000) fifteen += count;
+						if (t > now - 300000) five += count;
+					}
 					const cwd = c.cwd;
 					if (
 						cwd &&
@@ -221,6 +238,9 @@ export function codexUsage(
 		}
 		for (const key of cursors.keys()) if (!seen.has(key)) cursors.delete(key);
 		return {
+			backlog,
+			five,
+			fifteen,
 			weeklyRemaining: quota?.remaining,
 			updatedAt: checked,
 			projectTokens,
@@ -231,6 +251,8 @@ export function codexUsage(
 	};
 }
 export interface Usage {
+	five?: number;
+	fifteen?: number;
 	weeklyRemaining?: number;
 	updatedAt: number;
 	projectTokens: number;

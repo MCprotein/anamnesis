@@ -1,7 +1,7 @@
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { sha256 } from "../util/hash.js";
 
@@ -36,9 +36,18 @@ export function nightPath(session: string) {
 export function readNight(file: string): Night | undefined {
 	if (!fs.existsSync(file)) return;
 	const s = nightSchema.parse(JSON.parse(fs.readFileSync(file, "utf8")));
-	if (!s.reason && fs.existsSync(file + "." + s.id + ".cancel"))
+	if (
+		!s.reason &&
+		(fs.existsSync(file + ".off") ||
+			fs.existsSync(file + "." + s.id + ".cancel"))
+	)
 		s.reason = "cancelled";
 	return s;
+}
+// Persist opt-out even before the first Stop or during a concurrent arm.
+export function disableNight(file: string) {
+	fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+	fs.writeFileSync(file + ".off", "", { flag: "a", mode: 0o600 });
 }
 export function cancelNight(file: string, id: string) {
 	fs.writeFileSync(file + "." + id + ".cancel", "", { mode: 0o600 });
@@ -97,4 +106,19 @@ export function projectAutopilot(roots: string[]) {
 		}
 	}
 	return result.sort((a, b) => a.until - b.until);
+}
+
+export function isWorkCommand(input?: { command?: unknown; cmd?: unknown }) {
+	const command = input?.command ?? input?.cmd;
+	if (typeof command !== "string") return false;
+	// Match only a direct invocation, never snippets embedded in scripts or heredocs.
+	const direct = command
+		.trimStart()
+		.replace(
+			/^(?:[A-Za-z_]\w*=(?:[^\s;&|'"<>]+|"[^"\n]*"|'[^'\n]*')\s+)*/u,
+			"",
+		);
+	return /^(?:(?:[^\s;&|'"<>]*\/)?anamnesis|"[^"\n]*\/anamnesis"|'[^'\n]*\/anamnesis')\s+work(?:\s|$)/u.test(
+		direct,
+	);
 }

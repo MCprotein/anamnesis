@@ -481,6 +481,17 @@ export function render(
 				],
 				[usage.partial ? amber : muted, usage.partial ? " · 부분 집계" : ""],
 				[
+					white,
+					usage.available !== false &&
+					usage.five !== undefined &&
+					usage.fifteen !== undefined
+						? " · 분당(5분/15분) " +
+							Math.round(usage.five / 5).toLocaleString("en-US") +
+							" / " +
+							Math.round(usage.fifteen / 15).toLocaleString("en-US")
+						: "",
+				],
+				[
 					muted,
 					" · 한도 조회 " +
 						clock(new Date(usage.updatedAt).toISOString()).slice(11, 19) +

@@ -1,16 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { CodexStdioAppServerTransport } from "../core/codex_hook_trust.js";
-import {
-	runNightHook,
-	armNight,
-	handleNight,
-	decideStop,
-} from "./checkpoint_night.js";
-import { runAutopilot } from "../dispatch/autopilot.js";
-import { projectAutopilot, nightPath, readNight } from "../core/night_state.js";
-import { vi, afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import YAML from "yaml";
 import {
 	briefingPendingPath,
@@ -21,8 +12,11 @@ import {
 } from "../core/checkpoint_state.js";
 import { claudeProjectSlug } from "../core/checkpoint_transcript_locate.js";
 import { waitLockPath } from "../core/checkpoint_wait_lock.js";
+import { CodexStdioAppServerTransport } from "../core/codex_hook_trust.js";
+import { nightPath, projectAutopilot, readNight } from "../core/night_state.js";
 import { newWorkCursor, writeWorkCursorAtomic } from "../core/work_cursor.js";
 import { resolveWorkStateRoot } from "../core/work_storage.js";
+import { runAutopilot } from "../dispatch/autopilot.js";
 import {
 	CheckpointWaitStatus,
 	pauseCheckpoint,
@@ -43,6 +37,12 @@ import {
 	handleCheckpointPostToolBatch,
 	handleCheckpointStop,
 } from "./checkpoint_hook.js";
+import {
+	armNight,
+	decideStop,
+	handleNight,
+	runNightHook,
+} from "./checkpoint_night.js";
 import {
 	CHECKPOINT_LOCATED_LINE,
 	CHECKPOINT_NO_END_RECORD_LINE,
@@ -1604,6 +1604,74 @@ describe("checkpoint input budget", () => {
 });
 
 describe("Codex night mode", () => {
+	function autoFixture() {
+		vi.stubEnv("HOME", tempDir("night-auto-"));
+		const root = fs.realpathSync(fixture(null).root);
+		const session = "auto-session";
+		const event = {
+			session_id: session,
+			cwd: root,
+			hook_event_name: "PostToolUse",
+			tool_input: { command: "anamnesis work switch --work wu_checkpoint" },
+		};
+		return { root, session, event, file: nightPath(session) };
+	}
+	it("arms only linked main Work on Work activity and preserves expiry", async () => {
+		const { root, session, event, file } = autoFixture();
+		await runNightHook(event);
+		expect(readNight(file)).toBeUndefined();
+		linkWork(root, session, "codex");
+		await runNightHook({ ...event, agent_id: "child" });
+		for (const cmd of [
+			"git status",
+			"false && anamnesis work status",
+			"cat <<EOF\nanamnesis work status\nEOF",
+		])
+			await runNightHook({ ...event, tool_input: { cmd } });
+		await runNightHook({
+			...event,
+			tool_input: { cmd: "echo anamnesis work switch" },
+		});
+		await runNightHook({
+			...event,
+			hook_event_name: "Stop",
+			turn_id: "turn",
+			last_assistant_message: "progress",
+		});
+		expect(readNight(file)).toBeUndefined();
+		await runNightHook(event);
+		const state = readNight(file)!;
+		expect(state).toMatchObject({
+			work: "wu_checkpoint",
+			root,
+			holds: 0,
+			wakes: 0,
+		});
+		expect(state.terminal).toBeUndefined();
+		fs.writeFileSync(file, JSON.stringify({ ...state, until: 1 }));
+		await runNightHook(event);
+		expect(readNight(file)).toMatchObject({ id: state.id, until: 1 });
+	});
+	it.each([
+		"off",
+		"Interrupt",
+	])("respects %s before the first automatic arm", async (action) => {
+		const { root, session, event, file } = autoFixture();
+		linkWork(root, session, "codex");
+		vi.spyOn(console, "log").mockImplementation(() => {});
+		if (action === "off")
+			expect(
+				await runAutopilot({
+					positional: ["off"],
+					flags: { session, "project-root": root },
+				}),
+			).toBe(0);
+		else await runNightHook({ ...event, hook_event_name: action });
+		await runNightHook(event);
+		expect(readNight(file)).toBeUndefined();
+		armNight(root, session, "wu_checkpoint", "PT1H");
+		expect(readNight(file)?.reason).toBeUndefined();
+	});
 	it("controls the linked Work with Autopilot and shares cancellation with legacy hooks", async () => {
 		vi.stubEnv("HOME", tempDir("autopilot-"));
 		const root = fs.realpathSync(fixture(null).root);
@@ -1635,6 +1703,7 @@ describe("Codex night mode", () => {
 	});
 	function start() {
 		vi.stubEnv("HOME", tempDir("night-home-"));
+		vi.stubEnv("CODEX_HOME", tempDir("night-account-"));
 		const root = fs.realpathSync(fixture(null).root);
 		const session = "session-1";
 		linkWork(root, session, "codex");
@@ -1650,6 +1719,30 @@ describe("Codex night mode", () => {
 		const state = armNight(root, session, "wu_checkpoint", "PT8H", "term_1");
 		return { ev, state, file: nightPath(session) };
 	}
+	it("suppresses Stop before a quota request during a local burst", async () => {
+		const { ev, file } = start();
+		vi.stubEnv("ORCA_TERMINAL_HANDLE", "term_1");
+		const dir = path.join(process.env.CODEX_HOME!, "sessions");
+		fs.mkdirSync(dir);
+		fs.writeFileSync(
+			path.join(dir, "rollout-local.jsonl"),
+			JSON.stringify({
+				type: "event_msg",
+				timestamp: new Date(),
+				payload: {
+					type: "token_count",
+					info: { total_token_usage: { total_tokens: 15000000 } },
+				},
+			}) + "\n",
+		);
+		const query = vi.spyOn(
+			CodexStdioAppServerTransport.prototype,
+			"readRateLimits",
+		);
+		expect(await runNightHook(ev)).toBeUndefined();
+		expect(query).not.toHaveBeenCalled();
+		expect(readNight(file)?.reason).toBe("token_rate");
+	});
 	it("holds once and only queues a deliberate handoff, bounded by progress", () => {
 		const { ev, file } = start();
 		expect(handleNight(ev, "term_1")?.decision).toBe("block");

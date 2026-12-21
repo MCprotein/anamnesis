@@ -674,17 +674,53 @@ hours by default. Without an Orca coordinator it only checks turn end.
 thread. The monitor shows active guards for this account and project,
 including linked worktrees, with their mode, expiry (KST) and Work ID.
 
-This is off by default. Install the command groups printed by
+Install the command groups printed by
 `anamnesis autopilot hooks` in the user's Codex hooks configuration,
 preserving other groups. Review and trust those commands and open a new session.
-Regenerate after moving the installation. Do not commit machine paths.
+Regenerate after moving the installation. Upgrade older registrations to include
+`PostToolUse`. Do not commit machine paths.
+
+With the hooks enabled, a direct `anamnesis work` invocation in a main
+Codex session starts an eight-hour guard by default if a matching cursor
+already links an actionable Work. A shell script, compound command, or
+unlinked session can miss this trigger. The hook never picks a Work by
+recency. Use `autopilot off` to opt out even before the first invocation.
+Cancellation, expiry and interruption require an explicit `autopilot on`
+to start again in the same thread. To switch an existing guard to an Orca
+coordinator, turn it off first and then use the coordinator command below.
+
+### Token speed checkpoint
+
+An active guard checks locally on tool completion and before additional
+turns. Sessions sharing a Codex sessions directory reuse one sample for
+60 seconds. The first pass reads up to 256 MiB. Subsequent passes read
+appended rollout data. Private files under `~/.anamnesis/codex-speed`
+contain local file paths, working directories, offsets, timestamps and token
+counts. No prompts or command output are saved there. Local totals include
+cached input and other sessions sharing the directory, including subagents.
+They are not account billing units.
+
+- 5 million tokens in 5 minutes, 15 million in 15 minutes or 60 million
+  in 60 minutes triggers a short instruction on the existing tool result
+  to combine reads and avoid redundant polling. No new model request is
+  scheduled. The warning resets after a complete low sample below 4 million
+  in 5 minutes. An escalation can notify again after a minute.
+- 15 million in 5 minutes or 30 million in 15 minutes prevents a Stop
+  extension or an Orca retry. An unread backlog at the byte cap also
+  prevents extension. The guard ends with `token_rate`. An in-flight turn
+  continues. These are local heuristics. Missing usage files can hide
+  bursts. The separate subscription check still applies.
+- `monitor --codex-usage` shows 5- and 15-minute averages in tokens/minute.
+  No tool events means no in-turn checks. No compaction settings change.
+
+### Start and monitor
 
 1. In the target project, start a Codex turn with the authorized scope and
    completion criteria. Select one open Work with actionable requirements.
    The guard checks the Codex cursor and its client session reference.
    If missing, the command prints the corresponding `work switch` command.
    Check the intended Work before switching.
-2. For a single end-of-turn check, run inside that turn
+2. To arm a guard manually when it is not active, run inside that turn
    `anamnesis autopilot on --work WORK_ID --for PT8H`.
    The session defaults to CODEX_THREAD_ID.
 3. For bounded follow-up turns **instead**, run the following from another

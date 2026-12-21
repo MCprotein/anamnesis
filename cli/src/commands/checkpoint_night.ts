@@ -1,27 +1,30 @@
-import fs from "node:fs";
 import { randomUUID } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
+import { speedLimited } from "../core/checkpoint_speed.js";
+import { readCheckpointSessionState } from "../core/checkpoint_state.js";
+import { CodexStdioAppServerTransport } from "../core/codex_hook_trust.js";
+import { bindNightTerminal, wakeNightTerminal } from "../core/night_orca.js";
 import {
 	accountHome,
-	changeNight,
 	cancelNight,
+	changeNight,
+	disableNight,
+	isWorkCommand,
+	type Night,
 	nightPath,
 	readNight,
-	type Night,
 } from "../core/night_state.js";
-import { bindNightTerminal, wakeNightTerminal } from "../core/night_orca.js";
 import { readWorkCursor } from "../core/work_cursor.js";
-import { resolveWorkStateRoot } from "../core/work_storage.js";
 import { readWorkLedger } from "../core/work_ledger.js";
 import { foldWorkProjection } from "../core/work_projection.js";
 import { parseIsoDurationMilliseconds } from "../core/work_reconciliation.js";
-import { readCheckpointSessionState } from "../core/checkpoint_state.js";
+import { resolveWorkStateRoot } from "../core/work_storage.js";
 import { sha256 } from "../util/hash.js";
-import { workLocations, assertSafeId } from "./work_command_input.js";
+import { sessionStateFor, stopWorkReason } from "./checkpoint_hook.js";
+import { assertSafeId, workLocations } from "./work_command_input.js";
 import { deriveWorkHookCursorId } from "./work_hook.js";
-import { stopWorkReason, sessionStateFor } from "./checkpoint_hook.js";
-import { CodexStdioAppServerTransport } from "../core/codex_hook_trust.js";
-import os from "node:os";
 
 const MAX_HOLDS = 5,
 	MAX_WAKES = 4;
@@ -90,6 +93,7 @@ export function armNight(
 	work: string,
 	duration: string,
 	terminal?: string,
+	automatic = false,
 ) {
 	assertSafeId(work, "work");
 	assertSafeId(session, "session");
@@ -109,11 +113,17 @@ export function armNight(
 		progress,
 		stalled: 0,
 	};
-	return changeNight(nightPath(session), (old) => {
+	const file = nightPath(session);
+	return changeNight(file, (old) => {
+		if (automatic && (old || fs.existsSync(file + ".off")))
+			throw new Error("Autopilot already configured");
+		if (old && (old.root !== root || old.accountHome !== accountHome()))
+			throw new Error("Autopilot scope changed");
 		if (old && !old.reason && old.until > Date.now())
 			throw new Error(
 				"Autopilot already active; use anamnesis autopilot off first",
 			);
+		if (!automatic) fs.rmSync(file + ".off", { force: true });
 		return [state, state];
 	});
 }
@@ -134,6 +144,8 @@ export interface NightEvent {
 	stop_hook_active?: boolean;
 	last_assistant_message?: string;
 	agent_id?: string;
+	agent_type?: string;
+	tool_input?: { command?: unknown; cmd?: unknown };
 	prompt?: string;
 }
 const waiting =
@@ -186,7 +198,7 @@ export function handleNight(
 	ev: NightEvent,
 	terminal = process.env.ORCA_TERMINAL_HANDLE,
 ) {
-	if (!ev.session_id || ev.agent_id) return;
+	if (!ev.session_id || ev.agent_id || ev.agent_type) return;
 	const file = nightPath(ev.session_id);
 	if (!fs.existsSync(file)) return;
 	const before = readNight(file);
@@ -235,11 +247,49 @@ export function handleNight(
 	}
 }
 export async function runNightHook(ev: NightEvent) {
+	if (!ev.session_id || ev.agent_id || ev.agent_type) return;
 	const file = nightPath(ev.session_id);
 	const before = readNight(file);
-	if (!before || before.reason) return;
+	if (!before) {
+		if (fs.existsSync(file + ".off")) return;
+		if (ev.hook_event_name === "Interrupt") {
+			disableNight(file);
+			return;
+		}
+		if (
+			ev.hook_event_name !== "PostToolUse" ||
+			!ev.cwd ||
+			!isWorkCommand(ev.tool_input)
+		)
+			return;
+		try {
+			const root = fs.realpathSync(ev.cwd);
+			armNight(
+				root,
+				ev.session_id,
+				linkedWork(root, ev.session_id),
+				"PT8H",
+				undefined,
+				true,
+			);
+		} catch {
+			/* Unlinked, paused, blocked or concurrently armed Work. */
+		}
+		return;
+	}
+	if (ev.hook_event_name === "PostToolUse") return;
+	if (before.reason) return;
 	const result = handleNight(ev);
 	if (!result) return;
+	if (await speedLimited()) {
+		changeNight(file, (current) => {
+			if (!current) throw new Error("night missing");
+			if (current.id === before.id && !current.reason)
+				current.reason = "token_rate";
+			return [current, undefined];
+		});
+		return;
+	}
 	if (!(await quotaSafe())) {
 		cancelNight(file, before.id);
 		return;
@@ -310,7 +360,8 @@ export async function runNight(
 			await delay(Math.min(30000, s.until - Date.now()));
 			continue;
 		}
-		const safe = await quotaSafe();
+		const rapid = await speedLimited();
+		const safe = !rapid && (await quotaSafe());
 		const reservation = changeNight<{ digest: string; message: string } | null>(
 			file,
 			(current) => {
@@ -327,7 +378,7 @@ export async function runNight(
 					Date.now() >= current.until ||
 					Date.now() - current.pending.after > 120000
 				)
-					current.reason = "budget_or_expired";
+					current.reason = rapid ? "token_rate" : "budget_or_expired";
 				else {
 					try {
 						nightWork(root, session, work);

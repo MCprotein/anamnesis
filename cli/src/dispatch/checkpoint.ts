@@ -1,6 +1,5 @@
-import { fileURLToPath } from "node:url";
-import { cancelNight, nightPath, readNight } from "../core/night_state.js";
 import * as fs from "node:fs";
+import { fileURLToPath } from "node:url";
 import { optionalWorkFlag, type ParsedArgs } from "../cli/args.js";
 import { writeStdoutFully } from "../cli/stdout.js";
 import { workHookClient, workTimestamp } from "../cli/work_input.js";
@@ -17,6 +16,7 @@ import {
 	handleCheckpointStop,
 } from "../commands/checkpoint_hook.js";
 import { checkpointStats } from "../commands/checkpoint_stats.js";
+import { disableNight, nightPath, readNight } from "../core/night_state.js";
 
 export const CheckpointSubcommand = {
 	Night: "night",
@@ -64,20 +64,22 @@ export async function runCheckpoint({
 				JSON.stringify(
 					{
 						hooks: Object.fromEntries(
-							["Stop", "Interrupt", "UserPromptSubmit"].map((name) => [
-								name,
-								[
-									{
-										hooks: [
-											{
-												type: "command",
-												command,
-												timeout: name === "Stop" ? 8 : 3,
-											},
-										],
-									},
+							["Stop", "Interrupt", "UserPromptSubmit", "PostToolUse"].map(
+								(name) => [
+									name,
+									[
+										{
+											hooks: [
+												{
+													type: "command",
+													command,
+													timeout: name === "Stop" ? 8 : 3,
+												},
+											],
+										},
+									],
 								],
-							]),
+							),
 						),
 					},
 					null,
@@ -112,17 +114,20 @@ export async function runCheckpoint({
 					optionalWorkFlag(flags, "terminal"),
 				);
 			} else {
-				if (sub === CheckpointSubcommand.NightOff && fs.existsSync(file)) {
-					const current = readNight(file);
-					if (current) cancelNight(file, current.id);
-				}
+				if (sub === CheckpointSubcommand.NightOff) disableNight(file);
 				const s = readNight(file);
 				console.log(
 					JSON.stringify({
 						active: !!s && !s.reason && Date.now() < s.until,
 						work: s?.work,
 						until: s ? new Date(s.until).toISOString() : null,
-						reason: s?.reason,
+						reason:
+							s?.reason ??
+							(fs.existsSync(file + ".off")
+								? "cancelled"
+								: s && Date.now() >= s.until
+									? "expired"
+									: undefined),
 						holds: s?.holds,
 						wakes: s?.wakes,
 						next: s?.pending?.after,
