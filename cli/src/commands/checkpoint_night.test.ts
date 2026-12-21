@@ -15,7 +15,6 @@ import {
 import {
 	armNight,
 	attachNightTerminal,
-	setNightPlan,
 	decideStop,
 	extensionEvidence,
 	extensionProgress,
@@ -24,6 +23,7 @@ import {
 	recoveryIntent,
 	recoveryObserver,
 	runNightHook,
+	setNightPlan,
 } from "./checkpoint_night.js";
 import { transitionWork } from "./work.js";
 
@@ -181,6 +181,127 @@ describe("Codex night mode", () => {
 		};
 		return { ev, state, file, flags, planned, live };
 	}
+	it("derives a single guarded recheck from new evidence without a lead plan", () => {
+		const { state, live, ev } = preparePlan(),
+			now = Date.now();
+		const report = "검증 대기 1건, 진행 중 2건입니다.\n[night:stop]";
+		const extra = (id: string) => ({ ...live.requirements[0], id });
+		const partial = {
+			...live,
+			requirements: [
+				...live.requirements,
+				extra("req_b"),
+				extra("req_c"),
+				{ ...extra("req_d"), status: "pending" as const },
+			],
+		};
+		const message = "req_b 승인 대기\nreq_c 의존 대기\n" + report;
+		queueRecovery(state, message, now, live.progress, 0, partial);
+		expect(state.plan).toMatchObject({
+			inferred: true,
+			ready: ["req_a"],
+			approval: ["req_b"],
+			waiting: ["req_c"],
+		});
+		expect(state.pending).toMatchObject({ planned: true, after: now + 60000 });
+		const stop = { ...ev, last_assistant_message: message };
+		expect(
+			decideStop(state, stop, live.progress, now, 0, partial)?.reason,
+		).toContain("재확인 후보: req_a.");
+		expect(state.pending).toBeUndefined();
+		expect(
+			decideStop(state, stop, live.progress, now, 0, partial),
+		).toBeUndefined();
+		expect(state.reason).toBe("no_verified_progress");
+	});
+	it("allows only the first promised next step at an unchanged baseline", () => {
+		const { state, live, ev } = preparePlan(),
+			now = Date.now();
+		const snapshot = {
+			...live,
+			progress: state.progress,
+			evidence: state.evidence!,
+		};
+		const msg = "지금 화면 차이를 확인하겠습니다.";
+		for (const text of [
+			"선행 작업이 끝나면 확인하겠습니다.",
+			"요청 범위를 축소했습니다. 다음에 확인하겠습니다.",
+			"지금은 보류하고 나중에 확인하겠습니다.",
+		]) {
+			const blocked = { ...state };
+			queueRecovery(blocked, text, now, state.progress, 0, snapshot);
+			expect(blocked.pending).toBeUndefined();
+			expect(
+				decideStop(
+					{ ...state },
+					{ ...ev, last_assistant_message: text },
+					state.progress,
+					now,
+					0,
+					snapshot,
+				),
+			).toBeUndefined();
+		}
+		const next = { ...state };
+		queueRecovery(next, msg, now, state.progress, 0, snapshot);
+		expect(next.plan?.initial).toBe(true);
+		expect(next.pending?.planned).toBe(true);
+		expect(
+			decideStop(
+				next,
+				{ ...ev, last_assistant_message: msg },
+				state.progress,
+				now,
+				0,
+				snapshot,
+			)?.decision,
+		).toBe("block");
+		for (const test of [
+			{ ...state, wakes: 1 },
+			{ ...state, holds: 1 },
+			{ ...state, checkedProgress: state.progress },
+		]) {
+			queueRecovery(test, msg, now, state.progress, 0, snapshot);
+			expect(test.pending).toBeUndefined();
+		}
+	});
+	it("does not infer permission from a stop, approval, stale evidence or an empty candidate set", () => {
+		const { state, live, ev } = preparePlan(),
+			now = Date.now();
+		for (const msg of [
+			"요청대로 멈췄습니다. 검증이 남아 있습니다.",
+			"전체 승인 대기",
+			"배포할까요?",
+			"작업 범위 변경",
+			"작업 범위를 변경했습니다.",
+			"요청대로 여기서 마치겠습니다.",
+			"- req_a 의존 대기\n[night:stop]",
+			"한도 초과",
+			"req_a 승인 대기\n[night:stop]",
+		]) {
+			const next = { ...state };
+			queueRecovery(next, msg, now, live.progress, 0, live);
+			expect(next.pending).toBeUndefined();
+			expect(
+				decideStop(
+					{ ...state },
+					{ ...ev, last_assistant_message: msg },
+					live.progress,
+					now,
+					0,
+					live,
+				),
+			).toBeUndefined();
+		}
+		for (const snapshot of [
+			{ ...live, requirements: [] },
+			{ ...live, evidence: state.evidence! },
+		]) {
+			const next = { ...state };
+			queueRecovery(next, "진척 보고", now, live.progress, 0, snapshot);
+			expect(next.pending).toBeUndefined();
+		}
+	});
 	it("rechecks only explicitly independent active work once after a model stop", async () => {
 		const { ev, file, flags } = preparePlan();
 		vi.spyOn(speed, "speedLimited").mockResolvedValue(false);

@@ -1,9 +1,8 @@
-import { optionalWorkFlag } from "../cli/args.js";
-import { executionPlan, planPrompt, planReminder } from "../core/night_plan.js";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
+import { optionalWorkFlag } from "../cli/args.js";
 import {
 	sampleSpeed,
 	seniorReminder,
@@ -13,11 +12,12 @@ import { readCheckpointSessionState } from "../core/checkpoint_state.js";
 import { CodexStdioAppServerTransport } from "../core/codex_hook_trust.js";
 import {
 	bindNightTerminal,
-	recoverNightTerminal,
 	handledHandoff,
 	observeNightTerminal,
+	recoverNightTerminal,
 	wakeNightTerminal,
 } from "../core/night_orca.js";
+import { executionPlan, planPrompt, planReminder } from "../core/night_plan.js";
 import {
 	accountHome,
 	cancelNight,
@@ -318,6 +318,82 @@ export function setNightPlan(flags: Record<string, string | boolean>) {
 	});
 }
 
+// A report can precede the first artifact. Spend at most the first attempt
+// on an explicit next step at the unchanged baseline, never on a stop marker.
+function initialCheck(s: Night, live: Snapshot) {
+	return (
+		s.holds === 0 &&
+		s.wakes === 0 &&
+		s.stalled === 0 &&
+		!s.checkedProgress &&
+		s.progress === live.progress &&
+		s.verifiedHigh === live.verified
+	);
+}
+function eligiblePlan(s: Night, live: Snapshot) {
+	return (
+		extensionProgress(s, live) || (s.plan?.initial && initialCheck(s, live))
+	);
+}
+
+// The ledger supplies candidates, never authorization. Keep explicit plans
+// authoritative, including stale ones, and share the same delivery checks.
+function inferPlan(s: Night, message: string, live?: Snapshot) {
+	if (
+		s.plan ||
+		/(?:^|\n)\[night:continue\]$/u.test(message) ||
+		s.pending ||
+		s.expecting ||
+		!live ||
+		s.checkedProgress === live.progress
+	)
+		return;
+	const initial = !extensionProgress(s, live);
+	if (
+		initial &&
+		!(
+			initialCheck(s, live) &&
+			/(?:^|[.\n]\s*)(?:지금|바로|즉시|이어서) [^\n.!?]{0,100}(?:확인|검증|진행|이어가|점검|계속|재개|수정)(?:하|해 보|해보)?겠습니다[.!]?$/u.test(
+				message,
+			) &&
+			!message.includes("[night:stop]")
+		)
+	)
+		return;
+	const ready: string[] = [],
+		approval: string[] = [],
+		waitingIds: string[] = [];
+	const labels = new Set(message.split("\n").map((line) => line.trim()));
+	for (const r of live.requirements) {
+		if (!/^[a-zA-Z0-9_.-]{1,128}$/.test(r.id)) return;
+		if (labels.has(r.id + " 승인 대기")) approval.push(r.id);
+		else if (labels.has(r.id + " 의존 대기")) waitingIds.push(r.id);
+		else if (
+			r.status === "in_progress" ||
+			r.status === "implemented_unverified"
+		)
+			ready.push(r.id);
+	}
+	if (!ready.length || approval.length > 64 || waitingIds.length > 64) return;
+	const plan = {
+		inferred: true,
+		initial,
+		head: live.head,
+		progress: live.progress,
+		ready: ready.slice(0, 64),
+		approval,
+		waiting: waitingIds,
+	};
+	s.plan = plan;
+}
+
+function halted(message: string) {
+	const body = message.replace(/(?:^|\n)\[night:stop\]$/u, "");
+	return /중단|중지|멈|그만|보류|취소|정지|하지\s*(?:마|말)|진행하지|여기까지|종료 요청|한도 초과|(?:전체|모두|모든 작업|전부)\s*(?:완료|대기|종료)|작업을 종료|작업 종료|범위(?:를|가)?\s*(?:변경|바꿔|바꾸|바뀌|축소|조정|확대)|(?:되면|나면|하면|받으면|경우에|다음에|나중에|이후에|끝난 뒤|완료 후|통과 후|필요 시|보류)|(?:승인|허락|동의|권한|응답)\s*(?:후|필요|요청)|여기서\s*(?:마치|마무리|끝)|요청대로\s*(?:종료|마치)|진행 금지|\b(stop|cancel|pause|interrupt|halt|abort|quit|suspend|do not|don.t|completed all)\w*\b/iu.test(
+		body,
+	);
+}
+
 // A final model marker is not a user cancellation. Only a fresh, scoped
 // declaration can supersede it. Unknown authority or a new question wins.
 function plannedRecheck(s: Night, message: string, live?: Snapshot) {
@@ -328,7 +404,7 @@ function plannedRecheck(s: Night, message: string, live?: Snapshot) {
 		plan.head !== live.head ||
 		plan.progress !== live.progress ||
 		s.checkedProgress === live.progress ||
-		!extensionProgress(s, live)
+		!eligiblePlan(s, live)
 	)
 		return false;
 	// Only exact per-item labels can qualify an approval or dependency wait.
@@ -344,7 +420,9 @@ function plannedRecheck(s: Night, message: string, live?: Snapshot) {
 		.trim();
 	return (
 		!!message &&
+		!halted(message) &&
 		!waiting.test(body) &&
+		!/의존\s*대기/u.test(body) &&
 		!needsAnswer(body) &&
 		!/중단|중지|멈|정지|종료 요청|사용자|결정|확인 필요|진행하지|하지 않|불가|없습니다|해주세요|주세요|주십시오|그만|취소|보류|한도|허락|승인|동의|권한|답변 필요|전체 대기|응답 대기|입력 대기|기다|차단|진행 불가|하지 마|요청하신 대로 종료|\b(stop|cancel|pause|blocked|waiting|interrupt|approval|permission|limit|halt|hold|abort|quit|cease|suspend|refuse|cannot|denied|confirmation|input)\w*\b/iu.test(
 			body,
@@ -361,6 +439,7 @@ export function decideStop(
 	live?: Snapshot,
 ) {
 	const message = ev.last_assistant_message?.trim();
+	if (message && ev.turn_id) inferPlan(s, message, live);
 	if (s.plan) {
 		if (!message || !ev.turn_id || !plannedRecheck(s, message, live)) {
 			s.reason = "plan_stale_or_stopped";
@@ -395,6 +474,8 @@ export function decideStop(
 	if (
 		!message ||
 		!ev.turn_id ||
+		halted(message) ||
+		/의존\s*대기/u.test(message) ||
 		needsAnswer(message) ||
 		(continueQuestion.test(message) && !recoveryIntent(message)) ||
 		waiting.test(message)
@@ -430,7 +511,7 @@ export function decideStop(
 		verified !== undefined &&
 		recoveryIntent(message)
 	) {
-		queueRecovery(s, message, now, progress, verified);
+		queueRecovery(s, message, now, progress, verified, live);
 		return;
 	}
 	if (!s.terminal || s.turn !== turn || !handoff) {
@@ -740,6 +821,7 @@ export function queueRecovery(
 	verified: number,
 	live?: Snapshot,
 ) {
+	inferPlan(s, message, live);
 	const planned = plannedRecheck(s, message, live);
 	if (s.plan && !planned) {
 		s.reason = "plan_stale_or_stopped";
@@ -749,7 +831,12 @@ export function queueRecovery(
 		s.reason = "no_verified_progress";
 		return;
 	}
-	if (!planned && !recoveryIntent(message)) {
+	if (
+		!planned &&
+		(halted(message) ||
+			/의존\s*대기/u.test(message) ||
+			!recoveryIntent(message))
+	) {
 		s.reason = "stop_or_question";
 		return;
 	}
@@ -770,7 +857,7 @@ export function queueRecovery(
 		s.reason = "no_verified_progress";
 		return;
 	}
-	s.stalled = progress === s.progress ? s.stalled + 1 : 0;
+	if (!s.plan?.initial) s.stalled = progress === s.progress ? s.stalled + 1 : 0;
 	if (s.stalled >= 2 || s.wakes >= MAX_WAKES) {
 		s.reason = "retry_limit";
 		return;
@@ -1011,7 +1098,7 @@ export async function watchNight(
 						(!current.plan ||
 							current.plan.head !== live.head ||
 							current.plan.progress !== live.progress ||
-							!extensionProgress(current, live) ||
+							!eligiblePlan(current, live) ||
 							current.checkedProgress === live.progress)
 					)
 						throw new Error("Stale execution plan");
@@ -1021,6 +1108,7 @@ export async function watchNight(
 							: nightPrompt(current);
 					const head = planned ? live.head : undefined;
 					if (planned) {
+						if (current.plan?.initial) current.stalled++;
 						current.checkedProgress = live.progress;
 						current.plan = undefined;
 					}

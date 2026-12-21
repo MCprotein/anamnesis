@@ -55,6 +55,24 @@ Inside the target turn, omit `--session`. Open the
 [terminal monitor](MONITOR.md#autopilot-status) to check the Work,
 deadline, watcher and hook receipt.
 
+## Automatic recheck
+
+After a new passing test, artifact, verified item or resolved blocker,
+the Stop hook and Watch can derive up to 64 candidates from the linked
+Work when no plan exists. Only active and implemented-but-unverified
+items qualify. Standalone lines such as `r3 승인 대기` and `r4 의존 대기`
+exclude those items. A final model marker alone cannot cancel this check.
+The lead must verify the current request, permissions, dependencies and
+existing workers before continuing. The ledger cannot prove authorization.
+
+Before the first result, a Korean reply ending with a concrete commitment such as `지금 화면 차이를 확인하겠습니다.` can trigger one initial check at the unchanged starting state. It requires zero prior holds and wakes, and cannot override a stop marker or rate limit.
+
+The check consumes the same progress once. An explicit plan takes priority,
+including its expiry and stale-head checks. A global stop, decision request,
+quota or time limit still blocks recovery. Without prompt hooks, Watch can
+only see the final reply and Work changes. Use `anamnesis autopilot off`
+for a definitive stop. Keep hooks enabled to detect changes of scope.
+
 ## Record the next actions
 
 After updating Work and before replying, the lead can declare which
@@ -111,7 +129,7 @@ questions during delivery stop the guard. No other Work is selected.
 
 When a Stop event is missing, the coordinator can also queue a handoff after
 observing the same terminal move from working to done with a changed reply.
-It requires a standalone continuation marker or both new verified progress
+Outside the automatic or explicit plan check, it requires a standalone continuation marker or both new verified progress
 and a direct Korean closing statement of intent to continue. A Korean report
 ending with an explicit remaining task or a simple “계속 진행할까요?” can
 also resume after one minute if requirement status or evidence changed

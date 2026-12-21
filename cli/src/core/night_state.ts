@@ -29,6 +29,8 @@ const nightSchema = z.object({
 		.object({
 			head: z.string(),
 			progress: z.string(),
+			initial: z.boolean().optional(),
+			inferred: z.boolean().optional(),
 			ready: z.array(z.string()).min(1).max(64),
 			approval: z.array(z.string()).max(64),
 			waiting: z.array(z.string()).max(64),

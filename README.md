@@ -259,7 +259,7 @@ A direct `anamnesis work` command in a main Codex session can then start
 an eight-hour guard for its linked, actionable Work. Check it with
 `anamnesis autopilot status` and stop it with `anamnesis autopilot off`.
 Hooks can keep a turn open. Follow-ups after it ends require a running
-Orca watcher. See [setup and recovery](docs/AUTOPILOT.md) and
+Orca watcher. After fresh evidence, both paths can recheck active items once even if the lead omitted a plan. See [setup and recovery](docs/AUTOPILOT.md) and
 [how to declare independent work](docs/AUTOPILOT.md#record-the-next-actions).
 
 ### Claude Code checkpoint input budget

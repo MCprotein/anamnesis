@@ -12,6 +12,10 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+### Fixed
+
+- Codex Autopilot can recheck active Work once after fresh evidence when a progress reply ends without an explicit plan. Both Stop and Watch respect explicit pauses.
+
 ## [1.35.0] — 2026-12-21
 
 ### Added
