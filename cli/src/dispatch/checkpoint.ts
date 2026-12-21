@@ -16,7 +16,12 @@ import {
 	handleCheckpointStop,
 } from "../commands/checkpoint_hook.js";
 import { checkpointStats } from "../commands/checkpoint_stats.js";
-import { disableNight, nightPath, readNight } from "../core/night_state.js";
+import {
+	disableNight,
+	nightHealth,
+	nightPath,
+	readNight,
+} from "../core/night_state.js";
 
 export const CheckpointSubcommand = {
 	Night: "night",
@@ -128,6 +133,7 @@ export async function runCheckpoint({
 								: s && Date.now() >= s.until
 									? "expired"
 									: undefined),
+						...(s ? nightHealth(file, s) : {}),
 						holds: s?.holds,
 						wakes: s?.wakes,
 						next: s?.pending?.after,

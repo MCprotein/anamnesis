@@ -706,12 +706,22 @@ They are not account billing units.
   scheduled. The warning resets after a complete low sample below 4 million
   in 5 minutes. An escalation can notify again after a minute.
 - 15 million in 5 minutes or 30 million in 15 minutes prevents a Stop
-  extension or an Orca retry. An unread backlog at the byte cap also
+  extension or an Orca retry unless the linked Work has more verified
+  requirements than at activation and all previous extensions. Notes and
+  repeated evidence do not grant this exception. Even with progress,
+  30 million in 5 minutes or 60 million in 15 minutes blocks extension.
+  An unread backlog at the byte cap also
   prevents extension. The guard ends with `token_rate`. An in-flight turn
   continues. These are local heuristics. Missing usage files can hide
   bursts. The separate subscription check still applies.
 - `monitor --codex-usage` shows 5- and 15-minute averages in tokens/minute.
   No tool events means no in-turn checks. No compaction settings change.
+
+The first tool checkpoint and the next tool completion after each 20-minute
+interval remind the lead to check that complex decisions received an actual
+exchange of alternatives and counterexamples with the relevant senior role.
+This reminder uses the existing hook response. It does not schedule a turn,
+create a Work entry or certify that a debate occurred.
 
 ### Start and monitor
 
@@ -739,18 +749,36 @@ The local watcher checks its private state every 30 seconds without model
 requests. Stop checks the linked Work before asking the model to continue. A repeat
 in the same turn requires an increase in verified requirements since the
 previous hold and actionable work remaining. The total stays capped at
-five holds per window (one minute to twelve hours). Only a final standalone
+five holds per window (one minute to twelve hours). A final standalone
 `[night:continue]` after that check can schedule an Orca handoff after
 15 minutes. The watcher checks the original terminal, session and final
 message again. It makes at most four attempts and never retries uncertain
 delivery. Two consecutive rounds without a change to requirement status
-or evidence end the watch. An assistant question, `[night:stop]`, a blocked requirement,
+or evidence end the watch. An assistant question, `[night:stop]`,
 a pending decision or an interrupt stops continuation. New input stops it
 except for an expected Orca notification or a recognized standalone progress
 check such as “지금 어디까지 했어?” or “status?”. A progress check clears
 a queued wake, preserves expiry and limits, and asks for a short update
 before continuing the same Work. Mixed or unrecognized requests and
 questions during delivery stop the guard. No other Work is selected.
+
+When a Stop event is missing, the coordinator can also queue a handoff after
+observing the same terminal move from working to done with a changed reply.
+It requires a standalone continuation marker or both new verified progress
+and a direct Korean closing statement of intent to continue. Ambiguous
+replies, questions, stop signals, approval requests, failed observations and
+stale sessions do not trigger a new handoff. The same 15-minute delay and
+retry budget apply. An unacknowledged handoff ends the guard. If a requirement
+is blocked, only already active or implemented siblings qualify for an
+independence check. Global gates still stop the Work.
+
+The monitor reports recent successful watcher observations (90 seconds)
+separately from hook receipt (five minutes). Missing observations can
+also mean inactivity. After stopping a coordinator, run
+`anamnesis autopilot watch --session THREAD_ID` from the original coordinator
+once its heartbeat expires. This preserves the original deadline and
+requires the same terminal identities. Guards created before 1.34 lack
+this binding and cannot be reattached with this command.
 
 Before a hold or handoff, the Codex weekly window must be available and
 all reported primary and secondary windows must have more than 30% left.

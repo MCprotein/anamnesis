@@ -97,7 +97,7 @@ it("shares incremental speed windows, warns once and restricts only excessive ra
 			root: ev.cwd,
 			accountHome: accountHome(),
 			work: "active",
-			until: now + 3600000,
+			until: now + 7200000,
 			id: "00000000-0000-4000-8000-000000000001",
 			holds: 0,
 			wakes: 0,
@@ -114,7 +114,11 @@ it("shares incremental speed windows, warns once and restricts only excessive ra
 				count(-20000, 6500010),
 		);
 		expect(await speedHook({ ...ev, agent_id: "sub" }, now)).toBeUndefined();
-		expect(await speedHook(ev, now)).toBeTruthy();
+		const warning = (await speedHook(ev, now))!.hookSpecificOutput
+			.additionalContext;
+		expect(warning).toContain("서로의 대안과 반례");
+		expect(warning).toContain("합의·미결점");
+		expect(warning).toContain("단순 작업은 생략");
 		expect(await speedHook(ev, now)).toBeUndefined();
 		const r = (await sampleSpeed(now))!;
 		expect(r).toMatchObject({ five: 5000000, fifteen: 6000000, hour: 6500000 });
@@ -125,7 +129,33 @@ it("shares incremental speed windows, warns once and restricts only excessive ra
 		expect(pressure((await sampleSpeed(now + 61000))!)).toBe(2);
 		expect(await speedHook(ev, now + 62000)).toBeUndefined();
 		expect(pressure((await sampleSpeed(now + 3700000))!)).toBe(0);
+		expect(
+			(await speedHook(ev, now + 3700000))?.hookSpecificOutput
+				.additionalContext,
+		).toContain("시니어");
+		expect(await speedHook(ev, now + 3700001)).toBeUndefined();
 	} finally {
 		vi.unstubAllEnvs();
 	}
+});
+
+it("relaxes high rates only with progress below both hard caps", async () => {
+	const { limitsExtension } = await import("./checkpoint_speed.js");
+	const high = {
+		at: now,
+		five: 15_000_000,
+		fifteen: 30_000_000,
+		hour: 30_000_000,
+		backlog: false,
+		partial: false,
+	};
+	expect(limitsExtension(high, false)).toBe(true);
+	expect(limitsExtension(high, true)).toBe(false);
+	expect(limitsExtension({ ...high, partial: true }, true)).toBe(false);
+	for (const override of [
+		{ five: 30_000_000 },
+		{ fifteen: 60_000_000 },
+		{ backlog: true },
+	])
+		expect(limitsExtension({ ...high, ...override }, true)).toBe(true);
 });

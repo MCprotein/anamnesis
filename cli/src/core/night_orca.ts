@@ -154,3 +154,25 @@ export function wakeNightTerminal(
 		return false;
 	}
 }
+
+// Inspect the exact coordinator and worker again. Never use a stale listing.
+export function observeNightTerminal(target: NightTarget) {
+	const current = inspect(target.root, target.handle);
+	if (!isDeepStrictEqual(current.target, target))
+		throw new Error("Orca identity changed");
+	const a = current.agent;
+	if (a.state === "working")
+		return {
+			working: true as const,
+			digest:
+				typeof a.lastAssistantMessage === "string"
+					? sha256(a.lastAssistantMessage.trim())
+					: undefined,
+		};
+	if (a.outcome !== undefined && a.outcome !== "success")
+		throw new Error("Unsuccessful turn");
+	return {
+		working: false as const,
+		message: required(a.lastAssistantMessage).trim(),
+	};
+}

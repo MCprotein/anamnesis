@@ -41,6 +41,9 @@ import {
 	armNight,
 	decideStop,
 	handleNight,
+	queueRecovery,
+	recoveryIntent,
+	recoveryObserver,
 	runNightHook,
 } from "./checkpoint_night.js";
 import {
@@ -1719,6 +1722,42 @@ describe("Codex night mode", () => {
 		const state = armNight(root, session, "wu_checkpoint", "PT8H", "term_1");
 		return { ev, state, file: nightPath(session) };
 	}
+	it("recovers once on a fresh, uninterrupted transition and verified progress", () => {
+		const { state } = start(),
+			now = Date.now(),
+			observe = recoveryObserver();
+		const done = {
+				working: false as const,
+				message: "다음 검사를 진행하겠습니다.",
+			},
+			busy = { working: true as const };
+		expect(observe(state, done, now)).toBeUndefined();
+		observe(state, busy, now);
+		observe(state, undefined, now);
+		expect(observe(state, done, now)).toBeUndefined();
+		observe(state, busy, now);
+		state.hookGeneration = 1;
+		expect(observe(state, done, now)).toBeUndefined();
+		observe(state, busy, now);
+		expect(observe(state, done, now + 30000)).toEqual(done.message);
+		expect(observe(state, done, now + 30001)).toBeUndefined();
+		const stale = { ...state };
+		queueRecovery(stale, done.message, now, "notes", 0);
+		expect(stale.reason).toBe("no_verified_progress");
+		queueRecovery(state, done.message, now, "new", 1);
+		expect(state.pending?.after).toBe(now + 900000);
+		for (const msg of [
+			"[night:stop]",
+			"계속 진행할게?",
+			"승인해 주세요. 계속 진행할게",
+			"waiting for CI",
+			"중단 요청. 다음 작업 할게",
+			"결과만 보고합니다.",
+			"사용자가 답하면 다음 작업을 진행하겠습니다.",
+			"다음 단계는 동의해 주신 뒤 진행하겠습니다.",
+		])
+			expect(recoveryIntent(msg)).toBe(false);
+	});
 	it("suppresses Stop before a quota request during a local burst", async () => {
 		const { ev, file } = start();
 		vi.stubEnv("ORCA_TERMINAL_HANDLE", "term_1");

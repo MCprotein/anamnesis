@@ -258,7 +258,7 @@ it("distinguishes restart from stop checks across all tabs and plain output", ()
 				},
 			],
 		};
-		const expected = `● AUTOPILOT ON · ${resume ? "자동 재개" : "종료 확인만"} · 08:00까지 KST · work-1`;
+		const expected = `● AUTOPILOT ON · ${resume ? "터미널 지정" : "터미널 미지정"} · 08:00까지 KST · work-1`;
 		expect(plain(sample)).toContain(expected);
 		for (const page of [0, 1, 2]) {
 			const v = initial();
@@ -267,5 +267,29 @@ it("distinguishes restart from stop checks across all tabs and plain output", ()
 				" " + expected,
 			);
 		}
+	}
+});
+
+it("shows watch and hook separately from the terminal and local rates on narrow screens", () => {
+	const sample = {
+		...data,
+		autopilot: [
+			{ work: "w", until: 0, resume: false, watch: true, hook: false },
+		],
+		usage: {
+			projectTokens: 0,
+			totalTokens: 90,
+			five: 50,
+			fifteen: 90,
+			partial: false,
+			updatedAt: 0,
+		},
+	};
+	for (const output of [
+		plain(sample),
+		render(sample, initial(), "P", 80, 24, "now").map(strip).join("\n"),
+	]) {
+		expect(output).toContain("터미널 미지정 · Watch ON · 훅 미확인");
+		expect(output).toContain("로컬 분당(5분/15분) 10 / 6");
 	}
 });

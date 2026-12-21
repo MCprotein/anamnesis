@@ -12,9 +12,12 @@ const nightSchema = z.object({
 	work: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/),
 	until: z.number().int().positive().max(253402300799999),
 	terminal: z.string().optional(),
+	binding: z.string().optional(),
 	holds: z.number().int().nonnegative(),
 	wakes: z.number().int().nonnegative(),
 	turn: z.string().optional(),
+	verifiedHigh: z.number().int().nonnegative().optional(),
+	hookGeneration: z.number().int().nonnegative().optional(),
 	verifiedAtHold: z.number().int().nonnegative().optional(),
 	progress: z.string(),
 	stalled: z.number().int().nonnegative(),
@@ -81,7 +84,13 @@ export const accountHome = () =>
 
 export function projectAutopilot(roots: string[]) {
 	const dir = path.join(os.homedir(), ".anamnesis", "codex-night");
-	const result: { work: string; until: number; resume: boolean }[] = [];
+	const result: {
+		work: string;
+		until: number;
+		resume: boolean;
+		watch: boolean;
+		hook: boolean;
+	}[] = [];
 	const now = Date.now(),
 		account = accountHome();
 	let files: string[];
@@ -101,7 +110,12 @@ export function projectAutopilot(roots: string[]) {
 				s.accountHome === account &&
 				roots.includes(s.root)
 			)
-				result.push({ work: s.work, until: s.until, resume: !!s.terminal });
+				result.push({
+					work: s.work,
+					until: s.until,
+					resume: !!s.terminal,
+					...nightHealth(path.join(dir, file), s, now),
+				});
 		} catch {
 			/* One unreadable guard must not break the entire monitor. */
 		}
@@ -122,4 +136,34 @@ export function isWorkCommand(input?: { command?: unknown; cmd?: unknown }) {
 	return /^(?:(?:[^\s;&|'"<>]*\/)?anamnesis|"[^"\n]*\/anamnesis"|'[^'\n]*\/anamnesis')\s+work(?:\s|$)/u.test(
 		direct,
 	);
+}
+
+export function heartbeat(
+	file: string,
+	s: Night,
+	kind: "hook" | "watch",
+	now = Date.now(),
+) {
+	const marker = file + "." + s.id + "." + kind;
+	try {
+		if (fs.existsSync(marker) && now - fs.statSync(marker).mtimeMs < 15000)
+			return;
+		fs.writeFileSync(marker, "", { mode: 0o600 });
+	} catch {
+		/* telemetry must not disable the guard */
+	}
+}
+export function nightHealth(file: string, s: Night, now = Date.now()) {
+	function recent(kind: string, max: number) {
+		try {
+			const age = now - fs.statSync(file + "." + s.id + "." + kind).mtimeMs;
+			return age >= 0 && age <= max;
+		} catch {
+			return false;
+		}
+	}
+	return {
+		watch: !!s.terminal && recent("watch", 90000),
+		hook: recent("hook", 300000),
+	};
 }

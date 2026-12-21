@@ -293,6 +293,15 @@ A stop event does not establish resource release. Unpaired starts remain
 visible, including missed stops. Paired records are hidden after a day and
 pruned periodically. The monitor cannot stop agents or terminals.
 
+When no recent unpaired agent start is available, the monitor can also
+show native Codex activity from the local SQLite databases using the
+`sqlite3` CLI. It matches both parent and child directories to the project
+and known worktrees. A shared database can include multiple accounts.
+Recent tool activity or receipt within 90 seconds is an estimate. Sending
+a result does not prove release. Unsupported schemas degrade to unknown
+or hook-only output. The monitor reads agent names, timestamps and event
+metadata locally and does not display message bodies.
+
 ### Codex Autopilot
 
 [Install the Codex hooks](docs/HOOKS.md#codex-autopilot) once. Autopilot then starts by default for one linked, actionable Work on a main session’s first direct `anamnesis work` command. Use `anamnesis autopilot status` or `anamnesis autopilot off`. A local checkpoint measures token throughput without polling the model. Automatic follow-up messages after a turn ends still require a separate Orca coordinator.
