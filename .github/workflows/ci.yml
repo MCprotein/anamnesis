@@ -50,3 +50,6 @@ jobs:
         run: |
           npm run build
           test -x cli/dist/index.js
+
+      - name: Check release privacy
+        run: npm run release:privacy

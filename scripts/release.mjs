@@ -154,6 +154,8 @@ function publish(args) {
     run("npm", ["run", "release:check"]);
   }
 
+  if (skipChecks && !dryRun) run("npm", ["run", "release:privacy"]);
+
   const dirtyFiles = gitDirtyFiles();
   const disallowed = dirtyFiles.filter((file) => !isAllowedReleaseDirty(file));
   if (disallowed.length > 0) {

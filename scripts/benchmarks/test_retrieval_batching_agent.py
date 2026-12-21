@@ -4,7 +4,7 @@ import sys
 import tempfile
 import unittest
 
-from retrieval_batching_agent import MARKER, Policy, Scenario, build_fixture, check_version, main, pair_order
+from retrieval_batching_agent import MARKER, Policy, Scenario, build_fixture, check_version, main, pair_order, write
 
 FAKE_AGENT = r'''
 import json, pathlib, sys
@@ -25,6 +25,17 @@ print("\n".join(json.dumps(e) for e in events))
 
 
 class RetrievalBatchingAgentTests(unittest.TestCase):
+    def test_saved_results_redact_home_paths_without_changing_metrics(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            record = {'output': '/Users/example/Library/cache failed; /home/example/.cache failed',
+                      'tool_calls': 3, 'task_correct': True}
+            write(root, 'results.json', json.dumps(record))
+            saved = json.loads((root / 'results.json').read_text())
+            self.assertEqual(saved['output'], '<HOME>/Library/cache failed; <HOME>/.cache failed')
+            self.assertEqual(saved['tool_calls'], 3)
+            self.assertTrue(saved['task_correct'])
+
     def test_pair_order_alternates(self) -> None:
         self.assertEqual(pair_order(1), [Policy.BASELINE, Policy.CANDIDATE])
         self.assertEqual(pair_order(2), [Policy.CANDIDATE, Policy.BASELINE])
