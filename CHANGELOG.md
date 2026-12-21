@@ -12,6 +12,8 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+## [1.31.0] — 2026-12-21
+
 - Check source files and the npm archive for personal instructions and home paths before publication. Publish the checked archive to both registries.
 - Redact local home paths in retrieval benchmark results and clean the two affected evidence files.
 
