@@ -12,6 +12,8 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+## [1.32.0] — 2026-12-21
+
 - Add Codex Autopilot on/off/status/hooks and monitor status. Keep checkpoint night commands compatible.
 
 ## [1.31.0] — 2026-12-21
