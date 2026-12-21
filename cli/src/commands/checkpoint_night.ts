@@ -439,12 +439,12 @@ export function recoveryIntent(message: string) {
 		!message ||
 		asksQuestion(message) ||
 		waiting.test(message) ||
-		/중단|중지|멈|그만|보류|대기|기다|승인|허가|한도|차단|막혔|취소|하지 마|종료|사용자|답변|하면|되면|받으면|주시면|경우|확인해 주|입력 필요|\b(stop|cancel|pause|blocked|waiting|interrupt|approval|permission|limit|halt|hold)\w*\b/iu.test(
+		/중단|중지|멈|그만|보류|대기|기다|승인|허가|한도|차단|막혔|취소|하지 마|종료|사용자|답변|동의|허락|결정|회신|하면|되면|받으면|주시면|경우|확인해 주|입력 필요|\b(stop|cancel|pause|blocked|waiting|interrupt|approval|permission|limit|halt|hold)\w*\b/iu.test(
 			message,
 		)
 	)
 		return false;
-	return /(?:^|\n)\[night:continue\]$|(?:^|[.\n]\s*)(?:계속|다음|이어서|남은).{0,75}(?:진행할게요?|진행하겠습니다|진행합니다|이어갈게요?|이어가겠습니다)[.!]?$/u.test(
+	return /(?:^|\n)\[night:continue\]$|(?:^|[.\n]\s*)(?:(?:계속|이어서)|(?:다음|남은) (?:작업을|단계를|검사를|검증을|항목을|테스트를)) (?:바로 |계속 )?(?:진행할게요?|진행하겠습니다|진행합니다|이어갈게요?|이어가겠습니다)[.!]?$/u.test(
 		message,
 	);
 }

@@ -97,7 +97,7 @@ it("shares incremental speed windows, warns once and restricts only excessive ra
 			root: ev.cwd,
 			accountHome: accountHome(),
 			work: "active",
-			until: now + 3600000,
+			until: now + 7200000,
 			id: "00000000-0000-4000-8000-000000000001",
 			holds: 0,
 			wakes: 0,

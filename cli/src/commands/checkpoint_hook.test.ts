@@ -1754,6 +1754,7 @@ describe("Codex night mode", () => {
 			"중단 요청. 다음 작업 할게",
 			"결과만 보고합니다.",
 			"사용자가 답하면 다음 작업을 진행하겠습니다.",
+			"다음 단계는 동의해 주신 뒤 진행하겠습니다.",
 		])
 			expect(recoveryIntent(msg)).toBe(false);
 	});
