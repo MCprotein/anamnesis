@@ -1660,15 +1660,23 @@ describe("Codex night mode", () => {
 		).toThrow();
 		expect(readNight(file)?.reason).toBe("cancelled");
 	});
-	it("refuses even the first hold at the quota floor", async () => {
+	it.each([
+		29, 30, 31,
+	])("respects the night quota floor at %i percent remaining", async (left) => {
 		const { ev, file } = start();
 		vi.stubEnv("ORCA_TERMINAL_HANDLE", "term_1");
 		vi.spyOn(
 			CodexStdioAppServerTransport.prototype,
 			"readRateLimits",
 		).mockResolvedValue({
-			rateLimits: { primary: { windowDurationMins: 10080, usedPercent: 60 } },
+			rateLimits: {
+				primary: { windowDurationMins: 10080, usedPercent: 100 - left },
+			},
 		});
+		if (left > 30) {
+			expect((await runNightHook(ev))?.decision).toBe("block");
+			return;
+		}
 		expect(await runNightHook(ev)).toBeUndefined();
 		expect(readNight(file)?.reason).toBe("cancelled");
 	});

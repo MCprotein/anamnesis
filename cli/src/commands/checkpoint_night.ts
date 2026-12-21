@@ -264,7 +264,7 @@ export async function quotaSafe() {
 				(w) =>
 					typeof w.usedPercent === "number" &&
 					w.usedPercent >= 0 &&
-					w.usedPercent < 60 &&
+					w.usedPercent < 70 &&
 					(!w.resetsAt || w.resetsAt * 1000 > Date.now()),
 			)
 		);

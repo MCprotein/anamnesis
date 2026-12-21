@@ -702,7 +702,7 @@ a pending decision, an interrupt or new user input ends continuation.
 The expected Orca notification is the only input exception.
 
 Before a hold or handoff, the Codex weekly window must be available and
-all reported primary and secondary windows must have more than 40% left.
+all reported primary and secondary windows must have more than 30% left.
 These checks limit extra turns. They cannot cap tokens within a running
 turn, cancel an already sent message, recover a crash or guarantee completion.
 Use night-off to disarm future checks. Stopping the watcher alone disables
