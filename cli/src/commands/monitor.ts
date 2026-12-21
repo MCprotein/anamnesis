@@ -157,7 +157,13 @@ export async function orcaRows(roots: string[], args: string[], field: string) {
 		return ["Orca 조회 불가"];
 	}
 }
-export async function snapshot(root: string, cache: Map<string, Unit>) {
+export async function snapshot(
+	root: string,
+	cache: Map<string, Unit>,
+	usageReader?: (
+		roots: string[],
+	) => Promise<import("../core/codex_usage.js").Usage>,
+) {
 	let roots = [root];
 	try {
 		const { stdout } = await exec(
@@ -171,7 +177,8 @@ export async function snapshot(root: string, cache: Map<string, Unit>) {
 			.map((v) => v.slice(9));
 		if (paths.includes(root)) roots = paths.filter((v) => fs.existsSync(v));
 	} catch {}
-	const [agents, workers, terms] = await Promise.all([
+	const [usage, agents, workers, terms] = await Promise.all([
+		usageReader?.(roots),
 		orcaRows(roots, ["agent", "list"], "agents"),
 		orcaRows(roots, ["orchestration", "worker-list"], "workers"),
 		orcaRows(roots, ["terminal", "list"], "terminals"),
@@ -204,6 +211,7 @@ export async function snapshot(root: string, cache: Map<string, Unit>) {
 		return rows;
 	}
 	return {
+		...(usage ? { usage } : {}),
 		units: works(root, cache),
 		agents,
 		workers,
@@ -215,6 +223,11 @@ export async function snapshot(root: string, cache: Map<string, Unit>) {
 export type Snapshot = Awaited<ReturnType<typeof snapshot>>;
 export function plain(s: Snapshot) {
 	return [
+		...(s.usage
+			? [
+					`Codex 주간 잔여 ${s.usage.weeklyRemaining === undefined ? "미확인" : s.usage.weeklyRemaining + "%"} · 60분 토큰 ${s.usage.available === false ? "미확인" : `프로젝트 ${s.usage.projectTokens} / 로컬 전체 ${s.usage.totalTokens}`}${s.usage.partial ? " · 부분 집계" : ""}`,
+				]
+			: []),
 		"Work",
 		...s.units.flatMap((u) => {
 			if (u.lifecycle === "error") return ["! " + u.id + " · 원장 조회 실패"];

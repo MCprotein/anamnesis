@@ -14,6 +14,9 @@ Older entries live in `docs/changelog/`:
 
 - Check source files and the npm archive for personal instructions and home paths before publication. Publish the checked archive to both registries.
 - Redact local home paths in retrieval benchmark results and clean the two affected evidence files.
+### Added
+
+- Optional `monitor --codex-usage` shows weekly Codex allowance and rolling local token totals without running checkpoints.
 
 ## [1.30.0] — 2026-12-20
 
