@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
+import { codexRows } from "../core/monitor_codex.js";
 import { hadError, observations } from "../core/monitor_events.js";
 import { projectAutopilot } from "../core/night_state.js";
 import type { ProjectedRequirement } from "../core/work_projection.js";
@@ -185,6 +186,11 @@ export async function snapshot(
 		orcaRows(roots, ["terminal", "list"], "terminals"),
 	]);
 	const events = roots.flatMap((p) => observations(p));
+	const fallback = events.some(
+		(r) => r.kind === "agent" && !r.ended && Date.now() - r.started < 90000,
+	)
+		? []
+		: await codexRows(roots);
 	function activity(kind: string) {
 		let done = 0;
 		const rows = events
@@ -207,6 +213,7 @@ export async function snapshot(
 					r.id.slice(-6),
 				].join(" · ");
 			});
+		if (kind === "agent") rows.unshift(...fallback);
 		if (!rows.length) rows.push("관측 없음 · 훅 연결 미확인");
 		if (roots.some(hadError)) rows.unshift("최근 10분 수집 오류");
 		return rows;
@@ -226,18 +233,32 @@ export type Snapshot = Awaited<ReturnType<typeof snapshot>>;
 export function autopilotLabel(s: Snapshot) {
 	const active = s.autopilot;
 	if (!active.length) return "AUTOPILOT OFF";
-	const details = active.map(({ work, until, resume }) => {
+	const details = active.map(({ work, until, resume, watch, hook }) => {
 		const end = new Date(until + 32400000).toISOString().slice(11, 16);
-		return `${resume ? "자동 재개" : "종료 확인만"} · ${end}까지 KST · ${work}`;
+		return `${resume ? "터미널 지정" : "터미널 미지정"}${watch === undefined ? "" : " · Watch " + (watch ? "ON" : "OFF")}${hook === undefined ? "" : " · 훅 " + (hook ? "최근 수신" : "미확인")} · ${end}까지 KST · ${work}`;
 	});
 	return `● AUTOPILOT ON${active.length > 1 ? " (" + active.length + ")" : ""} · ${details.join(" / ")}`;
+}
+export function tokenRate(usage: NonNullable<Snapshot["usage"]>) {
+	if (
+		usage.available === false ||
+		usage.five === undefined ||
+		usage.fifteen === undefined
+	)
+		return "";
+	return (
+		" · 로컬 분당(5분/15분) " +
+		Math.round(usage.five / 5).toLocaleString("en-US") +
+		" / " +
+		Math.round(usage.fifteen / 15).toLocaleString("en-US")
+	);
 }
 export function plain(s: Snapshot) {
 	return [
 		autopilotLabel(s),
 		...(s.usage
 			? [
-					`Codex 주간 잔여 ${s.usage.weeklyRemaining === undefined ? "미확인" : s.usage.weeklyRemaining + "%"} · 60분 토큰 ${s.usage.available === false ? "미확인" : `프로젝트 ${s.usage.projectTokens} / 로컬 전체 ${s.usage.totalTokens}`}${s.usage.partial ? " · 부분 집계" : ""}`,
+					`Codex 주간 잔여 ${s.usage.weeklyRemaining === undefined ? "미확인" : s.usage.weeklyRemaining + "%"} · 60분 토큰 ${s.usage.available === false ? "미확인" : `프로젝트 ${s.usage.projectTokens} / 로컬 전체 ${s.usage.totalTokens}`}${tokenRate(s.usage)}${s.usage.partial ? " · 부분 집계" : ""}`,
 				]
 			: []),
 		"Work",

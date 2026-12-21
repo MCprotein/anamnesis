@@ -3,6 +3,7 @@ import {
 	clean,
 	metrics,
 	type Snapshot,
+	tokenRate,
 	type Unit,
 } from "../commands/monitor.js";
 
@@ -294,7 +295,7 @@ function group(
 			? red
 			: /미확인|idle/.test(raw)
 				? amber
-				: /live|busy|시작 관측|running/.test(raw)
+				: /live|busy|시작 관측|작업 중 추정|running/.test(raw)
 					? green
 					: muted;
 		const text = clean(raw),
@@ -481,17 +482,6 @@ export function render(
 				],
 				[usage.partial ? amber : muted, usage.partial ? " · 부분 집계" : ""],
 				[
-					white,
-					usage.available !== false &&
-					usage.five !== undefined &&
-					usage.fifteen !== undefined
-						? " · 분당(5분/15분) " +
-							Math.round(usage.five / 5).toLocaleString("en-US") +
-							" / " +
-							Math.round(usage.fifteen / 15).toLocaleString("en-US")
-						: "",
-				],
-				[
 					muted,
 					" · 한도 조회 " +
 						clock(new Date(usage.updatedAt).toISOString()).slice(11, 19) +
@@ -506,6 +496,8 @@ export function render(
 			true,
 		]),
 	);
+	if (usage && tokenRate(usage))
+		head.push(row(w, [white, tokenRate(usage).slice(2)]));
 	const divider = usage ? [] : [row(w, [240, "─".repeat(w)])];
 	const h = Math.max(1, height - head.length - divider.length - 2);
 	let body: string[] = [],

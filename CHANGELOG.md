@@ -12,6 +12,12 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+### Added
+
+- Codex Autopilot checks for missing Stop events on bound Orca terminals, guards reattachment by terminal identity and reports watcher and hook activity separately.
+- Tool checkpoints prompt senior discussion for complex decisions. Verified progress can permit a bounded extension at high throughput.
+- The terminal monitor shows short-window token rates and local native Codex activity estimates when recent hook starts are missing.
+
 ## [1.33.1] — 2026-12-21
 
 - Codex Autopilot keeps the same Work through standalone progress checks and can continue after another verified requirement within the existing hold and quota limits.
