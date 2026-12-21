@@ -310,3 +310,28 @@ it("keeps dated activity and its name visible at the split breakpoint", () => {
 		render(sample, v, "P", 112, 30, "now").map(strip).join("\n"),
 	).toContain(sample.sub[0]);
 });
+
+it("distinguishes a stale watcher from a stopped guard and shows plan counts", () => {
+	const guard = {
+		work: "work-1",
+		until: 1,
+		resume: true,
+		watch: false,
+		hook: true,
+		watchAt: 0,
+		hookAt: 60000,
+		ready: ["r1"],
+		approval: ["r2"],
+		waiting: [],
+	};
+	const sample = { ...data, autopilot: [guard] };
+	const line = render(sample, initial(), "P", 160, 24, "now")
+		.map(strip)
+		.join("\n");
+	expect(line).toContain("AUTOPILOT ON (제한)");
+	expect(line).toContain("Watch OFF 09:00 · 훅 최근 수신 09:01");
+	expect(line).toContain("진행 1 승인 1 대기 0");
+	expect(
+		plain({ ...data, autopilot: [{ ...guard, reason: "expired" }] }),
+	).toContain("AUTOPILOT OFF · 시간 만료 · work-1");
+});

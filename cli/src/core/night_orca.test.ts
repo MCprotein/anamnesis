@@ -1,8 +1,14 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { randomUUID } from "node:crypto";
+import { accountHome, changeNight, nightPath } from "./night_state.js";
 import { execFileSync } from "node:child_process";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { sha256 } from "../util/hash.js";
 import {
 	bindNightTerminal,
+	recoverNightTerminal,
 	handledHandoff,
 	wakeNightTerminal,
 } from "./night_orca.js";
@@ -176,5 +182,43 @@ it("requires the same handled handoff before accepting hookless activity", () =>
 			}),
 		);
 		expect(handledHandoff(target, id)).toBe(!Object.keys(patch).length);
+	}
+});
+
+it("recovers only a previously authorized, freshly verified terminal pair", () => {
+	const home = fs.mkdtempSync(path.join(os.tmpdir(), "night-recover-"));
+	vi.stubEnv("HOME", home);
+	try {
+		const target = bind();
+		const id = randomUUID();
+		const file = nightPath("session");
+		expect(file.startsWith(home + "/")).toBe(true);
+		const prior = {
+			root: target.root,
+			accountHome: accountHome(),
+			id,
+			work: "w",
+			terminal: target.handle,
+			binding: sha256(JSON.stringify(target)),
+			until: 1,
+			holds: 0,
+			wakes: 0,
+			progress: "",
+			stalled: 0,
+		};
+		changeNight(file, () => [prior, null]);
+		const recover = () => recoverNightTerminal(target.root, "session", "w");
+		expect(recoverNightTerminal(target.root, "other", "w")).toBeUndefined();
+		expect(
+			recoverNightTerminal(target.root, "session", "other"),
+		).toBeUndefined();
+		expect(recover()).toEqual({ id, target });
+		terminal.incarnationId = "changed";
+		expect(recover).toThrow("identity changed");
+		changeNight(file, () => [{ ...prior, expecting: 1 }, null]);
+		expect(recover).toThrow("전달 상태");
+		expect(sent).toEqual([]);
+	} finally {
+		fs.rmSync(home, { recursive: true, force: true });
 	}
 });

@@ -1,3 +1,4 @@
+import { planReminder } from "./night_plan.js";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -145,7 +146,8 @@ export async function speedHook(
 		? {
 				hookSpecificOutput: {
 					hookEventName: "PostToolUse",
-					additionalContext: "[checkpoint] " + seniorReminder,
+					additionalContext:
+						"[checkpoint] " + seniorReminder + " " + planReminder,
 				},
 			}
 		: undefined;
@@ -165,7 +167,7 @@ export async function speedHook(
 	return {
 		hookSpecificOutput: {
 			hookEventName: "PostToolUse",
-			additionalContext: `[checkpoint] ${local ? "프로젝트 최근 5분 분당 " + Math.round(local.five / 5) + " 토큰. " : ""}로컬 전체 최근 5분 ${rates.partial ? "최소 " : ""}분당 ${Math.round(rates.five / 5)} 토큰, 15분 평균 ${Math.round(rates.fifteen / 15)}, 60분 합계 ${rates.hour}. ${level === 2 ? "진척이 없거나 사용량이 극단적으로 높으면 자동 연장 제한. " : ""}독립 조회는 묶고 필요한 결과만 읽어. 같은 기능의 작은 위임은 통합하고 결정·차단·완료 때만 보고받아. 중복 조회를 중단해. 대기는 한 담당만 맡고 검증·승인 절차는 유지해. 별도 보고 금지. ${due ? seniorReminder : ""}`,
+			additionalContext: `[checkpoint] ${local ? "프로젝트 최근 5분 분당 " + Math.round(local.five / 5) + " 토큰. " : ""}로컬 전체 최근 5분 ${rates.partial ? "최소 " : ""}분당 ${Math.round(rates.five / 5)} 토큰, 15분 평균 ${Math.round(rates.fifteen / 15)}, 60분 합계 ${rates.hour}. ${level === 2 ? "진척이 없거나 사용량이 극단적으로 높으면 자동 연장 제한. " : ""}독립 조회는 묶고 필요한 결과만 읽어. 같은 기능의 작은 위임은 통합하고 결정·차단·완료 때만 보고받아. 중복 조회를 중단해. 대기는 한 담당만 맡고 검증·승인 절차는 유지해. 별도 보고 금지. ${due ? seniorReminder + " " + planReminder : ""}`,
 		},
 	};
 }

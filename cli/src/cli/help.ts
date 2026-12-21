@@ -195,6 +195,8 @@ Commands:
   autopilot on                  Guard the linked Codex Work (default PT8H)
                                  [--work ID] [--for PT8H] [--session ID]
                                  [--terminal TARGET for Orca follow-ups]
+  autopilot plan                --ready ID,... [--approval ID,...] [--waiting ID,...]
+  autopilot watch               Attach or reconnect Watch [--session ID] [--terminal TARGET]
   autopilot off | status        Cancel or inspect Autopilot [--session ID]
   autopilot hooks               Print Codex user hook configuration
   checkpoint night              Guard one linked Codex Work (--work ID --for PT8H

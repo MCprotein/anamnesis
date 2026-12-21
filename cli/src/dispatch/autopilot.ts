@@ -3,11 +3,11 @@ import { optionalWorkFlag, type ParsedArgs } from "../cli/args.js";
 import { linkedWork } from "../commands/checkpoint_night.js";
 import { runCheckpoint } from "./checkpoint.js";
 export const AUTOPILOT_USAGE =
-	"usage: anamnesis autopilot <on [--work ID] [--for PT8H] [--terminal TARGET]|watch|off|status|hooks> [--session THREAD_ID] [--project-root PATH]";
+	"usage: anamnesis autopilot <on [--work ID] [--for PT8H] [--terminal TARGET]|plan --ready ID,... [--approval ID,...] [--waiting ID,...]|watch [--terminal TARGET]|off|status|hooks> [--session THREAD_ID] [--project-root PATH]";
 export async function runAutopilot(args: ParsedArgs) {
 	const [action, ...extra] = args.positional;
 	const sub =
-		action === "on" || action === "watch"
+		action === "on" || action === "watch" || action === "plan"
 			? "night"
 			: action === "off"
 				? "night-off"
@@ -16,14 +16,21 @@ export async function runAutopilot(args: ParsedArgs) {
 					: action === "hooks"
 						? "night-hooks"
 						: undefined;
-	if (!sub || extra.length) {
+	if (
+		!sub ||
+		extra.length ||
+		(action !== "plan" &&
+			(args.flags.ready !== undefined ||
+				args.flags.approval !== undefined ||
+				args.flags.waiting !== undefined))
+	) {
 		console.error(AUTOPILOT_USAGE);
 		return action === undefined ? 0 : 1;
 	}
 	const flags = { ...args.flags };
 	if (
 		action !== "on" &&
-		(flags.terminal !== undefined ||
+		((action !== "watch" && flags.terminal !== undefined) ||
 			flags.work !== undefined ||
 			flags.for !== undefined)
 	) {
@@ -31,17 +38,27 @@ export async function runAutopilot(args: ParsedArgs) {
 		return 1;
 	}
 	try {
+		if (action === "plan") {
+			const { setNightPlan } = await import("../commands/checkpoint_night.js");
+			setNightPlan(flags);
+			return 0;
+		}
 		if (action === "watch") {
 			const session =
 				optionalWorkFlag(flags, "session") ?? process.env.CODEX_THREAD_ID;
 			if (!session) throw new Error("provide --session");
-			const { readNight, nightPath, nightHealth } = await import(
+			const { readNight, nightPath, nightHealth, accountHome } = await import(
 				"../core/night_state.js"
 			);
 			const file = nightPath(session);
-			const state = readNight(file);
+			const requested = optionalWorkFlag(flags, "terminal");
+			let state = readNight(file);
 			if (
-				!state?.terminal ||
+				!state ||
+				(!state.terminal && !requested) ||
+				(state.terminal &&
+					(!state.binding || (requested && requested !== state.terminal))) ||
+				state.accountHome !== accountHome() ||
 				state.reason ||
 				state.until <= Date.now() ||
 				state.root !==
@@ -49,17 +66,21 @@ export async function runAutopilot(args: ParsedArgs) {
 						optionalWorkFlag(flags, "project-root") ?? process.cwd(),
 					) ||
 				state.pending ||
-				state.expecting ||
+				state.expecting !== undefined ||
 				nightHealth(file, state).watch
 			)
 				throw new Error("No unattended active terminal guard");
 			const { bindNightTerminal } = await import("../core/night_orca.js");
-			const { watchNight } = await import("../commands/checkpoint_night.js");
-			await watchNight(
-				session,
-				state,
-				bindNightTerminal(state.root, state.terminal),
+			const { watchNight, attachNightTerminal } = await import(
+				"../commands/checkpoint_night.js"
 			);
+			const target = bindNightTerminal(
+				state.root,
+				state.terminal ?? requested!,
+			);
+			if (!state.terminal)
+				state = attachNightTerminal(session, state.id, target);
+			await watchNight(session, state, target);
 			return 0;
 		}
 		if (action === "on") {

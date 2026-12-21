@@ -1,3 +1,5 @@
+import { optionalWorkFlag } from "../cli/args.js";
+import { executionPlan, planPrompt, planReminder } from "../core/night_plan.js";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -11,6 +13,7 @@ import { readCheckpointSessionState } from "../core/checkpoint_state.js";
 import { CodexStdioAppServerTransport } from "../core/codex_hook_trust.js";
 import {
 	bindNightTerminal,
+	recoverNightTerminal,
 	handledHandoff,
 	observeNightTerminal,
 	wakeNightTerminal,
@@ -109,6 +112,8 @@ function actionableWork(root: string, session: string, work: string) {
 	);
 	return {
 		progress,
+		head: p.ledger_head,
+		requirements: p.requirements,
 		verified: p.progress.verified,
 		...extensionEvidence(p.requirements),
 	};
@@ -177,6 +182,7 @@ export function armNight(
 	terminal?: string,
 	automatic = false,
 	binding?: string,
+	recoveredId?: string,
 ) {
 	assertSafeId(work, "work");
 	assertSafeId(session, "session");
@@ -201,6 +207,8 @@ export function armNight(
 	};
 	const file = nightPath(session);
 	return changeNight(file, (old) => {
+		if (recoveredId && old?.id !== recoveredId)
+			throw new Error("Autopilot changed during terminal verification");
 		if (automatic && (old || fs.existsSync(file + ".off")))
 			throw new Error("Autopilot already configured");
 		if (old && (old.root !== root || old.accountHome !== accountHome()))
@@ -216,7 +224,7 @@ export function armNight(
 
 export function nightPrompt(s: Night) {
 	return (
-		`Autopilot Work ${s.work}만 확인해. 진행 질문에는 중간 메시지로 답해. 하위 작업마다 검증 근거를 Work에 남기고, 같은 Work에서 지금 권한으로 가능한 다음 항목을 다시 확인해 끝까지 이어가. 자체 수정 가능한 오류는 원인을 고치고 다시 시험해. 별도 점검 타이머·반복 조회·승인 우회 금지. 막힌 항목과 그 의존 작업은 건드리지 마. 독립적으로 계속할 수 있는 항목이 없거나 전체 승인 대기·중단 요청·한도 경고가 있으면 멈춰. [checkpoint] ${seniorReminder}  완료하거나 멈춰야 하면 마지막 줄에 [night:stop]을 써.` +
+		`Autopilot Work ${s.work}만 확인해. 진행 질문에는 중간 메시지로 답해. 하위 작업마다 검증 근거를 Work에 남기고, 같은 Work에서 지금 권한으로 가능한 다음 항목을 다시 확인해 끝까지 이어가. 자체 수정 가능한 오류는 원인을 고치고 다시 시험해. 별도 점검 타이머·반복 조회·승인 우회 금지. 막힌 항목과 그 의존 작업은 건드리지 마. 독립적으로 계속할 수 있는 항목이 없거나 전체 승인 대기·중단 요청·한도 경고가 있으면 멈춰. [checkpoint] ${seniorReminder} ${planReminder} 완료하거나 멈춰야 하면 마지막 줄에 [night:stop]을 써.` +
 		(s.terminal
 			? " 계속할 수 있는 미완료 작업이 남았는데 이번 응답을 끝내야 할 때만 마지막 줄에 [night:continue]를 써."
 			: "")
@@ -275,14 +283,115 @@ function needsAnswer(message: string) {
 }
 const waiting =
 	/여기서 중단|중지 요청|승인해 주|중단 요청|waiting for CI|\[night:stop\]|(?:승인|허가|사용자 (?:결정|입력|확인)|권한|답변|응답)(?:이|가|을|를)?\s*(?:대기|필요|요청|기다)|(?:한도|예산)\s*(?:도달|소진|초과)|(?:need|awaiting|waiting for|requires?)\b.{0,35}\b(?:approval|permission|confirmation|input)|usage limit/iu;
+export function setNightPlan(flags: Record<string, string | boolean>) {
+	const session =
+		optionalWorkFlag(flags, "session") ?? process.env.CODEX_THREAD_ID;
+	if (
+		!session ||
+		(process.env.CODEX_THREAD_ID && session !== process.env.CODEX_THREAD_ID)
+	)
+		throw new Error("Use the current Codex thread");
+	const root = fs.realpathSync(
+		optionalWorkFlag(flags, "project-root") ?? process.cwd(),
+	);
+	changeNight(nightPath(session), (s) => {
+		if (
+			!s ||
+			s.reason ||
+			s.pending ||
+			s.expecting ||
+			s.until <= Date.now() ||
+			s.root !== root ||
+			s.accountHome !== accountHome() ||
+			(s.terminal &&
+				process.env.ORCA_TERMINAL_HANDLE &&
+				s.terminal !== process.env.ORCA_TERMINAL_HANDLE)
+		)
+			throw new Error("No available guard for this session");
+		const live = actionableWork(root, session, s.work);
+		if (s.checkedProgress === live.progress || !extensionProgress(s, live))
+			throw new Error(
+				"A new verified result, artifact, passing test or resolved blocker is required",
+			);
+		s.plan = executionPlan(flags, live.requirements, live.head, live.progress);
+		return [s, undefined];
+	});
+}
+
+// A final model marker is not a user cancellation. Only a fresh, scoped
+// declaration can supersede it. Unknown authority or a new question wins.
+function plannedRecheck(s: Night, message: string, live?: Snapshot) {
+	const plan = s.plan;
+	if (
+		!plan ||
+		!live ||
+		plan.head !== live.head ||
+		plan.progress !== live.progress ||
+		s.checkedProgress === live.progress ||
+		!extensionProgress(s, live)
+	)
+		return false;
+	// Only exact per-item labels can qualify an approval or dependency wait.
+	const labels = new Set([
+		...plan.approval.map((id) => id + " 승인 대기"),
+		...plan.waiting.map((id) => id + " 의존 대기"),
+	]);
+	const body = message
+		.replace(/(?:^|\n)\[night:stop\]$/u, "")
+		.split("\n")
+		.filter((line) => !labels.has(line.trim()))
+		.join("\n")
+		.trim();
+	return (
+		!!message &&
+		!waiting.test(body) &&
+		!needsAnswer(body) &&
+		!/중단|중지|멈|정지|종료 요청|사용자|결정|확인 필요|진행하지|하지 않|불가|없습니다|해주세요|주세요|주십시오|그만|취소|보류|한도|허락|승인|동의|권한|답변 필요|전체 대기|응답 대기|입력 대기|기다|차단|진행 불가|하지 마|요청하신 대로 종료|\b(stop|cancel|pause|blocked|waiting|interrupt|approval|permission|limit|halt|hold|abort|quit|cease|suspend|refuse|cannot|denied|confirmation|input)\w*\b/iu.test(
+			body,
+		)
+	);
+}
+
 export function decideStop(
 	s: Night,
 	ev: NightEvent,
 	progress: string,
 	now: number,
 	verified?: number,
+	live?: Snapshot,
 ) {
 	const message = ev.last_assistant_message?.trim();
+	if (s.plan) {
+		if (!message || !ev.turn_id || !plannedRecheck(s, message, live)) {
+			s.reason = "plan_stale_or_stopped";
+			return;
+		}
+		if (s.holds >= MAX_HOLDS) {
+			s.reason = "hold_limit";
+			return;
+		}
+		if (
+			s.pending &&
+			(!s.pending.planned || s.pending.digest !== sha256(message))
+		) {
+			s.reason = "plan_stale_or_stopped";
+			return;
+		}
+		// A late Stop hook takes over the same pending Watch observation.
+		s.pending = undefined;
+		const reason = planPrompt(s.plan);
+		s.checkedProgress = progress;
+		s.plan = undefined;
+		s.progress = progress;
+		s.turn = sha256(ev.turn_id);
+		s.verifiedAtHold = verified;
+		s.holds++;
+		return { decision: "block", reason };
+	}
+	if (s.checkedProgress === progress) {
+		s.reason = "no_verified_progress";
+		return;
+	}
 	if (
 		!message ||
 		!ev.turn_id ||
@@ -390,7 +499,7 @@ export function handleNight(
 						const live = actionableWork(s.root, ev.session_id, s.work);
 						if (ev.hook_event_name === "Stop") {
 							const { progress, verified } = live;
-							const result = decideStop(s, ev, progress, now, verified);
+							const result = decideStop(s, ev, progress, now, verified, live);
 							if (result) onHold?.({ ...s }, live);
 							if (result)
 								s.verifiedHigh = Math.max(s.verifiedHigh ?? 0, verified);
@@ -398,6 +507,7 @@ export function handleNight(
 						}
 						// A progress question supersedes any queued delivery, never its budget.
 						s.pending = undefined;
+						s.plan = undefined;
 					}
 				} catch {
 					s.reason = "work_unavailable";
@@ -495,6 +605,18 @@ export async function runNightHook(ev: NightEvent) {
 				current.hookGeneration !== reservation.state.hookGeneration
 			)
 				return [current, undefined];
+			if (reservation.state.checkedProgress === reservation.live.progress) {
+				try {
+					if (
+						actionableWork(current.root, ev.session_id, current.work).head !==
+						reservation.live.head
+					)
+						throw new Error("changed");
+				} catch {
+					current.reason = "plan_stale_or_stopped";
+					return [current, undefined];
+				}
+			}
 			recordExtension(
 				current,
 				reservation.live,
@@ -616,14 +738,26 @@ export function queueRecovery(
 	now: number,
 	progress: string,
 	verified: number,
+	live?: Snapshot,
 ) {
-	if (!recoveryIntent(message)) {
+	const planned = plannedRecheck(s, message, live);
+	if (s.plan && !planned) {
+		s.reason = "plan_stale_or_stopped";
+		return;
+	}
+	if (s.checkedProgress === progress) {
+		s.reason = "no_verified_progress";
+		return;
+	}
+	if (!planned && !recoveryIntent(message)) {
 		s.reason = "stop_or_question";
 		return;
 	}
-	const quick = remainingReport(message) || continueQuestion.test(message);
+	const quick =
+		planned || remainingReport(message) || continueQuestion.test(message);
 	const explicit = /(?:^|\n)\[night:continue\]$/.test(message);
 	if (
+		!planned &&
 		!explicit &&
 		!(
 			quick &&
@@ -647,7 +781,11 @@ export function queueRecovery(
 		return;
 	}
 	s.progress = progress;
-	s.pending = { digest: sha256(message), after: now + delayMs };
+	s.pending = {
+		digest: sha256(message),
+		after: now + delayMs,
+		...(planned ? { planned: true } : {}),
+	};
 }
 export async function runNight(
 	root: string,
@@ -656,18 +794,50 @@ export async function runNight(
 	duration: string,
 	terminal?: string,
 ) {
-	const target = terminal ? bindNightTerminal(root, terminal) : undefined;
+	const recovered = terminal
+		? undefined
+		: recoverNightTerminal(root, session, work);
+	const target = terminal
+		? bindNightTerminal(root, terminal)
+		: recovered?.target;
 	const initial = armNight(
 		root,
 		session,
 		work,
 		duration,
-		terminal,
+		target?.handle,
 		false,
 		target ? sha256(JSON.stringify(target)) : undefined,
+		recovered?.id,
 	);
 	console.log(JSON.stringify(initial));
 	if (target) await watchNight(session, initial, target);
+}
+// Explicit coordinator attachment never resets the guard's budget or deadline.
+export function attachNightTerminal(
+	session: string,
+	id: string,
+	target: ReturnType<typeof bindNightTerminal>,
+) {
+	return changeNight(nightPath(session), (s) => {
+		if (
+			!s ||
+			s.id !== id ||
+			s.accountHome !== accountHome() ||
+			s.root !== target.root ||
+			s.reason ||
+			s.terminal ||
+			s.binding ||
+			s.until <= Date.now() ||
+			s.pending ||
+			s.expecting !== undefined
+		)
+			throw new Error("Guard not available for attachment");
+		actionableWork(s.root, session, s.work);
+		s.terminal = target.handle;
+		s.binding = sha256(JSON.stringify(target));
+		return [s, s];
+	});
 }
 export async function watchNight(
 	session: string,
@@ -739,6 +909,7 @@ export async function watchNight(
 								Date.now(),
 								live.progress,
 								live.verified,
+								live,
 							);
 						} catch {
 							current.reason = "work_unavailable";
@@ -803,48 +974,68 @@ export async function watchNight(
 			pressure = true;
 		});
 		const safe = !rapid && (await quotaSafe());
-		const reservation = changeNight<{ digest: string; message: string } | null>(
-			file,
-			(current) => {
-				if (!current || current.id !== initial.id)
-					throw new Error("night replaced");
-				if (
-					current.reason ||
-					!current.pending ||
-					current.pending.digest !== s.pending?.digest ||
-					current.pending.after > Date.now()
-				)
-					return [current, null];
-				if (
-					!safe ||
-					Date.now() >= current.until ||
-					Date.now() - current.pending.after > 120000
-				)
-					current.reason = rapid ? "token_rate" : "budget_or_expired";
-				else {
-					try {
-						const live = actionableWork(root, session, work);
-						if (
-							current.accountHome !== accountHome() ||
-							live.progress !== snapshot.progress ||
-							(pressure && !extensionProgress(current, live)) ||
-							live.progress !== current.progress ||
-							current.wakes >= MAX_WAKES
-						)
-							throw new Error("changed Work");
-						recordExtension(current, live, pressure);
-						const digest = current.pending.digest;
-						current.pending = undefined;
-						current.wakes++;
-						current.expecting = Date.now() + 120000;
-						return [current, { digest, message: nightPrompt(current) }];
-					} catch {
-						current.reason = "work_or_delivery_unavailable";
-					}
-				}
+		const reservation = changeNight<{
+			digest: string;
+			message: string;
+			head?: string;
+		} | null>(file, (current) => {
+			if (!current || current.id !== initial.id)
+				throw new Error("night replaced");
+			if (
+				current.reason ||
+				!current.pending ||
+				current.pending.digest !== s.pending?.digest ||
+				current.pending.after > Date.now()
+			)
 				return [current, null];
-			},
-		);
+			if (
+				!safe ||
+				Date.now() >= current.until ||
+				Date.now() - current.pending.after > 120000
+			)
+				current.reason = rapid ? "token_rate" : "budget_or_expired";
+			else {
+				try {
+					const live = actionableWork(root, session, work);
+					if (
+						current.accountHome !== accountHome() ||
+						live.progress !== snapshot.progress ||
+						(pressure && !extensionProgress(current, live)) ||
+						live.progress !== current.progress ||
+						current.wakes >= MAX_WAKES
+					)
+						throw new Error("changed Work");
+					const planned = current.pending.planned;
+					if (
+						planned &&
+						(!current.plan ||
+							current.plan.head !== live.head ||
+							current.plan.progress !== live.progress ||
+							!extensionProgress(current, live) ||
+							current.checkedProgress === live.progress)
+					)
+						throw new Error("Stale execution plan");
+					const message =
+						planned && current.plan
+							? planPrompt(current.plan)
+							: nightPrompt(current);
+					const head = planned ? live.head : undefined;
+					if (planned) {
+						current.checkedProgress = live.progress;
+						current.plan = undefined;
+					}
+					recordExtension(current, live, pressure);
+					const digest = current.pending.digest;
+					current.pending = undefined;
+					current.wakes++;
+					current.expecting = Date.now() + 120000;
+					return [current, { digest, message, head }];
+				} catch {
+					current.reason = "work_or_delivery_unavailable";
+				}
+			}
+			return [current, null];
+		});
 		if (reservation) {
 			receipt = undefined;
 			const latest = readNight(file);
@@ -868,7 +1059,9 @@ export async function watchNight(
 							Date.now() < current.until &&
 							!!current.expecting &&
 							current.expecting > Date.now() &&
-							nightWork(root, session, work) === current.progress
+							nightWork(root, session, work) === current.progress &&
+							(!reservation.head ||
+								actionableWork(root, session, work).head === reservation.head)
 						);
 					},
 					(id) => {

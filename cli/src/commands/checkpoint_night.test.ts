@@ -6,9 +6,16 @@ import * as speed from "../core/checkpoint_speed.js";
 import { CodexStdioAppServerTransport } from "../core/codex_hook_trust.js";
 import { nightPath, projectAutopilot, readNight } from "../core/night_state.js";
 import { runAutopilot } from "../dispatch/autopilot.js";
-import { fixture, linkWork, mutation, tempDir } from "./checkpoint_fixtures.test-support.js";
+import {
+	fixture,
+	linkWork,
+	mutation,
+	tempDir,
+} from "./checkpoint_fixtures.test-support.js";
 import {
 	armNight,
+	attachNightTerminal,
+	setNightPlan,
 	decideStop,
 	extensionEvidence,
 	extensionProgress,
@@ -136,6 +143,158 @@ describe("Codex night mode", () => {
 		const state = armNight(root, session, "wu_checkpoint", "PT8H", "term_1");
 		return { ev, state, file: nightPath(session), head };
 	}
+	function preparePlan() {
+		const { ev, state, file, head } = start();
+		vi.stubEnv("CODEX_THREAD_ID", ev.session_id);
+		vi.stubEnv("ORCA_TERMINAL_HANDLE", "term_1");
+		const flags = { "project-root": ev.cwd, ready: "req_a" };
+		expect(() => setNightPlan(flags)).toThrow(/new verified/);
+		const p = transitionWork(
+			mutation(ev.cwd, {
+				expected_head: head,
+				event_id: "evt_plan",
+				occurred_at: "2026-12-01T00:01:00.000Z",
+				draft: Buffer.from(
+					YAML.stringify({
+						requirement_id: "req_a",
+						status: "in_progress",
+						evidence_refs: ["test:pass:build"],
+					}),
+				),
+				source_stdin: undefined,
+			}),
+		).projection;
+		expect(() => setNightPlan({ ...flags, approval: "req_a" })).toThrow(
+			/duplicate/,
+		);
+		expect(() => setNightPlan({ ...flags, ready: "missing" })).toThrow(
+			/ineligible/,
+		);
+		setNightPlan(flags);
+		const planned = readNight(file)!;
+		const live = {
+			head: p.ledger_head!,
+			requirements: p.requirements,
+			progress: planned.plan!.progress,
+			verified: 0,
+			...extensionEvidence(p.requirements),
+		};
+		return { ev, state, file, flags, planned, live };
+	}
+	it("rechecks only explicitly independent active work once after a model stop", async () => {
+		const { ev, file, flags } = preparePlan();
+		vi.spyOn(speed, "speedLimited").mockResolvedValue(false);
+		vi.spyOn(
+			CodexStdioAppServerTransport.prototype,
+			"readRateLimits",
+		).mockResolvedValue({
+			rateLimits: { primary: { windowDurationMins: 10080, usedPercent: 10 } },
+		});
+		const event = {
+			...ev,
+			last_assistant_message: "다른 항목의 배포는 미완료입니다.\n[night:stop]",
+		};
+		const result = await runNightHook(event);
+		expect(result).toMatchObject({
+			decision: "block",
+			reason: expect.stringContaining("req_a"),
+		});
+		expect(readNight(file)?.plan).toBeUndefined();
+		expect(() => setNightPlan(flags)).toThrow();
+		expect(
+			await runNightHook({ ...event, stop_hook_active: true }),
+		).toBeUndefined();
+		expect(readNight(file)?.reason).toBe("no_verified_progress");
+	});
+	it("uses the same plan for a fresh Watch transition and rejects stale heads and hard stops", () => {
+		const { planned, live, ev, file } = preparePlan();
+		const now = Date.now();
+		for (const message of [
+			"팀 판별은 아직 남아 있습니다.",
+			"배포 이미지 대기.\n[night:stop]",
+			"[night:stop]",
+		]) {
+			const next = { ...planned };
+			queueRecovery(next, message, now, live.progress, 0, live);
+			expect(next.pending).toMatchObject({ planned: true, after: now + 60000 });
+		}
+		for (const message of [
+			"전체 승인 대기",
+			"사용자 중단 요청",
+			"배포할까요?",
+			"한도 초과",
+			"stop now",
+			"요청대로 여기서 멈추겠습니다.\n[night:stop]",
+			"사용자 확인이 있어야 진행할 수 있습니다.",
+			"진행하지 않겠습니다.",
+			"중단 요청\n[night:stop]",
+		]) {
+			const next = { ...planned };
+			queueRecovery(next, message, now, live.progress, 0, live);
+			expect(next.pending).toBeUndefined();
+			expect(
+				decideStop(
+					{ ...planned },
+					{ ...ev, last_assistant_message: message },
+					live.progress,
+					now,
+					0,
+					live,
+				),
+			).toBeUndefined();
+		}
+		const next = { ...planned };
+		queueRecovery(next, "[night:stop]", now, live.progress, 0, {
+			...live,
+			head: "other",
+		});
+		expect(next.pending).toBeUndefined();
+		handleNight({ ...ev, hook_event_name: "Interrupt" });
+		expect(readNight(file)?.reason).toBe("interrupted");
+	});
+	it("hands a pending Watch recheck to the matching Stop hook without double delivery", () => {
+		const { planned, live, ev } = preparePlan();
+		const now = Date.now(),
+			message = "[night:stop]";
+		queueRecovery(planned, message, now, live.progress, 0, live);
+		expect(planned.pending?.planned).toBe(true);
+		expect(
+			decideStop(
+				planned,
+				{ ...ev, last_assistant_message: message },
+				live.progress,
+				now,
+				0,
+				live,
+			)?.decision,
+		).toBe("block");
+		expect(planned.pending).toBeUndefined();
+		expect(planned.plan).toBeUndefined();
+	});
+	it("attaches a verified coordinator once without rearming or extending the guard", () => {
+		const { root, session } = autoFixture();
+		linkWork(root, session, "codex");
+		const s = armNight(root, session, "wu_checkpoint", "PT1H");
+		const target = {
+			root,
+			handle: "term",
+			sender: "other",
+			senderIncarnationId: "s",
+			senderPaneKey: "p",
+			incarnationId: "i",
+			tabId: "t",
+			leafId: "l",
+			paneKey: "k",
+			orcaSessionId: "session",
+		};
+		expect(() => attachNightTerminal(session, "wrong", target)).toThrow();
+		expect(attachNightTerminal(session, s.id, target)).toMatchObject({
+			...s,
+			terminal: "term",
+			binding: expect.any(String),
+		});
+		expect(() => attachNightTerminal(session, s.id, target)).toThrow();
+	});
 	it("recovers once on a fresh, uninterrupted transition and verified progress", () => {
 		const { state } = start(),
 			now = Date.now(),
