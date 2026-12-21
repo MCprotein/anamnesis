@@ -258,6 +258,9 @@ const stopLabels = new Map([
 	["duplicate_progress", "동일 진척 재개 보류"],
 	["recovery_limit", "감시 복구 한도"],
 	["cancelled", "취소됨"],
+	["quota_unavailable_or_low", "잔여 한도 부족 또는 조회 실패"],
+	["watch_read_failed", "Orca 상태 조회 3회 실패"],
+	["terminal_changed_or_failed", "터미널 변경 또는 턴 실패"],
 	["interrupted", "사용자 중단"],
 	["new_input", "새 입력"],
 	["stop", "응답 종료"],
@@ -416,6 +419,21 @@ export function monitorDetails(s: Snapshot) {
 			lines.push(
 				`다른 Work  승인 대기 ${a.externalApproval ?? 0} · 의존 대기 ${a.externalWaiting ?? 0}`,
 			);
+	}
+	if (a?.stoppedAt)
+		lines.push(
+			`감시 종료  ${kst(a.stoppedAt)} KST · ${stopLabels.get(a.reason ?? "") ?? a.reason}`,
+		);
+	if (a?.discarded) {
+		const labels = {
+			working: "작업 재개",
+			reply_changed: "응답 변경",
+			progress_question: "진행 질문",
+			read_error: "상태 확인 실패",
+		};
+		lines.push(
+			`최근 예약 해제  ${kst(a.discarded.at)} KST · ${labels[a.discarded.reason]}`,
+		);
 	}
 	const e = s.usage?.efficiency;
 	if (e && s.usage?.available !== false) {
