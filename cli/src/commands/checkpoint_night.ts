@@ -7,6 +7,7 @@ import { readCheckpointSessionState } from "../core/checkpoint_state.js";
 import { CodexStdioAppServerTransport } from "../core/codex_hook_trust.js";
 import {
 	bindNightTerminal,
+	handledHandoff,
 	observeNightTerminal,
 	wakeNightTerminal,
 } from "../core/night_orca.js";
@@ -173,6 +174,7 @@ function isProgressCheck(input?: string) {
 		.trim()
 		.replace(/[?？.！!]+$/u, "")
 		.trim();
+	if (/^왜\s*(?:또\s*)?멈(?:춤|췄어|췄나요|췄냐)$/u.test(query)) return true;
 	if (
 		/^(?:(?:what[’']s the |what is the )?(?:current )?(?:status|progress)(?: update)?|how[’']s it going)$/iu.test(
 			query,
@@ -198,6 +200,12 @@ function asksQuestion(message: string) {
 		message.replace(/https?:\/\/[^\s<>()\x60]+(?<![?？])/giu, ""),
 	);
 }
+// Only a question about continuing the already linked task is optional.
+const continueQuestion =
+	/^(?:계속|이어서|다음 (?:작업|단계|검사|검증)(?:을|를)?) (?:진행할까요|이어갈까요|할까요)[?？]$/u;
+function needsAnswer(message: string) {
+	return asksQuestion(message.replace(continueQuestion, ""));
+}
 const waiting =
 	/여기서 중단|중지 요청|승인해 주|중단 요청|waiting for CI|\[night:stop\]|(?:승인|허가|사용자 (?:결정|입력|확인)|권한|답변|응답)(?:이|가|을|를)?\s*(?:대기|필요|요청|기다)|(?:한도|예산)\s*(?:도달|소진|초과)|(?:need|awaiting|waiting for|requires?)\b.{0,35}\b(?:approval|permission|confirmation|input)|usage limit/iu;
 export function decideStop(
@@ -211,7 +219,8 @@ export function decideStop(
 	if (
 		!message ||
 		!ev.turn_id ||
-		asksQuestion(message) ||
+		needsAnswer(message) ||
+		(continueQuestion.test(message) && !recoveryIntent(message)) ||
 		waiting.test(message)
 	) {
 		s.reason = "stop_or_question";
@@ -237,6 +246,16 @@ export function decideStop(
 		}
 		s.holds++;
 		return { decision: "block", reason: nightPrompt(s) };
+	}
+	if (
+		s.terminal &&
+		s.turn === turn &&
+		!handoff &&
+		verified !== undefined &&
+		recoveryIntent(message)
+	) {
+		queueRecovery(s, message, now, progress, verified);
+		return;
 	}
 	if (!s.terminal || s.turn !== turn || !handoff) {
 		s.reason = "stop";
@@ -437,14 +456,24 @@ export async function quotaSafe(timeoutMs = 3000) {
 export function recoveryIntent(message: string) {
 	if (
 		!message ||
-		asksQuestion(message) ||
+		needsAnswer(message) ||
 		waiting.test(message) ||
-		/중단|중지|멈|그만|보류|대기|기다|승인|허가|한도|차단|막혔|취소|하지 마|종료|사용자|답변|동의|허락|결정|회신|하면|되면|받으면|주시면|경우|확인해 주|입력 필요|\b(stop|cancel|pause|blocked|waiting|interrupt|approval|permission|limit|halt|hold)\w*\b/iu.test(
+		/주세요|주십시오|정해|선택해|중단|중지|멈|불가|필요합니다|없습니다|금지|실패했습니다|하지 않|안 됩니다|정지|그만|보류|대기|기다|승인|허가|한도|차단|막혔|취소|하지 마|종료|사용자|답변|동의|허락|결정|회신|하면|되면|받으면|주시면|경우|확인해 주|입력 필요|\b(stop|cancel|pause|blocked|waiting|interrupt|approval|permission|limit|halt|hold)\w*\b/iu.test(
 			message,
 		)
 	)
 		return false;
-	return /(?:^|\n)\[night:continue\]$|(?:^|[.\n]\s*)(?:(?:계속|이어서)|(?:다음|남은) (?:작업을|단계를|검사를|검증을|항목을|테스트를)) (?:바로 |계속 )?(?:진행할게요?|진행하겠습니다|진행합니다|이어갈게요?|이어가겠습니다)[.!]?$/u.test(
+	return (
+		continueQuestion.test(message) ||
+		remainingReport(message) ||
+		/(?:^|\n)\[night:continue\]$|(?:^|[.\n]\s*)(?:(?:계속|이어서)|(?:다음|남은) (?:작업을|단계를|검사를|검증을|항목을|테스트를)) (?:바로 |계속 )?(?:진행할게요?|진행하겠습니다|진행합니다|이어갈게요?|이어가겠습니다)[.!]?$/u.test(
+			message,
+		)
+	);
+}
+// A concrete remaining-work report can accompany new evidence before verification.
+function remainingReport(message: string) {
+	return /(?:작업|검증|테스트|확인|항목|검사)(?:은|는|이|가)?\s*(?:아직\s*)?남아\s*있습니다[.!]?$/u.test(
 		message,
 	);
 }
@@ -490,9 +519,16 @@ export function queueRecovery(
 		s.reason = "stop_or_question";
 		return;
 	}
+	const quick = remainingReport(message) || continueQuestion.test(message);
 	const explicit = /(?:^|\n)\[night:continue\]$/.test(message);
 	if (
 		!explicit &&
+		!(
+			quick &&
+			progress !== s.progress &&
+			s.verifiedHigh !== undefined &&
+			verified >= s.verifiedHigh
+		) &&
 		(s.verifiedHigh === undefined || verified <= s.verifiedHigh)
 	) {
 		s.reason = "no_verified_progress";
@@ -503,12 +539,13 @@ export function queueRecovery(
 		s.reason = "retry_limit";
 		return;
 	}
-	if (now + GAP >= s.until) {
+	const delayMs = quick ? 60_000 : GAP;
+	if (now + delayMs >= s.until) {
 		s.reason = "window_ending";
 		return;
 	}
 	s.progress = progress;
-	s.pending = { digest: sha256(message), after: now + GAP };
+	s.pending = { digest: sha256(message), after: now + delayMs };
 }
 export async function runNight(
 	root: string,
@@ -547,6 +584,7 @@ export async function watchNight(
 		throw new Error("Watcher scope mismatch");
 	actionableWork(root, session, work);
 	const observe = recoveryObserver();
+	let receipt: string | undefined;
 	while (true) {
 		const s = readNight(file);
 		if (!s || s.id !== initial.id || s.reason || Date.now() >= s.until) {
@@ -602,6 +640,38 @@ export async function watchNight(
 				continue;
 			}
 		} else observe(s, undefined, Date.now());
+		// An already open client may have no prompt hook. After a confirmed
+		// delivery, observe the same bound terminal working before tracking its next stop.
+		if (
+			receipt &&
+			s.expecting &&
+			!s.hookGeneration &&
+			Date.now() <= s.expecting
+		) {
+			try {
+				const active = observeNightTerminal(target);
+				if (active.working && handledHandoff(target, receipt)) {
+					changeNight(file, (current) => {
+						if (!current) throw new Error("night missing");
+						if (
+							current.id === s.id &&
+							!current.reason &&
+							!current.hookGeneration &&
+							current.expecting === s.expecting &&
+							current.expecting !== undefined &&
+							Date.now() <= current.expecting
+						) {
+							current.expecting = undefined;
+							receipt = undefined;
+							observe(current, active, Date.now());
+						}
+						return [current, null];
+					});
+				}
+			} catch {
+				/* keep the original acknowledgement deadline */
+			}
+		}
 		if (s.expecting && Date.now() > s.expecting) {
 			cancelNight(file, s.id);
 			console.log("handoff timed out");
@@ -666,6 +736,7 @@ export async function watchNight(
 			},
 		);
 		if (reservation) {
+			receipt = undefined;
 			const latest = readNight(file);
 			if (
 				!latest ||
@@ -689,6 +760,9 @@ export async function watchNight(
 							current.expecting > Date.now() &&
 							nightWork(root, session, work) === current.progress
 						);
+					},
+					(id) => {
+						receipt = id;
 					},
 				)
 			) {

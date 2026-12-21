@@ -116,6 +116,7 @@ export function wakeNightTerminal(
 	digest: string,
 	message: string,
 	canSend: () => boolean = () => true,
+	onReceipt?: (id: string) => void,
 ): boolean {
 	try {
 		const current = inspect(target.root, target.handle);
@@ -144,11 +145,13 @@ export function wakeNightTerminal(
 			"--body",
 			message,
 		);
-		return Boolean(
-			receipt.messageId ||
-				(receipt.message as Row | undefined)?.id ||
+		const id = required(
+			receipt.messageId ??
+				(receipt.message as Row | undefined)?.id ??
 				receipt.id,
 		);
+		onReceipt?.(id);
+		return true;
 	} catch {
 		// Delivery may already have occurred when the CLI times out.
 		return false;
@@ -175,4 +178,26 @@ export function observeNightTerminal(target: NightTarget) {
 		working: false as const,
 		message: required(a.lastAssistantMessage).trim(),
 	};
+}
+
+export function handledHandoff(target: NightTarget, id: string) {
+	const rows = orca(
+		"orchestration",
+		"inbox",
+		"--terminal",
+		target.handle,
+		"--limit",
+		"10",
+	).messages;
+	return (
+		Array.isArray(rows) &&
+		rows.some(
+			(r) =>
+				r?.id === id &&
+				r.handled === true &&
+				r.type === "handoff" &&
+				r.from === target.sender &&
+				r.to === target.handle,
+		)
+	);
 }

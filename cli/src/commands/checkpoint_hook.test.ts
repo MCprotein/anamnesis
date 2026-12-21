@@ -1758,6 +1758,53 @@ describe("Codex night mode", () => {
 		])
 			expect(recoveryIntent(msg)).toBe(false);
 	});
+	it("resumes bounded unfinished reports on evidence changes and preserves approval gates", () => {
+		const { state, ev, file } = start(),
+			now = Date.now();
+		const report = "Work에 반영했습니다. 연동 검증은 아직 남아 있습니다.";
+		for (const message of [report, "계속 진행할까요?"]) {
+			const next = { ...state };
+			queueRecovery(next, message, now, "new evidence", 0);
+			expect(next.pending?.after).toBe(now + 60000);
+			const stale = { ...state };
+			queueRecovery(stale, message, now, state.progress, 0);
+			expect(stale.reason).toBe("no_verified_progress");
+		}
+		for (const message of [
+			"운영에 배포할까요?",
+			"배포 여부를 정해 주세요. 계속 진행할까요?",
+			"승인 필요. 계속 진행할까요?",
+			"중지 요청. " + report,
+			"[night:stop]\n" + report,
+			"입력이 필요합니다. " + report,
+		]) {
+			const next = { ...state };
+			queueRecovery(next, message, now, "changed", 1);
+			expect(next.pending).toBeUndefined();
+		}
+		handleNight(
+			{ ...ev, hook_event_name: "UserPromptSubmit", prompt: "왜또멈춤?" },
+			"term_1",
+		);
+		expect(readNight(file)?.reason).toBeUndefined();
+		expect(
+			decideStop(
+				state,
+				{ ...ev, last_assistant_message: "계속 진행할까요?" },
+				state.progress,
+				now,
+				0,
+			)?.decision,
+		).toBe("block");
+		decideStop(
+			state,
+			{ ...ev, stop_hook_active: true, last_assistant_message: report },
+			"changed",
+			now,
+			0,
+		);
+		expect(state.pending?.after).toBe(now + 60000);
+	});
 	it("suppresses Stop before a quota request during a local burst", async () => {
 		const { ev, file } = start();
 		vi.stubEnv("ORCA_TERMINAL_HANDLE", "term_1");

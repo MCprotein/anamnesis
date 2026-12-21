@@ -12,6 +12,10 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+### Fixed
+
+- Resume unfinished Codex Work after progress reports with new evidence while retaining approval, budget and interruption checks.
+
 ## [1.34.1] — 2026-12-21
 
 ### Fixed
