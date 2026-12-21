@@ -16,6 +16,10 @@ Older entries live in `docs/changelog/`:
 
 - Codex usage now separates uncached input plus output, post-compaction input and recovered cache dips. The checkpoint gives specific guidance on repeated reads or failures and filters low-level warnings without changing extension limits.
 
+### Fixed
+
+- Wait for buffered standard output before exiting so piped JSON stays complete on Node 20.
+
 ## [1.35.3] — 2026-12-21
 
 ### Fixed

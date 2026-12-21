@@ -116,7 +116,14 @@ async function main(argv: string[]): Promise<number> {
 }
 
 main(process.argv)
-  .then((code) => process.exit(code))
+  .then((code) => {
+    // Piped JSON can still be buffered when a command resolves on Node 20.
+    if (process.stdout.writableLength > 0) {
+      process.stdout.write("", () => process.exit(code));
+      return;
+    }
+    process.exit(code);
+  })
   .catch((e) => {
     console.error(e);
     process.exit(1);
