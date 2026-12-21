@@ -1,3 +1,5 @@
+import { fileURLToPath } from "node:url";
+import { cancelNight, nightPath, readNight } from "../core/night_state.js";
 import * as fs from "node:fs";
 import { optionalWorkFlag, type ParsedArgs } from "../cli/args.js";
 import { writeStdoutFully } from "../cli/stdout.js";
@@ -17,6 +19,10 @@ import {
 import { checkpointStats } from "../commands/checkpoint_stats.js";
 
 export const CheckpointSubcommand = {
+	Night: "night",
+	NightOff: "night-off",
+	NightShow: "night-show",
+	NightHooks: "night-hooks",
 	Show: "show",
 	Wait: "wait",
 	Pause: "pause",
@@ -29,7 +35,7 @@ export type CheckpointSubcommand =
 	(typeof CheckpointSubcommand)[keyof typeof CheckpointSubcommand];
 
 const USAGE =
-	"usage: anamnesis checkpoint <show [--session <id>] [--json]|wait [--for <ISO duration>] [--session <id>]|pause [--session <id>]|resume [--session <id>]|stats [--session <id>] [--transcript <path>] [--json]>";
+	"usage: anamnesis checkpoint <night --work ID --for PT8H [--session ID] [--terminal HANDLE]|night-off|night-show|night-hooks|show [--session <id>] [--json]|wait [--for <ISO duration>] [--session <id>]|pause [--session <id>]|resume [--session <id>]|stats [--session <id>] [--transcript <path>] [--json]>";
 
 export async function runCheckpoint({
 	positional,
@@ -48,6 +54,83 @@ export async function runCheckpoint({
 	try {
 		const projectRoot =
 			optionalWorkFlag(flags, "project-root") ?? process.cwd();
+		if (sub === CheckpointSubcommand.NightHooks) {
+			const quote = (v: string) => "'" + v.replaceAll("'", "'\\''") + "'";
+			const command =
+				quote(process.execPath) +
+				" " +
+				quote(fileURLToPath(new URL("../night_hook.js", import.meta.url)));
+			console.log(
+				JSON.stringify(
+					{
+						hooks: Object.fromEntries(
+							["Stop", "Interrupt", "UserPromptSubmit"].map((name) => [
+								name,
+								[
+									{
+										hooks: [
+											{
+												type: "command",
+												command,
+												timeout: name === "Stop" ? 8 : 3,
+											},
+										],
+									},
+								],
+							]),
+						),
+					},
+					null,
+					2,
+				),
+			);
+			return 0;
+		}
+		if (
+			sub === CheckpointSubcommand.Night ||
+			sub === CheckpointSubcommand.NightOff ||
+			sub === CheckpointSubcommand.NightShow
+		) {
+			const session =
+				optionalWorkFlag(flags, "session") ?? process.env.CODEX_THREAD_ID;
+			if (!session)
+				throw new Error("provide --session with the target Codex thread id");
+			const file = nightPath(session);
+			if (sub === CheckpointSubcommand.Night) {
+				const work = optionalWorkFlag(flags, "work"),
+					duration = optionalWorkFlag(flags, "for");
+				if (!work || !duration)
+					throw new Error(
+						"night requires --work ID and --for PT8H (up to 12 hours)",
+					);
+				const { runNight } = await import("../commands/checkpoint_night.js");
+				await runNight(
+					fs.realpathSync(projectRoot),
+					session,
+					work,
+					duration,
+					optionalWorkFlag(flags, "terminal"),
+				);
+			} else {
+				if (sub === CheckpointSubcommand.NightOff && fs.existsSync(file)) {
+					const current = readNight(file);
+					if (current) cancelNight(file, current.id);
+				}
+				const s = readNight(file);
+				console.log(
+					JSON.stringify({
+						active: !!s && !s.reason && Date.now() < s.until,
+						work: s?.work,
+						until: s ? new Date(s.until).toISOString() : null,
+						reason: s?.reason,
+						holds: s?.holds,
+						wakes: s?.wakes,
+						next: s?.pending?.after,
+					}),
+				);
+			}
+			return 0;
+		}
 		if (sub === CheckpointSubcommand.Show) {
 			const result = showCheckpoint(projectRoot, process.env, {
 				state_root: optionalWorkFlag(flags, "state-root"),

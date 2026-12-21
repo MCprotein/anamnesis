@@ -662,3 +662,48 @@ first and then the other one, in the same order as the CLI. When the Agentfile
 sets `ontology_file: .anamnesis/system_graph.yaml`, they read
 `.anamnesis/system_graph.yaml` first. Otherwise they read `system_graph.yaml`
 first.
+
+## Codex night mode
+
+This is off by default. Install the command groups printed by
+`anamnesis checkpoint night-hooks` in the user's Codex hooks configuration,
+preserving other groups. Review and trust those commands and open a new session.
+Regenerate after moving the installation. Do not commit machine paths.
+
+1. In the target project, start a Codex turn with the authorized scope and
+   completion criteria. Select one open Work with actionable requirements.
+   The guard checks the Codex cursor and its client session reference.
+   If missing, the command prints the corresponding `work switch` command.
+   Check the intended Work before switching.
+2. For a single end-of-turn check, run inside that turn
+   `anamnesis checkpoint night --work WORK_ID --for PT8H`.
+   The session defaults to CODEX_THREAD_ID.
+3. For bounded follow-up turns **instead**, run the following from another
+   Orca terminal in the same project root and with the same CODEX_HOME
+   while the target is working. Keep this foreground process running.
+   Use the target Codex thread ID and Orca terminal handle.
+
+```sh
+anamnesis checkpoint night --work WORK_ID --session THREAD_ID --terminal TARGET_HANDLE --for PT8H
+# From another shell
+anamnesis checkpoint night-show --session THREAD_ID
+anamnesis checkpoint night-off --session THREAD_ID
+```
+
+The local watcher checks its private state every 30 seconds without model
+requests. Stop can ask the model to continue once per turn, at most five
+times in a window of one minute to twelve hours. Only a final standalone
+`[night:continue]` after that check can schedule an Orca handoff after
+15 minutes. The watcher checks the original terminal, session and final
+message again. It makes at most four attempts and never retries uncertain
+delivery. Two consecutive rounds without a change to requirement status
+or evidence end the watch. A question, `[night:stop]`, a blocked requirement,
+a pending decision, an interrupt or new user input ends continuation.
+The expected Orca notification is the only input exception.
+
+Before a hold or handoff, the Codex weekly window must be available and
+all reported primary and secondary windows must have more than 30% left.
+These checks limit extra turns. They cannot cap tokens within a running
+turn, cancel an already sent message, recover a crash or guarantee completion.
+Use night-off to disarm future checks. Stopping the watcher alone disables
+delivery but does not remove the Stop hook. No Claude timers are changed.

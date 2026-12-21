@@ -192,6 +192,11 @@ Commands:
                                   complaints, and rule violations per speaker
                                   in Claude Code /export text (no raw text)
   monitor [--project-root PATH] [--once] [--codex-usage]  Watch Work, agents and terminals
+  checkpoint night              Guard one linked Codex Work (--work ID --for PT8H
+                                 [--session ID] [--terminal TARGET]); see docs/HOOKS.md
+  checkpoint night-hooks        Print opt-in Codex user hook configuration
+  checkpoint night-show         Inspect night guard for --session ID
+  checkpoint night-off          Cancel night guard for --session ID
   checkpoint show               Show the periodic checkpoint values and the
                                   layer (user/project/product) of each value
   checkpoint wait               Sleep for the checkpoint interval, then print

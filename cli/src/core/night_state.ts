@@ -1,0 +1,67 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import { sha256 } from "../util/hash.js";
+
+const nightSchema = z.object({
+	id: z.string().uuid(),
+	root: z.string(),
+	accountHome: z.string(),
+	work: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/),
+	until: z.number(),
+	terminal: z.string().optional(),
+	holds: z.number().int().nonnegative(),
+	wakes: z.number().int().nonnegative(),
+	turn: z.string().optional(),
+	progress: z.string(),
+	stalled: z.number().int().nonnegative(),
+	pending: z.object({ digest: z.string(), after: z.number() }).optional(),
+	expecting: z.number().optional(),
+	reason: z.string().optional(),
+});
+export type Night = z.infer<typeof nightSchema>;
+
+export function nightPath(session: string) {
+	if (!session || session.length > 512)
+		throw new Error("missing Codex session ID");
+	return path.join(
+		os.homedir(),
+		".anamnesis",
+		"codex-night",
+		sha256(session).slice(7) + ".json",
+	);
+}
+export function readNight(file: string): Night | undefined {
+	if (!fs.existsSync(file)) return;
+	const s = nightSchema.parse(JSON.parse(fs.readFileSync(file, "utf8")));
+	if (!s.reason && fs.existsSync(file + "." + s.id + ".cancel"))
+		s.reason = "cancelled";
+	return s;
+}
+export function cancelNight(file: string, id: string) {
+	fs.writeFileSync(file + "." + id + ".cancel", "", { mode: 0o600 });
+}
+// Only the owner of this short critical section may consume a retry.
+export function changeNight<T>(
+	file: string,
+	fn: (state: Night | undefined) => [Night, T],
+): T {
+	fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+	const lock = file + ".lock";
+	const tmp = file + "." + randomUUID();
+	fs.mkdirSync(lock, { mode: 0o700 });
+	try {
+		const [next, result] = fn(readNight(file));
+		fs.writeFileSync(tmp, JSON.stringify(nightSchema.parse(next)), {
+			mode: 0o600,
+			flag: "wx",
+		});
+		fs.renameSync(tmp, file);
+		return result;
+	} finally {
+		fs.rmSync(tmp, { force: true });
+		fs.rmdirSync(lock);
+	}
+}
