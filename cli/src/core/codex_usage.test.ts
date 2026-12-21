@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, it, expect, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { codexUsage } from "./codex_usage.js";
 
 const now = Date.now() - 10000;
@@ -79,4 +79,53 @@ it("refreshes only weekly windows and drops stale results after failures", async
 	expect(query).toHaveBeenCalledTimes(1);
 	expect((await read([], now + 180000)).weeklyRemaining).toBeUndefined();
 	expect(query).toHaveBeenCalledTimes(2);
+});
+
+it("shares incremental speed windows, warns once and restricts only excessive rates", async () => {
+	const { home, file } = fixture();
+	vi.stubEnv("HOME", home);
+	vi.stubEnv("CODEX_HOME", home);
+	try {
+		const { speedHook, sampleSpeed, pressure, speedLimited } = await import(
+			"./checkpoint_speed.js"
+		);
+		const { nightPath, changeNight, accountHome } = await import(
+			"./night_state.js"
+		);
+		const ev = { cwd: fs.realpathSync(home), session_id: "leader" };
+		const state = {
+			root: ev.cwd,
+			accountHome: accountHome(),
+			work: "active",
+			until: now + 3600000,
+			id: "00000000-0000-4000-8000-000000000001",
+			holds: 0,
+			wakes: 0,
+			progress: "a",
+			stalled: 0,
+		};
+		changeNight(nightPath(ev.session_id), () => [state, null]);
+		fs.writeFileSync(
+			file,
+			meta(home) +
+				count(-3600001, 10) +
+				count(-1000000, 500010) +
+				count(-420000, 1500010) +
+				count(-20000, 6500010),
+		);
+		expect(await speedHook({ ...ev, agent_id: "sub" }, now)).toBeUndefined();
+		expect(await speedHook(ev, now)).toBeTruthy();
+		expect(await speedHook(ev, now)).toBeUndefined();
+		const r = (await sampleSpeed(now))!;
+		expect(r).toMatchObject({ five: 5000000, fifteen: 6000000, hour: 6500000 });
+		expect(pressure(r)).toBe(1);
+		fs.appendFileSync(file, count(-1, 16500010) + count(-1, 16500010));
+		expect(await speedLimited()).toBe(false);
+		expect(await speedHook(ev, now + 61000)).toBeTruthy();
+		expect(pressure((await sampleSpeed(now + 61000))!)).toBe(2);
+		expect(await speedHook(ev, now + 62000)).toBeUndefined();
+		expect(pressure((await sampleSpeed(now + 3700000))!)).toBe(0);
+	} finally {
+		vi.unstubAllEnvs();
+	}
 });

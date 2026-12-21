@@ -295,7 +295,7 @@ pruned periodically. The monitor cannot stop agents or terminals.
 
 ### Codex Autopilot
 
-[Opt in for one Work](docs/HOOKS.md#codex-autopilot) to check unfinished work at turn end and optionally request bounded Orca follow-ups. Use `anamnesis autopilot on` in a linked Codex turn, then `anamnesis autopilot status` or `anamnesis autopilot off`. Automatic follow-ups require a separate Orca coordinator.
+[Install the Codex hooks](docs/HOOKS.md#codex-autopilot) once. Autopilot then starts by default for one linked, actionable Work on a main session’s first direct `anamnesis work` command. Use `anamnesis autopilot status` or `anamnesis autopilot off`. A local checkpoint measures token throughput without polling the model. Automatic follow-up messages after a turn ends still require a separate Orca coordinator.
 
 ### Claude Code checkpoint input budget
 
