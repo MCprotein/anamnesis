@@ -293,9 +293,9 @@ function group(
 	for (const raw of rows.slice(0, limit)) {
 		const c = /오류|불가|failed/.test(raw)
 			? red
-			: /미확인|idle/.test(raw)
+			: /종료 미확인|상태 미확인|idle|관측 없음/.test(raw)
 				? amber
-				: /live|busy|시작 관측|작업 중 추정|running/.test(raw)
+				: /live|busy|시작 관측|작업 중 추정|running|진행 중/.test(raw)
 					? green
 					: muted;
 		const text = clean(raw),
@@ -509,12 +509,18 @@ export function render(
 			[blue, " ━  " + title + "  ", true],
 			[240, "─".repeat(Math.max(0, w - size(title) - 6))],
 		);
-	const wide = w >= 112;
+	// Preserve the activity name when date prefixes need more room.
+	const wide =
+		w >= 112 &&
+		(w >= 160 ||
+			![...data.sub, ...data.shell].some(
+				(s) => s.includes(" → ") && size(s) > Math.floor((w - 2) / 2) - 6,
+			));
 	const pane = wide ? Math.floor((w - 2) / 2) : w;
 	const agents = (limit: number) =>
 		group(
 			pane,
-			"에이전트  /  A",
+			"에이전트  /  A · KST",
 			blue,
 			[
 				...data.sub,
@@ -526,7 +532,7 @@ export function render(
 	const shell = (limit: number) =>
 		group(
 			pane,
-			"셸 · 터미널  /  S",
+			"셸 · 터미널  /  S · KST",
 			cyan,
 			[...data.shell, ...data.terms.map((x) => "Orca  " + x)],
 			limit,

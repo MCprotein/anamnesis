@@ -302,6 +302,14 @@ a result does not prove release. Unsupported schemas degrade to unknown
 or hook-only output. The monitor reads agent names, timestamps and event
 metadata locally and does not display message bodies.
 
+Agent and shell rows show start and end times in KST, including the date
+for earlier days. The monitor checks the project hook directory every half
+second alongside its regular refresh. A start alone suggests activity for
+90 seconds, then the end remains unknown. Shell times cover tool calls,
+which can return before a background process exits. Agent times cover a
+response or, for SQLite observations, thread creation and result delivery.
+Missing times, including unavailable Orca terminal timestamps, stay unknown.
+
 ### Codex Autopilot
 
 [Install the Codex hooks](docs/HOOKS.md#codex-autopilot) once. Autopilot then starts by default for one linked, actionable Work on a main session’s first direct `anamnesis work` command. Use `anamnesis autopilot status` or `anamnesis autopilot off`. A local checkpoint measures token throughput without polling the model. Automatic follow-up messages after a turn ends still require a separate Orca coordinator.

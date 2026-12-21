@@ -1,4 +1,3 @@
-import { codexUsage } from "../core/codex_usage.js";
 import fs from "node:fs";
 import path from "node:path";
 import { emitKeypressEvents, type Key } from "node:readline";
@@ -6,6 +5,8 @@ import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
 import type { ParsedArgs } from "../cli/args.js";
 import { plain, type Snapshot, snapshot } from "../commands/monitor.js";
+import { codexUsage } from "../core/codex_usage.js";
+import { folder } from "../core/monitor_events.js";
 import { click, initial, navigate, render } from "../report/monitor_view.js";
 
 export { fit } from "../report/monitor_view.js";
@@ -92,6 +93,24 @@ export async function runMonitor({ flags }: ParsedArgs) {
 			: [time];
 		out.write("\x1b[H" + rows.map((s) => s + "\x1b[K").join("\r\n") + "\x1b[J");
 	}
+	const watched = new Set<string>();
+	const changed = () => {
+		if (!closed) void update();
+	};
+	function watchRoots(paths: string[]) {
+		if (closed) return;
+		const dirs = new Set(paths.map(folder));
+		for (const dir of watched)
+			if (!dirs.has(dir)) {
+				fs.unwatchFile(dir, changed);
+				watched.delete(dir);
+			}
+		for (const dir of dirs)
+			if (!watched.has(dir)) {
+				fs.watchFile(dir, { interval: 500 }, changed);
+				watched.add(dir);
+			}
+	}
 	async function update() {
 		if (busy) {
 			pending = true;
@@ -99,7 +118,7 @@ export async function runMonitor({ flags }: ParsedArgs) {
 		}
 		busy = true;
 		try {
-			data = await snapshot(root, cache, usage);
+			data = await snapshot(root, cache, usage, watchRoots);
 			time = new Date().toTimeString().slice(0, 8);
 		} catch {
 			time = "갱신 실패";
@@ -114,6 +133,7 @@ export async function runMonitor({ flags }: ParsedArgs) {
 	return new Promise<number>((resolve) => {
 		const timer = setInterval(() => void update(), 5000);
 		function finish() {
+			watchRoots([]);
 			if (closed) return;
 			closed = true;
 			clearInterval(timer);

@@ -81,6 +81,19 @@ it("keeps unpaired starts visible beyond a day and distinguishes collection erro
 		expect(observations(tmp)).toHaveLength(1);
 		record({ ...event, hook_event_name: "SubagentStop" });
 		expect(observations(tmp)[0]?.ended).toBeTypeOf("number");
+		expect(observations(tmp)[0]?.missingStart).toBe(false);
+		const shell = {
+			session_id: "s",
+			tool_use_id: "cmd",
+			tool_name: "Bash",
+			cwd: tmp,
+			hook_event_name: "PostToolUse",
+		};
+		record(shell);
+		const orphan = observations(tmp).find((r) => r.kind === "shell");
+		expect(orphan?.missingStart).toBe(true);
+		record(shell);
+		expect(observations(tmp).find((r) => r.kind === "shell")).toEqual(orphan);
 		collectionError(tmp);
 		expect(hadError(tmp)).toBeTruthy();
 		expect(Object.keys(hookConfig().hooks)).toEqual([
@@ -93,4 +106,14 @@ it("keeps unpaired starts visible beyond a day and distinguishes collection erro
 		home.mockRestore();
 		fs.rmSync(tmp, { recursive: true, force: true });
 	}
+});
+
+it("shows KST start and end across midnight and leaves missing times explicit", async () => {
+	const { activityTime } = await import("../core/monitor_events.js");
+	const t = Date.parse("2026-12-21T00:00:01+09:00");
+	expect(activityTime(t - 2000, t, undefined, t)).toBe(
+		"12-20 23:59:59 → 00:00:01",
+	);
+	expect(activityTime(undefined, t, undefined, t)).toBe("미확인 → 00:00:01");
+	expect(activityTime(t, undefined, "진행 중", t)).toBe("00:00:01 → 진행 중");
 });
