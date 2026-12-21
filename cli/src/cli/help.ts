@@ -192,6 +192,11 @@ Commands:
                                   complaints, and rule violations per speaker
                                   in Claude Code /export text (no raw text)
   monitor [--project-root PATH] [--once] [--codex-usage]  Watch Work, agents and terminals
+  autopilot on                  Guard the linked Codex Work (default PT8H)
+                                 [--work ID] [--for PT8H] [--session ID]
+                                 [--terminal TARGET for Orca follow-ups]
+  autopilot off | status        Cancel or inspect Autopilot [--session ID]
+  autopilot hooks               Print Codex user hook configuration
   checkpoint night              Guard one linked Codex Work (--work ID --for PT8H
                                  [--session ID] [--terminal TARGET]); see docs/HOOKS.md
   checkpoint night-hooks        Print opt-in Codex user hook configuration

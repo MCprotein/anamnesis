@@ -293,9 +293,9 @@ A stop event does not establish resource release. Unpaired starts remain
 visible, including missed stops. Paired records are hidden after a day and
 pruned periodically. The monitor cannot stop agents or terminals.
 
-### Codex night mode
+### Codex Autopilot
 
-[Opt in for one Work](docs/HOOKS.md#codex-night-mode) to check unfinished work at turn end and optionally request bounded Orca follow-ups. Daytime sessions stay passive.
+[Opt in for one Work](docs/HOOKS.md#codex-autopilot) to check unfinished work at turn end and optionally request bounded Orca follow-ups. Use `anamnesis autopilot on` in a linked Codex turn, then `anamnesis autopilot status` or `anamnesis autopilot off`. Automatic follow-ups require a separate Orca coordinator.
 
 ### Claude Code checkpoint input budget
 

@@ -12,6 +12,8 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+- Add Codex Autopilot on/off/status/hooks and monitor status. Keep checkpoint night commands compatible.
+
 ## [1.31.0] — 2026-12-21
 
 - Check source files and the npm archive for personal instructions and home paths before publication. Publish the checked archive to both registries.

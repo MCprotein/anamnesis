@@ -36,6 +36,7 @@ async function main(argv: string[]): Promise<number> {
 
   if (flags.help || flags.h) {
     if (command === "work") printWorkHelp();
+    else if (command === "autopilot") console.log((await import("./dispatch/autopilot.js")).AUTOPILOT_USAGE);
     else printHelp(flags.all === true);
     return 0;
   }
@@ -89,6 +90,8 @@ async function main(argv: string[]): Promise<number> {
       return runWork(args);
     case "monitor":
       return (await import("./dispatch/monitor.js")).runMonitor(args);
+    case "autopilot":
+      return (await import("./dispatch/autopilot.js")).runAutopilot(args);
     case "checkpoint":
       return runCheckpoint(args);
     case "context":

@@ -1,6 +1,6 @@
 import { stripVTControlCharacters as strip } from "node:util";
 import { expect, it } from "vitest";
-import type { Snapshot, Unit } from "../commands/monitor.js";
+import { plain, type Snapshot, type Unit } from "../commands/monitor.js";
 import { terminalInput } from "../dispatch/monitor.js";
 import { click, fit, initial, navigate, render } from "./monitor_view.js";
 
@@ -23,6 +23,7 @@ const unit: Unit = {
 	],
 };
 const data: Snapshot = {
+	autopilot: [],
 	units: [
 		{ ...unit, id: "old", title: "보관된 기록", lifecycle: "completed" },
 		unit,
@@ -205,7 +206,9 @@ it("shows fresh usage on every tab with warning thresholds and clears unavailabl
 			);
 		}
 	}
-	expect(strip(render(data, v, "P", 160, 24, "now")[2]!)).toBe("");
+	expect(strip(render(data, v, "P", 160, 24, "now")[2]!)).toContain(
+		"AUTOPILOT OFF",
+	);
 	const unknown = {
 		...data,
 		usage: { projectTokens: 0, totalTokens: 0, partial: false, updatedAt: 0 },
@@ -217,6 +220,7 @@ it("shows fresh usage on every tab with warning thresholds and clears unavailabl
 it("keeps usage rows bounded and Work click targets aligned in compact terminals", () => {
 	const sample = {
 		...data,
+		autopilot: [{ work: "work-1", until: 0, resume: true }],
 		usage: {
 			weeklyRemaining: 40,
 			projectTokens: 123,
@@ -231,12 +235,37 @@ it("keeps usage rows bounded and Work click targets aligned in compact terminals
 			v.page = 1;
 			const lines = render(sample, v, "P", columns, height, "now").map(strip);
 			expect(lines).toHaveLength(height);
+			expect(lines[3]).toContain("AUTOPILOT ON");
 			for (const line of lines) expect(fit(line, columns - 1)).toBe(line);
 			const target = v.hits.find((h) => h.key === "unit")!;
 			expect(lines[target.y - 1]).toContain("진행 작업");
 			click(v, sample, target.left, target.y, height);
 			expect(v.opened.has(unit.id)).toBe(true);
 			expect(v.hits.some((h) => h.y === 3)).toBe(false);
+		}
+	}
+});
+it("distinguishes restart from stop checks across all tabs and plain output", () => {
+	expect(plain(data)).toContain("AUTOPILOT OFF");
+	for (const resume of [true, false]) {
+		const sample = {
+			...data,
+			autopilot: [
+				{
+					work: "work-1",
+					until: Date.parse("2026-02-01T08:00:00+09:00"),
+					resume,
+				},
+			],
+		};
+		const expected = `● AUTOPILOT ON · ${resume ? "자동 재개" : "종료 확인만"} · 08:00까지 KST · work-1`;
+		expect(plain(sample)).toContain(expected);
+		for (const page of [0, 1, 2]) {
+			const v = initial();
+			v.page = page;
+			expect(render(sample, v, "P", 90, 20, "now").map(strip)).toContain(
+				" " + expected,
+			);
 		}
 	}
 });

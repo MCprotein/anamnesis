@@ -116,6 +116,13 @@ export const COMMAND_FLAGS: Readonly<Record<string, CommandFlagSpec>> = {
 		work: V,
 	},
 	monitor: { "project-root": V, once: B, "codex-hooks": B, "codex-usage": B },
+	autopilot: {
+		work: V,
+		terminal: V,
+		for: V,
+		"project-root": V,
+		session: V,
+	},
 	checkpoint: {
 		work: V,
 		terminal: V,

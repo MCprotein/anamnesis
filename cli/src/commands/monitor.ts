@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import { hadError, observations } from "../core/monitor_events.js";
+import { projectAutopilot } from "../core/night_state.js";
 import type { ProjectedRequirement } from "../core/work_projection.js";
 import { resolveStateRootFor } from "../core/work_state_root_resolver.js";
 import { statusWork } from "./work_status.js";
@@ -211,6 +212,7 @@ export async function snapshot(
 		return rows;
 	}
 	return {
+		autopilot: projectAutopilot(roots),
 		...(usage ? { usage } : {}),
 		units: works(root, cache),
 		agents,
@@ -221,8 +223,18 @@ export async function snapshot(
 	};
 }
 export type Snapshot = Awaited<ReturnType<typeof snapshot>>;
+export function autopilotLabel(s: Snapshot) {
+	const active = s.autopilot;
+	if (!active.length) return "AUTOPILOT OFF";
+	const details = active.map(({ work, until, resume }) => {
+		const end = new Date(until + 32400000).toISOString().slice(11, 16);
+		return `${resume ? "자동 재개" : "종료 확인만"} · ${end}까지 KST · ${work}`;
+	});
+	return `● AUTOPILOT ON${active.length > 1 ? " (" + active.length + ")" : ""} · ${details.join(" / ")}`;
+}
 export function plain(s: Snapshot) {
 	return [
+		autopilotLabel(s),
 		...(s.usage
 			? [
 					`Codex 주간 잔여 ${s.usage.weeklyRemaining === undefined ? "미확인" : s.usage.weeklyRemaining + "%"} · 60분 토큰 ${s.usage.available === false ? "미확인" : `프로젝트 ${s.usage.projectTokens} / 로컬 전체 ${s.usage.totalTokens}`}${s.usage.partial ? " · 부분 집계" : ""}`,

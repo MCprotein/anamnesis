@@ -8,7 +8,8 @@ import {
 	handleNight,
 	decideStop,
 } from "./checkpoint_night.js";
-import { nightPath, readNight } from "../core/night_state.js";
+import { runAutopilot } from "../dispatch/autopilot.js";
+import { projectAutopilot, nightPath, readNight } from "../core/night_state.js";
 import { vi, afterEach, describe, expect, it } from "vitest";
 import YAML from "yaml";
 import {
@@ -1603,6 +1604,31 @@ describe("checkpoint input budget", () => {
 });
 
 describe("Codex night mode", () => {
+	it("controls the linked Work with Autopilot and shares cancellation with legacy hooks", async () => {
+		vi.stubEnv("HOME", tempDir("autopilot-"));
+		const root = fs.realpathSync(fixture(null).root);
+		const id = "auto-session";
+		vi.stubEnv("CODEX_THREAD_ID", id);
+		linkWork(root, id, "codex");
+		const output = vi.spyOn(console, "log").mockImplementation(() => {});
+		const run = (cmd: string) =>
+			runAutopilot({ positional: [cmd], flags: { "project-root": root } });
+		expect(await run("on")).toBe(0);
+		expect(projectAutopilot([root])).toMatchObject([
+			{ work: "wu_checkpoint", resume: false },
+		]);
+		expect(projectAutopilot(["/"])).toEqual([]);
+		fs.writeFileSync(
+			nightPath("bad-expiry"),
+			JSON.stringify({ ...readNight(nightPath(id)), until: 1e20 }),
+		);
+		expect(projectAutopilot([root])).toHaveLength(1);
+		expect(await run("status")).toBe(0);
+		expect(JSON.parse(output.mock.calls.at(-1)![0]).active).toBe(true);
+		expect(await run("off")).toBe(0);
+		expect(readNight(nightPath(id))?.reason).toBe("cancelled");
+		expect(projectAutopilot([root])).toEqual([]);
+	});
 	afterEach(() => {
 		vi.unstubAllEnvs();
 		vi.restoreAllMocks();

@@ -10,7 +10,7 @@ const nightSchema = z.object({
 	root: z.string(),
 	accountHome: z.string(),
 	work: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/),
-	until: z.number(),
+	until: z.number().int().positive().max(253402300799999),
 	terminal: z.string().optional(),
 	holds: z.number().int().nonnegative(),
 	wakes: z.number().int().nonnegative(),
@@ -64,4 +64,37 @@ export function changeNight<T>(
 		fs.rmSync(tmp, { force: true });
 		fs.rmdirSync(lock);
 	}
+}
+
+export const accountHome = () =>
+	sha256(process.env.CODEX_HOME || os.homedir() + "/.codex");
+
+export function projectAutopilot(roots: string[]) {
+	const dir = path.join(os.homedir(), ".anamnesis", "codex-night");
+	const result: { work: string; until: number; resume: boolean }[] = [];
+	const now = Date.now(),
+		account = accountHome();
+	let files: string[];
+	try {
+		files = fs.readdirSync(dir);
+	} catch {
+		return result;
+	}
+	for (const file of files) {
+		if (!/^[a-f0-9]{64}\.json$/.test(file)) continue;
+		try {
+			const s = readNight(path.join(dir, file));
+			if (
+				s &&
+				!s.reason &&
+				s.until > now &&
+				s.accountHome === account &&
+				roots.includes(s.root)
+			)
+				result.push({ work: s.work, until: s.until, resume: !!s.terminal });
+		} catch {
+			/* One unreadable guard must not break the entire monitor. */
+		}
+	}
+	return result.sort((a, b) => a.until - b.until);
 }

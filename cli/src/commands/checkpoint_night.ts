@@ -2,6 +2,7 @@ import fs from "node:fs";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import {
+	accountHome,
 	changeNight,
 	cancelNight,
 	nightPath,
@@ -24,10 +25,9 @@ import os from "node:os";
 
 const MAX_HOLDS = 5,
 	MAX_WAKES = 4;
-const accountHome = () =>
-	sha256(process.env.CODEX_HOME || os.homedir() + "/.codex");
+
 const GAP = 15 * 60_000;
-export function nightWork(root: string, session: string, work: string) {
+export function linkedWork(root: string, session: string, work?: string) {
 	const state = resolveWorkStateRoot(root);
 	const key = deriveWorkHookCursorId("codex", session);
 	const link = readWorkCursor(
@@ -38,17 +38,23 @@ export function nightWork(root: string, session: string, work: string) {
 	);
 	if (
 		link.status !== "current" ||
-		link.cursor?.work_id !== work ||
+		!link.cursor ||
+		(work !== undefined && link.cursor.work_id !== work) ||
 		link.cursor.client_session_ref !== session
 	)
 		throw new Error(
-			"Link this session to the selected Work first: anamnesis work switch --work " +
-				work +
+			"Link the session first: anamnesis work switch --work " +
+				(work ?? "WORK_ID") +
 				" --session " +
 				key +
 				" --client-session-ref " +
 				session,
 		);
+	return link.cursor.work_id;
+}
+export function nightWork(root: string, session: string, work: string) {
+	linkedWork(root, session, work);
+	const state = resolveWorkStateRoot(root);
 	if (
 		readCheckpointSessionState(
 			state.state_root,
@@ -89,7 +95,7 @@ export function armNight(
 	assertSafeId(session, "session");
 	const ms = parseIsoDurationMilliseconds(duration);
 	if (ms < 60_000 || ms > 12 * 3600_000)
-		throw new Error("night duration must be PT1M to PT12H");
+		throw new Error("Autopilot duration must be PT1M to PT12H");
 	const progress = nightWork(root, session, work);
 	const state: Night = {
 		accountHome: accountHome(),
@@ -105,14 +111,16 @@ export function armNight(
 	};
 	return changeNight(nightPath(session), (old) => {
 		if (old && !old.reason && old.until > Date.now())
-			throw new Error("night already active; use night-off first");
+			throw new Error(
+				"Autopilot already active; use anamnesis autopilot off first",
+			);
 		return [state, state];
 	});
 }
 
 export function nightPrompt(s: Night) {
 	return (
-		`야간 Work ${s.work}만 확인해. 미완료 중 지금 권한으로 가능한 다음 작업을 실제로 진행하고 검증 근거를 Work에 남겨. 자체 수정 가능한 오류는 원인을 고치고 다시 시험해. 별도 점검 타이머·반복 조회·승인 우회 금지. 사용자 결정, 외부 차단, 중단 요청, 한도 경고가 있으면 멈춰. 완료하거나 멈춰야 하면 마지막 줄에 [night:stop]을 써.` +
+		`Autopilot Work ${s.work}만 확인해. 미완료 중 지금 권한으로 가능한 다음 작업을 실제로 진행하고 검증 근거를 Work에 남겨. 자체 수정 가능한 오류는 원인을 고치고 다시 시험해. 별도 점검 타이머·반복 조회·승인 우회 금지. 사용자 결정, 외부 차단, 중단 요청, 한도 경고가 있으면 멈춰. 완료하거나 멈춰야 하면 마지막 줄에 [night:stop]을 써.` +
 		(s.terminal
 			? " 계속할 수 있는 미완료 작업이 남았는데 이번 응답을 끝내야 할 때만 마지막 줄에 [night:continue]를 써."
 			: "")

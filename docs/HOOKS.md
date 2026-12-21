@@ -663,10 +663,19 @@ sets `ontology_file: .anamnesis/system_graph.yaml`, they read
 `.anamnesis/system_graph.yaml` first. Otherwise they read `system_graph.yaml`
 first.
 
-## Codex night mode
+## Codex Autopilot
+
+Autopilot is the public name for Codex night mode. Existing
+`checkpoint night`, `night-show`, `night-off` and `night-hooks` subcommands,
+hook registrations, handoff markers and session files remain compatible.
+In a Codex turn, `anamnesis autopilot on` uses the linked Work for eight
+hours by default. Without an Orca coordinator it only checks turn end.
+`anamnesis autopilot status` and `anamnesis autopilot off` use the same
+thread. The monitor shows active guards for this account and project,
+including linked worktrees, with their mode, expiry (KST) and Work ID.
 
 This is off by default. Install the command groups printed by
-`anamnesis checkpoint night-hooks` in the user's Codex hooks configuration,
+`anamnesis autopilot hooks` in the user's Codex hooks configuration,
 preserving other groups. Review and trust those commands and open a new session.
 Regenerate after moving the installation. Do not commit machine paths.
 
@@ -676,7 +685,7 @@ Regenerate after moving the installation. Do not commit machine paths.
    If missing, the command prints the corresponding `work switch` command.
    Check the intended Work before switching.
 2. For a single end-of-turn check, run inside that turn
-   `anamnesis checkpoint night --work WORK_ID --for PT8H`.
+   `anamnesis autopilot on --work WORK_ID --for PT8H`.
    The session defaults to CODEX_THREAD_ID.
 3. For bounded follow-up turns **instead**, run the following from another
    Orca terminal in the same project root and with the same CODEX_HOME
@@ -684,10 +693,10 @@ Regenerate after moving the installation. Do not commit machine paths.
    Use the target Codex thread ID and Orca terminal handle.
 
 ```sh
-anamnesis checkpoint night --work WORK_ID --session THREAD_ID --terminal TARGET_HANDLE --for PT8H
+anamnesis autopilot on --work WORK_ID --session THREAD_ID --terminal TARGET_HANDLE --for PT8H
 # From another shell
-anamnesis checkpoint night-show --session THREAD_ID
-anamnesis checkpoint night-off --session THREAD_ID
+anamnesis autopilot status --session THREAD_ID
+anamnesis autopilot off --session THREAD_ID
 ```
 
 The local watcher checks its private state every 30 seconds without model
@@ -705,5 +714,5 @@ Before a hold or handoff, the Codex weekly window must be available and
 all reported primary and secondary windows must have more than 30% left.
 These checks limit extra turns. They cannot cap tokens within a running
 turn, cancel an already sent message, recover a crash or guarantee completion.
-Use night-off to disarm future checks. Stopping the watcher alone disables
+Use autopilot off to disarm future checks. Stopping the watcher alone disables
 delivery but does not remove the Stop hook. No Claude timers are changed.
