@@ -31,7 +31,7 @@ it.skipIf(spawnSync("sqlite3", ["-version"]).status !== 0)(
 			run(
 				"logs_2.sqlite",
 				`CREATE TABLE logs(thread_id,ts,target,feedback_log_body);
- INSERT INTO logs VALUES ('a',unixepoch(),'codex_core::tools::parallel','SECRET'),('b',unixepoch(),'codex_otel.agent_communication','kind="result" state="send" receiver_thread_id=p'),('c',unixepoch()-100,'codex_core::tools::parallel','SECRET');`,
+ INSERT INTO logs VALUES ('a',unixepoch(),'codex_core::tools::parallel','SECRET'),('b',unixepoch()-3,'codex_otel.agent_communication','kind="result" state="send" receiver_thread_id=p'),('b',unixepoch(),'codex_otel.agent_communication','state="receive"'),('c',unixepoch()-100,'codex_core::tools::parallel','SECRET');`,
 			);
 			const rows = await codexRows(["project"], home);
 			expect(rows[0]).toContain("작업 중 추정 · live");
