@@ -178,6 +178,11 @@ it("maps 1/2/3 and reports all six counts on a folded Work independently of goal
 	navigate(v, sample, "1", 30);
 	expect(show()).toContain("진행 작업   1 / 1");
 });
+function expanded() {
+	const v = initial();
+	v.diagnostics = true;
+	return v;
+}
 it("shows fresh usage on every tab with warning thresholds and clears unavailable values", () => {
 	const v = initial();
 	for (const [remaining, color] of [
@@ -201,9 +206,21 @@ it("shows fresh usage on every tab with warning thresholds and clears unavailabl
 			expect(lines[2]).toContain(
 				`\x1b[1;38;5;${color}m주간 잔여 ${remaining}%`,
 			);
-			expect(strip(lines[2]!)).toContain(
-				"60분 토큰 프로젝트 123,456 / 로컬 전체 999,999 · 부분 집계 · 한도 조회 09:00:00 KST",
+			expect(strip(lines[2]!)).toContain("부분 집계");
+			const details = render(
+				sample,
+				{ ...v, diagnostics: true },
+				"P",
+				160,
+				24,
+				"now",
+			)
+				.map(strip)
+				.join("\n");
+			expect(details).toContain(
+				"60분 토큰 프로젝트 123,456 / 로컬 전체 999,999 · 부분 집계",
 			);
+			expect(details).toContain("한도 조회 09:00:00 KST");
 		}
 	}
 	expect(strip(render(data, v, "P", 160, 24, "now")[2]!)).toContain(
@@ -235,7 +252,7 @@ it("keeps usage rows bounded and Work click targets aligned in compact terminals
 			v.page = 1;
 			const lines = render(sample, v, "P", columns, height, "now").map(strip);
 			expect(lines).toHaveLength(height);
-			expect(lines[3]).toContain("AUTOPILOT ON");
+			expect(lines[3]).toContain(columns < 33 ? "ON" : "AUTOPILOT ON");
 			for (const line of lines) expect(fit(line, columns - 1)).toBe(line);
 			const target = v.hits.find((h) => h.key === "unit")!;
 			expect(lines[target.y - 1]).toContain("진행 작업");
@@ -261,11 +278,11 @@ it("distinguishes restart from stop checks across all tabs and plain output", ()
 		const expected = `● AUTOPILOT ON · ${resume ? "터미널 지정" : "터미널 미지정"} · 08:00까지 KST · work-1`;
 		expect(plain(sample)).toContain(expected);
 		for (const page of [0, 1, 2]) {
-			const v = initial();
+			const v = expanded();
 			v.page = page;
-			expect(render(sample, v, "P", 90, 20, "now").map(strip)).toContain(
-				" " + expected,
-			);
+			expect(
+				render(sample, v, "P", 110, 20, "now").map(strip).join(""),
+			).toContain(expected);
 		}
 	}
 });
@@ -290,7 +307,7 @@ it("shows watch and hook separately from the terminal and local rates on narrow 
 	};
 	for (const output of [
 		plain(sample),
-		render(sample, initial(), "P", 80, 24, "now").map(strip).join("\n"),
+		render(sample, expanded(), "P", 80, 24, "now").map(strip).join("\n"),
 	]) {
 		expect(output).toContain("터미널 미지정 · Watch ON · 훅 미확인");
 		expect(output).toContain("로컬 분당(5분/15분) 10 / 6");
@@ -325,7 +342,7 @@ it("distinguishes a stale watcher from a stopped guard and shows plan counts", (
 		waiting: [],
 	};
 	const sample = { ...data, autopilot: [guard] };
-	const line = render(sample, initial(), "P", 160, 24, "now")
+	const line = render(sample, expanded(), "P", 160, 24, "now")
 		.map(strip)
 		.join("\n");
 	expect(line).toContain("AUTOPILOT ON (제한)");
@@ -369,7 +386,7 @@ it("separates actual progress, external waits and delivery from account usage", 
 	};
 	for (const output of [
 		plain(sample),
-		render(sample, initial(), "P", 100, 24, "now").map(strip).join("\n"),
+		render(sample, expanded(), "P", 100, 24, "now").map(strip).join("\n"),
 	]) {
 		expect(output).toContain("Watch는 터미널 종료 전이만 감시");
 		expect(output).toContain("진행 중 0 · 검증 완료 0 · 막힘 1 · 후보 1");
@@ -422,12 +439,49 @@ it("renders noncached rates and distinguishes recovered input from compaction", 
 			},
 		},
 	};
-	for (const output of [
-		plain(sample),
-		render(sample, initial(), "P", 100, 24, "now").map(strip).join("\n"),
-	]) {
-		expect(output).toContain("비캐시 입력+출력/분(5분/15분) 6,000 / 2,000");
-		expect(output).toContain("직전 비캐시/분 3,000 / 1,000");
-		expect(output).toContain("압축 직후 입력 1,000");
-	}
+	expect(plain(sample)).toContain(
+		"비캐시 입력+출력/분(5분/15분) 6,000 / 2,000",
+	);
+	const v = expanded();
+	const output = render(sample, v, "P", 100, 28, "now").map(strip).join("\n");
+	expect(output).toMatch(/프로젝트 비캐시 +6,000 +2,000/);
+	expect(output).toMatch(/직전 로컬 비캐시 +3,000 +1,000/);
+	expect(output).toContain("압축 직후 입력 1,000");
+	const small = () =>
+		render(sample, v, "P", 60, 12, "now").map(strip).join("\n");
+	expect(small()).toContain("[ ] 1/");
+	expect(v.hits.every((hit) => hit.y <= 10)).toBe(true);
+	navigate(v, sample, "]", 12);
+	expect(small()).toContain("[ ] 2/");
+	expect(small()).toContain("진행 작업");
+	navigate(v, sample, "[", 12);
+	expect(small()).toContain("[ ] 1/");
+});
+
+it("folds diagnostics in place across clicks, refresh and keyboard navigation", () => {
+	const v = initial();
+	const sample = {
+		...data,
+		speedAt: 0,
+		usage: {
+			projectTokens: 0,
+			totalTokens: 0,
+			partial: false,
+			updatedAt: 0,
+			weeklyRemaining: 51,
+		},
+	};
+	const draw = () =>
+		render(sample, v, "P", 110, 28, "now").map(strip).join("\n");
+	expect(draw()).toContain("점검 지연");
+	expect(draw()).not.toContain("60분 토큰");
+	expect(draw()).toContain("비캐시  미확인");
+	const hit = v.hits.find((t) => t.key === "d")!;
+	click(v, sample, 3, hit.y, 28);
+	expect(draw()).toContain("60분 토큰");
+	navigate(v, sample, "escape", 28);
+	expect(draw()).not.toContain("60분 토큰");
+	navigate(v, sample, "d", 28);
+	expect(draw()).toContain("한도 조회");
+	expect(v.unit).toBe(unit.id);
 });

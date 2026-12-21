@@ -107,10 +107,9 @@ export async function codexRows(
 						activityTime(
 							r.created_at * 1000,
 							done ? r.finished! * 1000 : undefined,
-							live ? "진행 추정" : "미확인",
+							live ? "작업 중 추정" : "상태 미확인",
 						) +
-						"  " +
-						(live ? "작업 중 추정" : done ? "결과 전송" : "상태 미확인") +
+						(done ? "  결과 전송" : "") +
 						" · " +
 						r.name.slice(6),
 				};

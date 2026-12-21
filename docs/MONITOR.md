@@ -6,6 +6,14 @@ Run `anamnesis monitor` in a second terminal at the project root. No tmux
 or model calls are needed. Use `--project-root PATH` to select another
 project and `--once` for a snapshot. The display refreshes every five seconds.
 
+The interactive header shows Autopilot status and, with `--codex-usage`,
+weekly quota remaining and the project's five-minute rate (uncached input
+plus output per minute). Click the Autopilot row or press `d` for diagnostics
+without changing the selected Work. Compare the 5- and 15-minute columns,
+use `[` and `]` to page through long diagnostics, and press Esc to collapse.
+A delayed local check stays visible when folded. The `--once` report retains
+the full breakdown.
+
 ## Navigate Work
 
 Overview (1) and Work (2/w) show open units. In Work, click a title or

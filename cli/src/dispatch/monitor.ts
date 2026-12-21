@@ -160,7 +160,9 @@ export async function runMonitor({ flags }: ParsedArgs) {
 				navigate(
 					view,
 					data,
-					/^[1-3]$/.test(k.sequence ?? "") ? k.sequence! : name,
+					["[", "]", "1", "2", "3"].includes(k.sequence ?? "")
+						? k.sequence!
+						: name,
 					out.rows,
 				);
 			draw();

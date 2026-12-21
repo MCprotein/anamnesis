@@ -12,6 +12,10 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+### Changed
+
+- Fold usage and Autopilot diagnostics into the monitor header. Press `d` or click to compare rates inline. Show one activity state per Codex agent.
+
 ## [1.36.0] — 2026-12-21
 
 ### Added
