@@ -12,6 +12,8 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+## [1.35.2] — 2026-12-21
+
 ### Fixed
 
 - Codex Autopilot checks scoped waits from related Work, shares local delivery claims across sessions and limits recovery after a Watch worker crash.
