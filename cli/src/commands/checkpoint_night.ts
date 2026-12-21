@@ -1,3 +1,5 @@
+import path from "node:path";
+import { claimDelivery } from "../core/night_delivery.js";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -17,7 +19,13 @@ import {
 	recoverNightTerminal,
 	wakeNightTerminal,
 } from "../core/night_orca.js";
-import { executionPlan, planPrompt, planReminder } from "../core/night_plan.js";
+import {
+	executionPlan,
+	externalWaits,
+	planPrompt,
+	planReminder,
+	waitLabels,
+} from "../core/night_plan.js";
 import {
 	accountHome,
 	cancelNight,
@@ -283,6 +291,45 @@ function needsAnswer(message: string) {
 }
 const waiting =
 	/여기서 중단|중지 요청|승인해 주|중단 요청|waiting for CI|\[night:stop\]|(?:승인|허가|사용자 (?:결정|입력|확인)|권한|답변|응답)(?:이|가|을|를)?\s*(?:대기|필요|요청|기다)|(?:한도|예산)\s*(?:도달|소진|초과)|(?:need|awaiting|waiting for|requires?)\b.{0,35}\b(?:approval|permission|confirmation|input)|usage limit/iu;
+function waitSource(root: string, work: string) {
+	const locations = workLocations({ project_root: root, work_id: work });
+	const p = foldWorkProjection(readWorkLedger(locations.ledgerPath).records);
+	if (
+		p.work_id !== work ||
+		!p.ledger_head ||
+		p.lifecycle !== "open" ||
+		p.conflicts.length ||
+		p.diagnostics.length
+	)
+		throw new Error("Invalid external Work");
+	return {
+		repository: sha256(fs.realpathSync(locations.stateRoot)),
+		revision: p.ledger_head,
+		requirements: p.requirements,
+	};
+}
+
+export function currentWaits(s: Night) {
+	const waits = s.plan?.external;
+	if (!waits?.length) return true;
+	const revisions = new Map<string, ReturnType<typeof waitSource>>();
+	try {
+		for (const w of waits) {
+			const source = revisions.get(w.work) ?? waitSource(s.root, w.work);
+			revisions.set(w.work, source);
+			if (
+				w.work === s.work ||
+				source.repository !== w.repository ||
+				source.revision !== w.revision
+			)
+				return false;
+		}
+		return true;
+	} catch {
+		return false;
+	}
+}
+
 export function setNightPlan(flags: Record<string, string | boolean>) {
 	const session =
 		optionalWorkFlag(flags, "session") ?? process.env.CODEX_THREAD_ID;
@@ -294,7 +341,7 @@ export function setNightPlan(flags: Record<string, string | boolean>) {
 	const root = fs.realpathSync(
 		optionalWorkFlag(flags, "project-root") ?? process.cwd(),
 	);
-	changeNight(nightPath(session), (s) => {
+	return changeNight(nightPath(session), (s) => {
 		if (
 			!s ||
 			s.reason ||
@@ -314,7 +361,11 @@ export function setNightPlan(flags: Record<string, string | boolean>) {
 				"A new verified result, artifact, passing test or resolved blocker is required",
 			);
 		s.plan = executionPlan(flags, live.requirements, live.head, live.progress);
-		return [s, undefined];
+		const waits = externalWaits(flags, s.work, (work) =>
+			waitSource(root, work),
+		);
+		if (waits.length) s.plan.external = waits;
+		return [s, waitLabels(s.plan)];
 	});
 }
 
@@ -331,6 +382,7 @@ function initialCheck(s: Night, live: Snapshot) {
 	);
 }
 function eligiblePlan(s: Night, live: Snapshot) {
+	if (!currentWaits(s)) return false;
 	return (
 		extensionProgress(s, live) || (s.plan?.initial && initialCheck(s, live))
 	);
@@ -408,10 +460,7 @@ function plannedRecheck(s: Night, message: string, live?: Snapshot) {
 	)
 		return false;
 	// Only exact per-item labels can qualify an approval or dependency wait.
-	const labels = new Set([
-		...plan.approval.map((id) => id + " 승인 대기"),
-		...plan.waiting.map((id) => id + " 의존 대기"),
-	]);
+	const labels = new Set(waitLabels(plan));
 	const body = message
 		.replace(/(?:^|\n)\[night:stop\]$/u, "")
 		.split("\n")
@@ -430,6 +479,20 @@ function plannedRecheck(s: Night, message: string, live?: Snapshot) {
 	);
 }
 
+function reserve(file: string, s: Night, live: Snapshot, plan?: Night["plan"]) {
+	const ledger = workLocations({
+		project_root: s.root,
+		work_id: s.work,
+	}).ledgerPath;
+	return claimDelivery(
+		path.dirname(file),
+		ledger,
+		s.work,
+		live.requirements,
+		plan?.ready,
+	);
+}
+
 export function decideStop(
 	s: Night,
 	ev: NightEvent,
@@ -437,6 +500,7 @@ export function decideStop(
 	now: number,
 	verified?: number,
 	live?: Snapshot,
+	onPlan?: (plan: Night["plan"]) => void,
 ) {
 	const message = ev.last_assistant_message?.trim();
 	if (message && ev.turn_id) inferPlan(s, message, live);
@@ -458,6 +522,7 @@ export function decideStop(
 		}
 		// A late Stop hook takes over the same pending Watch observation.
 		s.pending = undefined;
+		onPlan?.(s.plan);
 		const reason = planPrompt(s.plan);
 		s.checkedProgress = progress;
 		s.plan = undefined;
@@ -534,7 +599,7 @@ export function decideStop(
 export function handleNight(
 	ev: NightEvent,
 	terminal = process.env.ORCA_TERMINAL_HANDLE,
-	onHold?: (state: Night, live: Snapshot) => void,
+	onHold?: (state: Night, live: Snapshot, plan?: Night["plan"]) => void,
 ) {
 	if (!ev.session_id || ev.agent_id || ev.agent_type) return;
 	const file = nightPath(ev.session_id);
@@ -580,8 +645,19 @@ export function handleNight(
 						const live = actionableWork(s.root, ev.session_id, s.work);
 						if (ev.hook_event_name === "Stop") {
 							const { progress, verified } = live;
-							const result = decideStop(s, ev, progress, now, verified, live);
-							if (result) onHold?.({ ...s }, live);
+							let plan: Night["plan"];
+							const result = decideStop(
+								s,
+								ev,
+								progress,
+								now,
+								verified,
+								live,
+								(selected) => {
+									plan = selected;
+								},
+							);
+							if (result) onHold?.({ ...s }, live, plan);
 							if (result)
 								s.verifiedHigh = Math.max(s.verifiedHigh ?? 0, verified);
 							return [s, result];
@@ -634,9 +710,9 @@ export async function runNightHook(ev: NightEvent) {
 	}
 	if (ev.hook_event_name === "PostToolUse") return;
 	if (before.reason) return;
-	let hold: { state: Night; live: Snapshot } | undefined;
-	const result = handleNight(ev, undefined, (state, live) => {
-		hold = { state, live };
+	let hold: { state: Night; live: Snapshot; plan?: Night["plan"] } | undefined;
+	const result = handleNight(ev, undefined, (state, live, plan) => {
+		hold = { state, live, plan };
 	});
 	const status =
 		ev.hook_event_name === "UserPromptSubmit" && isProgressCheck(ev.prompt);
@@ -683,20 +759,26 @@ export async function runNightHook(ev: NightEvent) {
 				current.id !== before.id ||
 				current.reason ||
 				Date.now() >= current.until ||
+				current.plan ||
 				current.hookGeneration !== reservation.state.hookGeneration
 			)
 				return [current, undefined];
-			if (reservation.state.checkedProgress === reservation.live.progress) {
-				try {
-					if (
-						actionableWork(current.root, ev.session_id, current.work).head !==
-						reservation.live.head
-					)
-						throw new Error("changed");
-				} catch {
+			try {
+				const live = actionableWork(current.root, ev.session_id, current.work);
+				if (
+					live.head !== reservation.live.head ||
+					!currentWaits({ ...current, plan: reservation.plan })
+				) {
 					current.reason = "plan_stale_or_stopped";
 					return [current, undefined];
 				}
+				if (!reserve(file, current, live, reservation.plan)) {
+					current.reason = "duplicate_progress";
+					return [current, undefined];
+				}
+			} catch {
+				current.reason = "work_unavailable";
+				return [current, undefined];
 			}
 			recordExtension(
 				current,
@@ -931,6 +1013,16 @@ export async function watchNight(
 	initial: Night,
 	target: ReturnType<typeof bindNightTerminal>,
 ) {
+	if (import.meta.url.endsWith(".ts"))
+		return watchLoop(session, initial, target);
+	const { supervise } = await import("../core/night_supervisor.js");
+	return supervise({ session, initial, target });
+}
+export async function watchLoop(
+	session: string,
+	initial: Night,
+	target: ReturnType<typeof bindNightTerminal>,
+) {
 	const file = nightPath(session);
 	const { root, work } = initial;
 	if (
@@ -943,7 +1035,7 @@ export async function watchNight(
 		throw new Error("Watcher scope mismatch");
 	actionableWork(root, session, work);
 	const observe = recoveryObserver();
-	let receipt: string | undefined;
+
 	let nextSample = 0;
 	while (true) {
 		const s = readNight(file);
@@ -1010,14 +1102,14 @@ export async function watchNight(
 		// An already open client may have no prompt hook. After a confirmed
 		// delivery, observe the same bound terminal working before tracking its next stop.
 		if (
-			receipt &&
+			s.receipt &&
 			s.expecting &&
 			!s.hookGeneration &&
 			Date.now() <= s.expecting
 		) {
 			try {
 				const active = observeNightTerminal(target);
-				if (active.working && handledHandoff(target, receipt)) {
+				if (active.working && handledHandoff(target, s.receipt)) {
 					changeNight(file, (current) => {
 						if (!current) throw new Error("night missing");
 						if (
@@ -1029,7 +1121,7 @@ export async function watchNight(
 							Date.now() <= current.expecting
 						) {
 							current.expecting = undefined;
-							receipt = undefined;
+							current.receipt = undefined;
 							observe(current, active, Date.now());
 						}
 						return [current, null];
@@ -1040,7 +1132,16 @@ export async function watchNight(
 			}
 		}
 		if (s.expecting && Date.now() > s.expecting) {
-			cancelNight(file, s.id);
+			changeNight(file, (current) => {
+				if (!current) throw new Error("night missing");
+				if (
+					current.id === s.id &&
+					!current.reason &&
+					current.expecting === s.expecting
+				)
+					current.reason = "delivery_unconfirmed";
+				return [current, null];
+			});
 			console.log("handoff timed out");
 			return;
 		}
@@ -1064,7 +1165,9 @@ export async function watchNight(
 		const reservation = changeNight<{
 			digest: string;
 			message: string;
-			head?: string;
+			head: string;
+			plan?: Night["plan"];
+			generation?: number;
 		} | null>(file, (current) => {
 			if (!current || current.id !== initial.id)
 				throw new Error("night replaced");
@@ -1106,7 +1209,13 @@ export async function watchNight(
 						planned && current.plan
 							? planPrompt(current.plan)
 							: nightPrompt(current);
-					const head = planned ? live.head : undefined;
+					const head = live.head;
+					const plan = planned ? current.plan : undefined;
+					if (!reserve(file, current, live, plan)) {
+						current.reason = "duplicate_progress";
+						return [current, null];
+					}
+					current.receipt = undefined;
 					if (planned) {
 						if (current.plan?.initial) current.stalled++;
 						current.checkedProgress = live.progress;
@@ -1117,7 +1226,10 @@ export async function watchNight(
 					current.pending = undefined;
 					current.wakes++;
 					current.expecting = Date.now() + 120000;
-					return [current, { digest, message, head }];
+					return [
+						current,
+						{ digest, message, head, plan, generation: current.hookGeneration },
+					];
 				} catch {
 					current.reason = "work_or_delivery_unavailable";
 				}
@@ -1125,7 +1237,6 @@ export async function watchNight(
 			return [current, null];
 		});
 		if (reservation) {
-			receipt = undefined;
 			const latest = readNight(file);
 			if (
 				!latest ||
@@ -1147,13 +1258,22 @@ export async function watchNight(
 							Date.now() < current.until &&
 							!!current.expecting &&
 							current.expecting > Date.now() &&
-							nightWork(root, session, work) === current.progress &&
-							(!reservation.head ||
-								actionableWork(root, session, work).head === reservation.head)
+							current.hookGeneration === reservation.generation &&
+							currentWaits({ ...current, plan: reservation.plan }) &&
+							actionableWork(root, session, work).head === reservation.head
 						);
 					},
 					(id) => {
-						receipt = id;
+						changeNight(file, (current) => {
+							if (!current) throw new Error("night missing");
+							if (
+								current.id === initial.id &&
+								!current.reason &&
+								current.expecting
+							)
+								current.receipt = id;
+							return [current, null];
+						});
 					},
 				)
 			) {

@@ -330,8 +330,68 @@ it("distinguishes a stale watcher from a stopped guard and shows plan counts", (
 		.join("\n");
 	expect(line).toContain("AUTOPILOT ON (제한)");
 	expect(line).toContain("Watch OFF 09:00 · 훅 최근 수신 09:01");
-	expect(line).toContain("진행 1 승인 1 대기 0");
+	expect(line).toContain("실행 후보 1 승인 대기 1 의존 대기 0");
 	expect(
 		plain({ ...data, autopilot: [{ ...guard, reason: "expired" }] }),
 	).toContain("AUTOPILOT OFF · 시간 만료 · work-1");
+});
+
+it("separates actual progress, external waits and delivery from account usage", () => {
+	const guard = {
+		work: "open",
+		until: 1,
+		resume: true,
+		watch: true,
+		hook: false,
+		holds: 1,
+		wakes: 2,
+		ready: ["r2"],
+		approval: [],
+		waiting: ["r1"],
+		externalApproval: 1,
+	};
+	const sample = {
+		...data,
+		autopilot: [guard],
+		usage: {
+			projectTokens: 0,
+			totalTokens: 100,
+			partial: true,
+			updatedAt: 0,
+			efficiency: {
+				windows: [{ minutes: 5, perMinute: 0, events: 0 }],
+				repeatedQueries: 2,
+				repeatedFailures: 0,
+				attributedTokens: 0,
+				unattributedTokens: 100,
+			},
+		},
+	};
+	for (const output of [
+		plain(sample),
+		render(sample, initial(), "P", 100, 24, "now").map(strip).join("\n"),
+	]) {
+		expect(output).toContain("Watch는 터미널 종료 전이만 감시");
+		expect(output).toContain("진행 중 0 · 검증 완료 0 · 막힘 1 · 후보 1");
+		expect(output).toContain("다른 Work  승인 대기 1");
+		expect(output).toContain(
+			"직전 미확인/분 · 사용량 이벤트 0건 · 건당 미확인",
+		);
+		expect(output).toContain("조회 2 · 실패 0 · 미귀속 100 토큰");
+	}
+	expect(
+		plain({
+			...sample,
+			autopilot: [{ ...guard, expecting: true, sent: true }],
+		}),
+	).toContain("전달 후 수신 확인 대기");
+	expect(
+		plain({ ...sample, autopilot: [{ ...guard, planHead: "old" }] }),
+	).not.toContain("다른 Work");
+	expect(
+		plain({
+			...sample,
+			autopilot: [{ ...guard, reason: "delivery_unconfirmed" }],
+		}),
+	).toContain("터미널 수신 확인");
 });

@@ -176,3 +176,29 @@ local sampling, extension thresholds and privacy details.
 - **No follow-up arrives.** Check the stop reason, quota, deadline and
   current Work evidence. Review the [continuation limits](#continuation-limits)
   before rearming. Closing the monitor or watcher alone leaves hooks installed.
+
+## Scoped waits and recovery
+
+When another Work in the same project is waiting, check independence,
+ownership and permission first. Record only active items you may continue.
+
+~~~sh
+anamnesis autopilot plan --ready r2 --external-approval deploy:r1 --external-waiting assets:r3
+~~~
+
+Copy the generated labels on separate lines in the report. Only exact labels
+from the current plan are exempt from the wait check. A changed ledger
+invalidates the plan. No other Work is started. Shared code, deployment and
+dependency conflicts still require the lead's judgment.
+
+Stop and Watch reserve the same item, status and evidence set once per
+local ledger under the same user home. A conflicting item holds the batch.
+Check the owner and record genuine new evidence before another attempt.
+An uncertain delivery requires checking the terminal before continuing
+manually. Do not delete claims to force a retry.
+
+The installed Watch supervisor can restart its own crashed worker once
+per ten minutes while the binding and deadline still match. Pending or
+uncertain delivery prevents recovery. If the supervisor itself exits, check
+the terminal and guard before restarting Watch. No model is called for
+health checks. See the [design and limits](plans/autopilot-efficiency.md).

@@ -1,10 +1,10 @@
-import { planReminder } from "./night_plan.js";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { sha256 } from "../util/hash.js";
 import { type Cursor, codexUsage } from "./codex_usage.js";
+import { planReminder } from "./night_plan.js";
 import { accountHome, heartbeat, nightPath, readNight } from "./night_state.js";
 
 export const seniorReminder =
@@ -92,7 +92,13 @@ export async function sampleSpeed(
 	try {
 		const state = load<[string, Cursor][]>(cache);
 		const cursors = new Map(state);
-		const usage = await codexUsage(home, async () => null, cursors)([], now);
+		const usage = await codexUsage(
+			home,
+			async () => null,
+			cursors,
+			undefined,
+			false,
+		)([], now);
 		if (!usage.available) return;
 		const windows = new Map<string, Window>();
 		for (const c of cursors.values()) {

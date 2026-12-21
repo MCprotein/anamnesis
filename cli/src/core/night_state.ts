@@ -34,6 +34,18 @@ const nightSchema = z.object({
 			ready: z.array(z.string()).min(1).max(64),
 			approval: z.array(z.string()).max(64),
 			waiting: z.array(z.string()).max(64),
+			external: z
+				.array(
+					z.object({
+						work: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/),
+						item: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/),
+						reason: z.enum(["approval", "waiting"]),
+						repository: z.string().min(1),
+						revision: z.string().min(1),
+					}),
+				)
+				.max(64)
+				.optional(),
 		})
 		.optional(),
 	checkedProgress: z.string().optional(),
@@ -45,6 +57,7 @@ const nightSchema = z.object({
 		})
 		.optional(),
 	expecting: z.number().optional(),
+	receipt: z.string().min(1).max(512).optional(),
 	reason: z.string().optional(),
 });
 export type Night = z.infer<typeof nightSchema>;
@@ -114,6 +127,15 @@ export function projectAutopilot(roots: string[], includeStopped = false) {
 		hook: boolean;
 		reason?: string;
 		watchAt?: number;
+		bindingKey?: string;
+		externalApproval?: number;
+		externalWaiting?: number;
+		holds?: number;
+		wakes?: number;
+		pending?: boolean;
+		expecting?: boolean;
+		sent?: boolean;
+		stalled?: number;
 		hookAt?: number;
 		planHead?: string;
 		ready?: string[];
@@ -148,6 +170,19 @@ export function projectAutopilot(roots: string[], includeStopped = false) {
 								reason: s.reason ?? (s.until <= now ? "expired" : undefined),
 								watchAt: markerTime(path.join(dir, file), s, "watch"),
 								hookAt: markerTime(path.join(dir, file), s, "hook"),
+								bindingKey: sha256(s.id),
+								externalApproval: s.plan?.external?.filter(
+									(x) => x.reason === "approval",
+								).length,
+								externalWaiting: s.plan?.external?.filter(
+									(x) => x.reason === "waiting",
+								).length,
+								holds: s.holds,
+								wakes: s.wakes,
+								pending: !!s.pending,
+								expecting: s.expecting !== undefined,
+								sent: !!s.receipt,
+								stalled: s.stalled,
 								planHead: s.plan?.head,
 								ready: s.plan?.ready,
 								approval: s.plan?.approval,

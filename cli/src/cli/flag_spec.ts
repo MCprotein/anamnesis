@@ -120,6 +120,8 @@ export const COMMAND_FLAGS: Readonly<Record<string, CommandFlagSpec>> = {
 		ready: V,
 		approval: V,
 		waiting: V,
+		"external-approval": V,
+		"external-waiting": V,
 		work: V,
 		terminal: V,
 		for: V,

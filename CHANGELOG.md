@@ -12,6 +12,11 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+### Fixed
+
+- Codex Autopilot checks scoped waits from related Work, shares local delivery claims across sessions and limits recovery after a Watch worker crash.
+- The monitor separates current and previous token rates, observed repeat signals, delivery state and verified progress.
+
 ## [1.35.1] — 2026-12-21
 
 ### Fixed

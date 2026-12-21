@@ -25,7 +25,7 @@ import {
 	runNightHook,
 	setNightPlan,
 } from "./checkpoint_night.js";
-import { transitionWork } from "./work.js";
+import { createWork, transitionWork } from "./work.js";
 
 describe("Codex night mode", () => {
 	function autoFixture() {
@@ -181,6 +181,58 @@ describe("Codex night mode", () => {
 		};
 		return { ev, state, file, flags, planned, live };
 	}
+	it("binds external wait labels to the exact Work revision and keeps free text blocking", () => {
+		const { flags, live, file, ev } = preparePlan();
+		const work_id = "fonts";
+		const created = createWork(mutation(ev.cwd, { work_id }));
+		for (const invalid of [
+			"wu_checkpoint:req_a",
+			"fonts:unknown",
+			"fonts:req_a,fonts:req_a",
+			"../fonts:req_a",
+		])
+			expect(() =>
+				setNightPlan({ ...flags, "external-approval": invalid }),
+			).toThrow();
+		const labels = setNightPlan({
+			...flags,
+			"external-approval": "fonts:req_a",
+		});
+		expect(labels).toEqual(["[Work fonts:req_a] 승인 대기"]);
+		const check = (message: string) => {
+			const state = readNight(file)!;
+			queueRecovery(state, message, Date.now(), live.progress, 0, live);
+			return state.pending?.planned;
+		};
+		const message = "테스트 진행 중입니다.\n" + labels[0];
+		expect(check(message)).toBe(true);
+		for (const extra of [
+			" 중입니다.",
+			"\n전체 승인 대기",
+			"\n의존 대기",
+			"\n보류",
+			"\n사용자 결정 필요",
+		])
+			expect(check(message + extra)).toBeUndefined();
+		expect(check("req_a 승인 대기")).toBeUndefined();
+		transitionWork(
+			mutation(ev.cwd, {
+				work_id,
+				expected_head: created.projection.ledger_head,
+				event_id: "evt_external",
+				occurred_at: "2026-12-01T00:02:00.000Z",
+				draft: Buffer.from(
+					YAML.stringify({
+						requirement_id: "req_a",
+						status: "in_progress",
+						evidence_refs: [],
+					}),
+				),
+				source_stdin: undefined,
+			}),
+		);
+		expect(check(message)).toBeUndefined();
+	});
 	it("derives a single guarded recheck from new evidence without a lead plan", () => {
 		const { state, live, ev } = preparePlan(),
 			now = Date.now();
