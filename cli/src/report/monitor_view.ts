@@ -496,8 +496,19 @@ export function render(
 			true,
 		]),
 	);
-	if (usage && tokenRate(usage))
-		head.push(row(w, [white, tokenRate(usage).slice(2)]));
+	if (usage && tokenRate(usage)) {
+		const [rates, sample] = tokenRate(usage, data.speedAt)
+			.slice(2)
+			.split(" · 로컬 점검 ");
+		head.push(row(w, [white, rates]));
+		if (sample)
+			head.push(
+				row(w, [
+					sample.includes("지연") ? amber : muted,
+					" 로컬 점검 " + sample + " KST",
+				]),
+			);
+	}
 	const divider = usage ? [] : [row(w, [240, "─".repeat(w)])];
 	const h = Math.max(1, height - head.length - divider.length - 2);
 	let body: string[] = [],

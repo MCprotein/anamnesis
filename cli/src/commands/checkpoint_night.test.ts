@@ -1,0 +1,504 @@
+import fs from "node:fs";
+import path from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import YAML from "yaml";
+import * as speed from "../core/checkpoint_speed.js";
+import { CodexStdioAppServerTransport } from "../core/codex_hook_trust.js";
+import { nightPath, projectAutopilot, readNight } from "../core/night_state.js";
+import { runAutopilot } from "../dispatch/autopilot.js";
+import { fixture, linkWork, mutation, tempDir } from "./checkpoint_fixtures.test-support.js";
+import {
+	armNight,
+	decideStop,
+	extensionEvidence,
+	extensionProgress,
+	handleNight,
+	queueRecovery,
+	recoveryIntent,
+	recoveryObserver,
+	runNightHook,
+} from "./checkpoint_night.js";
+import { transitionWork } from "./work.js";
+
+describe("Codex night mode", () => {
+	function autoFixture() {
+		vi.stubEnv("HOME", tempDir("night-auto-"));
+		const root = fs.realpathSync(fixture(null).root);
+		const session = "auto-session";
+		const event = {
+			session_id: session,
+			cwd: root,
+			hook_event_name: "PostToolUse",
+			tool_input: { command: "anamnesis work switch --work wu_checkpoint" },
+		};
+		return { root, session, event, file: nightPath(session) };
+	}
+	it("arms only linked main Work on Work activity and preserves expiry", async () => {
+		const { root, session, event, file } = autoFixture();
+		await runNightHook(event);
+		expect(readNight(file)).toBeUndefined();
+		linkWork(root, session, "codex");
+		await runNightHook({ ...event, agent_id: "child" });
+		for (const cmd of [
+			"git status",
+			"false && anamnesis work status",
+			"cat <<EOF\nanamnesis work status\nEOF",
+		])
+			await runNightHook({ ...event, tool_input: { cmd } });
+		await runNightHook({
+			...event,
+			tool_input: { cmd: "echo anamnesis work switch" },
+		});
+		await runNightHook({
+			...event,
+			hook_event_name: "Stop",
+			turn_id: "turn",
+			last_assistant_message: "progress",
+		});
+		expect(readNight(file)).toBeUndefined();
+		await runNightHook(event);
+		const state = readNight(file)!;
+		expect(state).toMatchObject({
+			work: "wu_checkpoint",
+			root,
+			holds: 0,
+			wakes: 0,
+		});
+		expect(state.terminal).toBeUndefined();
+		fs.writeFileSync(file, JSON.stringify({ ...state, until: 1 }));
+		await runNightHook(event);
+		expect(readNight(file)).toMatchObject({ id: state.id, until: 1 });
+	});
+	it.each([
+		"off",
+		"Interrupt",
+	])("respects %s before the first automatic arm", async (action) => {
+		const { root, session, event, file } = autoFixture();
+		linkWork(root, session, "codex");
+		vi.spyOn(console, "log").mockImplementation(() => {});
+		if (action === "off")
+			expect(
+				await runAutopilot({
+					positional: ["off"],
+					flags: { session, "project-root": root },
+				}),
+			).toBe(0);
+		else await runNightHook({ ...event, hook_event_name: action });
+		await runNightHook(event);
+		expect(readNight(file)).toBeUndefined();
+		armNight(root, session, "wu_checkpoint", "PT1H");
+		expect(readNight(file)?.reason).toBeUndefined();
+	});
+	it("controls the linked Work with Autopilot and shares cancellation with legacy hooks", async () => {
+		vi.stubEnv("HOME", tempDir("autopilot-"));
+		const root = fs.realpathSync(fixture(null).root);
+		const id = "auto-session";
+		vi.stubEnv("CODEX_THREAD_ID", id);
+		linkWork(root, id, "codex");
+		const output = vi.spyOn(console, "log").mockImplementation(() => {});
+		const run = (cmd: string) =>
+			runAutopilot({ positional: [cmd], flags: { "project-root": root } });
+		expect(await run("on")).toBe(0);
+		expect(projectAutopilot([root])).toMatchObject([
+			{ work: "wu_checkpoint", resume: false },
+		]);
+		expect(projectAutopilot(["/"])).toEqual([]);
+		fs.writeFileSync(
+			nightPath("bad-expiry"),
+			JSON.stringify({ ...readNight(nightPath(id)), until: 1e20 }),
+		);
+		expect(projectAutopilot([root])).toHaveLength(1);
+		expect(await run("status")).toBe(0);
+		expect(JSON.parse(output.mock.calls.at(-1)![0]).active).toBe(true);
+		expect(await run("off")).toBe(0);
+		expect(readNight(nightPath(id))?.reason).toBe("cancelled");
+		expect(projectAutopilot([root])).toEqual([]);
+	});
+	afterEach(() => {
+		vi.unstubAllEnvs();
+		vi.restoreAllMocks();
+	});
+	function start() {
+		vi.stubEnv("HOME", tempDir("night-home-"));
+		vi.stubEnv("CODEX_HOME", tempDir("night-account-"));
+		const root = fs.realpathSync(fixture(null).root);
+		const session = "session-1";
+		const head = linkWork(root, session, "codex");
+		const ev = {
+			session_id: session,
+			turn_id: "t1",
+			cwd: root,
+			hook_event_name: "Stop",
+			last_assistant_message: "일부 진행",
+		};
+		expect(handleNight(ev)).toBeUndefined();
+		expect(() => armNight(root, session, "other", "PT1H")).toThrow(/Link/);
+		const state = armNight(root, session, "wu_checkpoint", "PT8H", "term_1");
+		return { ev, state, file: nightPath(session), head };
+	}
+	it("recovers once on a fresh, uninterrupted transition and verified progress", () => {
+		const { state } = start(),
+			now = Date.now(),
+			observe = recoveryObserver();
+		const done = {
+				working: false as const,
+				message: "다음 검사를 진행하겠습니다.",
+			},
+			busy = { working: true as const };
+		expect(observe(state, done, now)).toBeUndefined();
+		observe(state, busy, now);
+		observe(state, undefined, now);
+		expect(observe(state, done, now)).toBeUndefined();
+		observe(state, busy, now);
+		state.hookGeneration = 1;
+		expect(observe(state, done, now)).toBeUndefined();
+		observe(state, busy, now);
+		expect(observe(state, done, now + 30000)).toEqual(done.message);
+		expect(observe(state, done, now + 30001)).toBeUndefined();
+		const stale = { ...state };
+		queueRecovery(stale, done.message, now, "notes", 0);
+		expect(stale.reason).toBe("no_verified_progress");
+		queueRecovery(state, done.message, now, "new", 1);
+		expect(state.pending?.after).toBe(now + 900000);
+		for (const msg of [
+			"[night:stop]",
+			"계속 진행할게?",
+			"승인해 주세요. 계속 진행할게",
+			"waiting for CI",
+			"중단 요청. 다음 작업 할게",
+			"결과만 보고합니다.",
+			"사용자가 답하면 다음 작업을 진행하겠습니다.",
+			"다음 단계는 동의해 주신 뒤 진행하겠습니다.",
+		])
+			expect(recoveryIntent(msg)).toBe(false);
+	});
+	it("resumes bounded unfinished reports on evidence changes and preserves approval gates", () => {
+		const { state, ev, file } = start(),
+			now = Date.now();
+		const report = "Work에 반영했습니다. 연동 검증은 아직 남아 있습니다.";
+		for (const message of [report, "계속 진행할까요?"]) {
+			const next = { ...state };
+			queueRecovery(next, message, now, "new evidence", 0);
+			expect(next.pending?.after).toBe(now + 60000);
+			const stale = { ...state };
+			queueRecovery(stale, message, now, state.progress, 0);
+			expect(stale.reason).toBe("no_verified_progress");
+		}
+		for (const message of [
+			"운영에 배포할까요?",
+			"배포 여부를 정해 주세요. 계속 진행할까요?",
+			"승인 필요. 계속 진행할까요?",
+			"중지 요청. " + report,
+			"[night:stop]\n" + report,
+			"입력이 필요합니다. " + report,
+		]) {
+			const next = { ...state };
+			queueRecovery(next, message, now, "changed", 1);
+			expect(next.pending).toBeUndefined();
+		}
+		handleNight(
+			{ ...ev, hook_event_name: "UserPromptSubmit", prompt: "왜또멈춤?" },
+			"term_1",
+		);
+		expect(readNight(file)?.reason).toBeUndefined();
+		expect(
+			decideStop(
+				state,
+				{ ...ev, last_assistant_message: "계속 진행할까요?" },
+				state.progress,
+				now,
+				0,
+			)?.decision,
+		).toBe("block");
+		decideStop(
+			state,
+			{ ...ev, stop_hook_active: true, last_assistant_message: report },
+			"changed",
+			now,
+			0,
+		);
+		expect(state.pending?.after).toBe(now + 60000);
+	});
+	it("permits only fresh substantive evidence or a resolved blocker at the same verified high", () => {
+		const { state } = start();
+		const snapshot = (
+			refs: string[],
+			status:
+				| "pending"
+				| "blocked"
+				| "in_progress"
+				| "implemented_unverified" = "in_progress",
+		) => ({
+			verified: 0,
+			...extensionEvidence([{ id: "a", status, evidence_refs: refs }]),
+		});
+		for (const ref of [
+			"test:pass",
+			"test:cli-pass",
+			"test:pass:integration",
+			"artifact:build-1",
+		])
+			expect(extensionProgress(state, snapshot([ref]))).toBe(true);
+		for (const ref of [
+			"test:failed",
+			"test:failed-pass",
+			"artifact:failure:2",
+			"artifact:build-cancelled",
+			"test:cancelled-pass",
+			"new report",
+			"test:running",
+			"test:one",
+		])
+			expect(extensionProgress(state, snapshot([ref]))).toBe(false);
+		expect(
+			extensionProgress(state, snapshot([], "implemented_unverified")),
+		).toBe(false);
+		state.evidence = snapshot(["test:pass"], "blocked").evidence;
+		expect(extensionProgress(state, snapshot(["test:pass"], "pending"))).toBe(
+			false,
+		);
+		expect(extensionProgress(state, snapshot(["test:pass"]))).toBe(true);
+		state.extensionAtHigh = 0;
+		expect(extensionProgress(state, snapshot(["artifact:new"]))).toBe(false);
+		expect(extensionProgress(state, { ...snapshot([]), verified: 1 })).toBe(
+			true,
+		);
+		state.verifiedHigh = 1;
+		expect(extensionProgress(state, snapshot(["artifact:new"]))).toBe(false);
+		expect(
+			extensionProgress(state, { ...snapshot(["artifact:new"]), verified: 1 }),
+		).toBe(true);
+	});
+	it("shares the pressure exception across Stop turns without resetting for a second artifact", async () => {
+		const { ev, file, head } = start();
+		vi.stubEnv("ORCA_TERMINAL_HANDLE", "term_1");
+		vi.spyOn(speed, "speedLimited").mockImplementation(
+			async (progressed, root, consume) => {
+				expect(root).toBe(ev.cwd);
+				if (progressed) consume?.();
+				return !progressed;
+			},
+		);
+		vi.spyOn(
+			CodexStdioAppServerTransport.prototype,
+			"readRateLimits",
+		).mockResolvedValue({
+			rateLimits: { primary: { windowDurationMins: 10080, usedPercent: 10 } },
+		});
+		const advance = (n: number, expected_head: string | null) =>
+			transitionWork(
+				mutation(ev.cwd, {
+					expected_head,
+					event_id: "evt_progress_" + n,
+					occurred_at: "2026-12-01T00:0" + n + ":00.000Z",
+					draft: Buffer.from(
+						YAML.stringify({
+							requirement_id: "req_a",
+							status: n === 1 ? "in_progress" : "implemented_unverified",
+							evidence_refs: ["artifact:build-" + n],
+						}),
+					),
+					source_stdin: undefined,
+				}),
+			).projection.ledger_head;
+		const next = advance(1, head);
+		expect((await runNightHook(ev))?.decision).toBe("block");
+		expect(readNight(file)?.extensionAtHigh).toBe(0);
+		advance(2, next);
+		expect(await runNightHook({ ...ev, turn_id: "t2" })).toBeUndefined();
+		expect(readNight(file)?.reason).toBe("token_rate");
+	});
+	it("does not let a superseded rate check terminate a newer turn", async () => {
+		const { ev, file } = start();
+		vi.stubEnv("ORCA_TERMINAL_HANDLE", "term_1");
+		vi.spyOn(speed, "speedLimited").mockImplementationOnce(async () => {
+			handleNight(
+				{
+					...ev,
+					hook_event_name: "UserPromptSubmit",
+					prompt: "지금 어디까지 했어?",
+				},
+				"term_1",
+			);
+			return true;
+		});
+		expect(await runNightHook(ev)).toBeUndefined();
+		expect(readNight(file)?.reason).toBeUndefined();
+	});
+	it("suppresses Stop before a quota request during a local burst", async () => {
+		const { ev, file } = start();
+		vi.stubEnv("ORCA_TERMINAL_HANDLE", "term_1");
+		const dir = path.join(process.env.CODEX_HOME!, "sessions");
+		fs.mkdirSync(dir);
+		fs.writeFileSync(
+			path.join(dir, "rollout-local.jsonl"),
+			JSON.stringify({
+				type: "event_msg",
+				timestamp: new Date(),
+				payload: {
+					type: "token_count",
+					info: { total_token_usage: { total_tokens: 15000000 } },
+				},
+			}) + "\n",
+		);
+		const query = vi.spyOn(
+			CodexStdioAppServerTransport.prototype,
+			"readRateLimits",
+		);
+		expect(await runNightHook(ev)).toBeUndefined();
+		expect(query).not.toHaveBeenCalled();
+		expect(readNight(file)?.reason).toBe("token_rate");
+	});
+	it("answers progress checks without duplicating an Orca wake or resetting the budget", async () => {
+		const { ev, file, state } = start();
+		vi.stubEnv("ORCA_TERMINAL_HANDLE", "term_1");
+		vi.spyOn(
+			CodexStdioAppServerTransport.prototype,
+			"readRateLimits",
+		).mockResolvedValue({
+			rateLimits: { primary: { windowDurationMins: 10080, usedPercent: 10 } },
+		});
+		handleNight(ev, "term_1");
+		handleNight(
+			{
+				...ev,
+				stop_hook_active: true,
+				last_assistant_message: "[night:continue]",
+			},
+			"term_1",
+		);
+		expect(readNight(file)?.pending).toBeDefined();
+		vi.spyOn(speed, "speedLimited").mockImplementation(
+			async (progressed, _, consume) => {
+				if (progressed) consume?.();
+				return !progressed;
+			},
+		);
+		const result = await runNightHook({
+			...ev,
+			turn_id: "t2",
+			hook_event_name: "UserPromptSubmit",
+			prompt: "지금 어디까지 했어?",
+		});
+		expect(result).toMatchObject({
+			hookSpecificOutput: {
+				hookEventName: "UserPromptSubmit",
+				additionalContext: expect.stringContaining("중간 메시지"),
+			},
+		});
+		const active = readNight(file)!;
+		expect(active.pending).toBeUndefined();
+		expect(active.extensionAtHigh).toBeUndefined();
+		expect(active).toMatchObject({
+			id: state.id,
+			until: state.until,
+			holds: 1,
+			wakes: 0,
+			stalled: 1,
+		});
+		expect(
+			handleNight(
+				{
+					...ev,
+					turn_id: "t2",
+					last_assistant_message:
+						"진행 중 https://example.org/?preview&issue=42",
+				},
+				"term_1",
+			)?.decision,
+		).toBe("block");
+	});
+	it("continues on verified progress only, bounded even when progress keeps increasing", () => {
+		const { ev, state } = start();
+		const next = { ...ev, stop_hook_active: true };
+		const hold = (n: number) =>
+			decideStop(state, n ? next : ev, String(n), Date.now(), n);
+		expect(hold(0)?.decision).toBe("block");
+		expect(hold(1)?.decision).toBe("block");
+		const idle = { ...state };
+		expect(
+			decideStop(idle, next, "new evidence", Date.now(), 1),
+		).toBeUndefined();
+		expect(idle.reason).toBe("stop");
+		for (let i = 2; i < 5; i++) expect(hold(i)?.decision).toBe("block");
+		expect(hold(5)).toBeUndefined();
+		expect(state.reason).toBe("hold_limit");
+	});
+	it("holds once and only queues a deliberate handoff, bounded by progress", () => {
+		const { ev, file } = start();
+		expect(handleNight(ev, "term_1")?.decision).toBe("block");
+		const done = {
+			...ev,
+			stop_hook_active: true,
+			last_assistant_message: "계속 가능\n[night:continue]",
+		};
+		handleNight({ ...done, stop_hook_active: false }, "term_1");
+		expect(readNight(file)?.pending).toBeUndefined();
+		handleNight(done, "term_1");
+		const s = readNight(file)!;
+		expect(s.pending?.after).toBeGreaterThan(Date.now());
+		expect(s.holds).toBe(1);
+		s.pending = undefined;
+		decideStop(s, { ...ev, turn_id: "t2" }, s.progress, Date.now());
+		decideStop(s, { ...done, turn_id: "t2" }, s.progress, Date.now());
+		expect(s.reason).toBe("retry_limit");
+	});
+	it.each([
+		[{ hook_event_name: "Interrupt" }, "interrupted"],
+		[
+			{
+				hook_event_name: "UserPromptSubmit",
+				prompt: "지금 어디까지 했어? 중단해",
+			},
+			"new_input",
+		],
+		[
+			{ hook_event_name: "UserPromptSubmit", prompt: "다른 작업으로 바꿔" },
+			"new_input",
+		],
+		[
+			{ hook_event_name: "UserPromptSubmit", prompt: "진행 상황", cwd: "/" },
+			"scope_changed",
+		],
+		[
+			{ last_assistant_message: "https://example.org/?id=2 병합해도 될까요?" },
+			"stop_or_question",
+		],
+		[{ hook_event_name: "UserPromptSubmit", prompt: "취소" }, "new_input"],
+		[{ last_assistant_message: "승인 필요" }, "stop_or_question"],
+		[{ cwd: "/" }, "scope_changed"],
+	])("stops safely on %j", (change, reason) => {
+		const { ev, file } = start();
+		expect(handleNight({ ...ev, ...change }, "term_1")).toBeUndefined();
+		expect(readNight(file)?.reason).toBe(reason);
+		expect(handleNight(ev, "term_1")).toBeUndefined();
+	});
+	it("records cancellation even while reservation holds the lock", () => {
+		const { ev, file } = start();
+		fs.mkdirSync(file + ".lock");
+		expect(() =>
+			handleNight({ ...ev, hook_event_name: "Interrupt" }),
+		).toThrow();
+		expect(readNight(file)?.reason).toBe("cancelled");
+	});
+	it.each([
+		29, 30, 31,
+	])("respects the night quota floor at %i percent remaining", async (left) => {
+		const { ev, file } = start();
+		vi.stubEnv("ORCA_TERMINAL_HANDLE", "term_1");
+		vi.spyOn(
+			CodexStdioAppServerTransport.prototype,
+			"readRateLimits",
+		).mockResolvedValue({
+			rateLimits: {
+				primary: { windowDurationMins: 10080, usedPercent: 100 - left },
+			},
+		});
+		if (left > 30) {
+			expect((await runNightHook(ev))?.decision).toBe("block");
+			return;
+		}
+		expect(await runNightHook(ev)).toBeUndefined();
+		expect(readNight(file)?.reason).toBe("cancelled");
+	});
+});

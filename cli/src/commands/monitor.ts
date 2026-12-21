@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
+import { lastSpeedCheck } from "../core/checkpoint_speed.js";
 import { codexRows } from "../core/monitor_codex.js";
 import {
 	activityTime,
@@ -239,6 +240,7 @@ export async function snapshot(
 	}
 	return {
 		autopilot: projectAutopilot(roots),
+		...({ speedAt: lastSpeedCheck() } as { speedAt?: number }),
 		...(usage ? { usage } : {}),
 		units: works(root, cache),
 		agents,
@@ -258,7 +260,7 @@ export function autopilotLabel(s: Snapshot) {
 	});
 	return `● AUTOPILOT ON${active.length > 1 ? " (" + active.length + ")" : ""} · ${details.join(" / ")}`;
 }
-export function tokenRate(usage: NonNullable<Snapshot["usage"]>) {
+export function tokenRate(usage: NonNullable<Snapshot["usage"]>, at?: number) {
 	if (
 		usage.available === false ||
 		usage.five === undefined ||
@@ -269,7 +271,18 @@ export function tokenRate(usage: NonNullable<Snapshot["usage"]>) {
 		" · 로컬 분당(5분/15분) " +
 		Math.round(usage.five / 5).toLocaleString("en-US") +
 		" / " +
-		Math.round(usage.fifteen / 15).toLocaleString("en-US")
+		Math.round(usage.fifteen / 15).toLocaleString("en-US") +
+		(usage.projectFive === undefined || usage.projectFifteen === undefined
+			? ""
+			: " · 프로젝트 " +
+				Math.round(usage.projectFive / 5).toLocaleString("en-US") +
+				" / " +
+				Math.round(usage.projectFifteen / 15).toLocaleString("en-US")) +
+		(at === undefined
+			? ""
+			: " · 로컬 점검 " +
+				(Date.now() - at > 120000 ? "지연 " : "") +
+				new Date(at + 32400000).toISOString().slice(11, 19))
 	);
 }
 export function plain(s: Snapshot) {
@@ -277,7 +290,7 @@ export function plain(s: Snapshot) {
 		autopilotLabel(s),
 		...(s.usage
 			? [
-					`Codex 주간 잔여 ${s.usage.weeklyRemaining === undefined ? "미확인" : s.usage.weeklyRemaining + "%"} · 60분 토큰 ${s.usage.available === false ? "미확인" : `프로젝트 ${s.usage.projectTokens} / 로컬 전체 ${s.usage.totalTokens}`}${tokenRate(s.usage)}${s.usage.partial ? " · 부분 집계" : ""}`,
+					`Codex 주간 잔여 ${s.usage.weeklyRemaining === undefined ? "미확인" : s.usage.weeklyRemaining + "%"} · 60분 토큰 ${s.usage.available === false ? "미확인" : `프로젝트 ${s.usage.projectTokens} / 로컬 전체 ${s.usage.totalTokens}`}${tokenRate(s.usage, s.speedAt)}${s.usage.partial ? " · 부분 집계" : ""}`,
 				]
 			: []),
 		"Work",
