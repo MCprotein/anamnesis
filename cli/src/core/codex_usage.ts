@@ -4,7 +4,16 @@ import path from "node:path";
 import { sha256 } from "../util/hash.js";
 import { CodexStdioAppServerTransport } from "./codex_hook_trust.js";
 import { type Efficiency, efficiency } from "./efficiency.js";
+import {
+	type Breakdown,
+	breakdown,
+	type Detail,
+	recordDetail,
+} from "./usage_breakdown.js";
 export type Cursor = {
+	details?: Detail[];
+	subagent?: boolean;
+	compactedAt?: number;
 	sessionKey?: string;
 	ino: number;
 	offset: number;
@@ -16,13 +25,28 @@ export type Cursor = {
 	skipping: boolean;
 };
 const hour = 3600000;
-const metadata = /"type"\s*:\s*"(session_meta|token_count)"/;
+const metadata = /"type"\s*:\s*"(session_meta|token_count|ContextCompaction)"/;
 
 function consume(c: Cursor, line: Buffer, since: number) {
 	if (!metadata.test(line.subarray(0, 256).toString())) return;
 	try {
 		const { timestamp, type, payload } = JSON.parse(line.toString());
+		if (
+			type === "event_msg" &&
+			payload.type === "item_completed" &&
+			payload.item?.type === "ContextCompaction"
+		) {
+			const at = Date.parse(timestamp);
+			if (
+				Number.isFinite(at) &&
+				at > since &&
+				(c.forkStart === undefined || at >= c.forkStart)
+			)
+				c.compactedAt = at;
+			return;
+		}
 		if (type === "session_meta") {
+			if (!c.cwd) c.subagent = !!payload.source?.subagent;
 			if (!c.cwd && typeof payload.id === "string")
 				c.sessionKey = sha256(payload.id).slice(7);
 			if (!c.cwd && payload.forked_from_id) {
@@ -61,7 +85,10 @@ function consume(c: Cursor, line: Buffer, since: number) {
 			return;
 		}
 
-		if (delta) c.events.push([time, delta]);
+		if (delta) {
+			c.events.push([time, delta]);
+			recordDetail(c, time, delta, payload.info.last_token_usage);
+		}
 	} catch {
 		c.partial = true;
 	}
@@ -214,6 +241,7 @@ export function codexUsage(
 					backlog ||= budget <= 0 && c.offset < stat.size;
 					partial ||= c.partial || !c.cwd || c.offset < stat.size;
 					c.events = c.events.filter(([t]) => t > since);
+					c.details = c.details?.filter((d) => d.at > now - 1900000);
 					if (observe) {
 						if (c.sessionKey) {
 							if (sessions.has(c.sessionKey)) {
@@ -257,7 +285,23 @@ export function codexUsage(
 			partial = true;
 		}
 		for (const key of cursors.keys()) if (!seen.has(key)) cursors.delete(key);
+		const project = included.filter(
+			(c) =>
+				c.cwd &&
+				roots.some(
+					(root) => c.cwd === root || c.cwd?.startsWith(root + path.sep),
+				),
+		);
 		return {
+			diagnostics:
+				observe && !partial && available
+					? {
+							five: breakdown(included, now, 5),
+							fifteen: breakdown(included, now, 15),
+							projectFive: breakdown(project, now, 5),
+							projectFifteen: breakdown(project, now, 15),
+						}
+					: undefined,
 			efficiency: observe
 				? efficiency(home, included, now, partial)
 				: undefined,
@@ -276,6 +320,12 @@ export function codexUsage(
 	};
 }
 export interface Usage {
+	diagnostics?: {
+		five: Breakdown;
+		fifteen: Breakdown;
+		projectFive: Breakdown;
+		projectFifteen: Breakdown;
+	};
 	efficiency?: Efficiency;
 	projectFive?: number;
 	projectFifteen?: number;

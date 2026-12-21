@@ -122,6 +122,23 @@ it("shares incremental speed windows, warns once and restricts only excessive ra
 		expect(warning).toContain("합의·미결점");
 		expect(warning).toContain("단순 작업은 생략");
 		expect(await speedHook(ev, now)).toBeUndefined();
+		const { observeTool } = await import("./efficiency.js");
+		for (const output of ["first", "second"]) {
+			for (let i = 0; i < 3; i++)
+				observeTool(
+					{
+						...ev,
+						tool_use_id: output + i,
+						tool_input: { cmd: "npm test" },
+						tool_response: { exit_code: 1, output },
+					},
+					now,
+				);
+			expect(
+				(await speedHook(ev, now))?.hookSpecificOutput.additionalContext,
+			).toContain("3회 실패");
+			expect(await speedHook(ev, now)).toBeUndefined();
+		}
 		const r = (await sampleSpeed(now))!;
 		expect(r).toMatchObject({ five: 5000000, fifteen: 6000000, hour: 6500000 });
 		expect(pressure(r)).toBe(1);
@@ -177,4 +194,115 @@ it("relaxes high rates only with progress below both hard caps", async () => {
 		{ backlog: true },
 	])
 		expect(limitsExtension({ ...high, ...override }, true)).toBe(true);
+});
+
+it("distinguishes compaction from a recovered cache dip across incremental reads", async () => {
+	const { home, file } = fixture();
+	const read = codexUsage(home, async () => null);
+	let total = 0;
+	const add = (ms: number, cache: number, compact = false) => {
+		const line = (type: string, item: object) =>
+			JSON.stringify({
+				timestamp: new Date(now + ms),
+				type: "event_msg",
+				payload: { type, ...item },
+			}) + "\n";
+		const last = {
+			input_tokens: 100000,
+			cached_input_tokens: cache,
+			output_tokens: 100,
+			total_tokens: 100100,
+		};
+		total += last.total_tokens;
+		const event = line("token_count", {
+			info: {
+				total_token_usage: { total_tokens: total },
+				last_token_usage: last,
+			},
+		});
+		fs.appendFileSync(
+			file,
+			(compact
+				? line("item_completed", { item: { type: "ContextCompaction" } })
+				: "") +
+				event +
+				event,
+		);
+	};
+	fs.writeFileSync(
+		file,
+		JSON.stringify({
+			type: "session_meta",
+			payload: { cwd: home, source: { subagent: {} } },
+		}) + "\n",
+	);
+	add(-400000, 90000);
+	add(-40000, 99000);
+	add(-30000, 10000);
+	expect((await read([home], now)).diagnostics?.five?.cacheDip).toBe(0);
+	add(-20000, 99000);
+	add(-10000, 0, true);
+	add(0, 99000);
+	const r = await read([home], now);
+	expect(r.diagnostics?.projectFive).toEqual({
+		previous: 10100,
+		net: 193500,
+		subagent: 193500,
+		output: 500,
+		postCompact: 100000,
+		cacheDip: 90000,
+	});
+	expect(r.diagnostics?.five).toEqual(r.diagnostics?.projectFive);
+	expect((await read([home], now + 300000)).diagnostics?.five?.net).toBe(0);
+	fs.appendFileSync(file, count(1, total + 1));
+	expect((await read([home], now + 1)).diagnostics?.five).toBeUndefined();
+});
+
+it("keeps protection and repeat advice independent from cache-heavy traffic", async () => {
+	const { advice, limitsExtension } = await import("./checkpoint_speed.js");
+	const { home } = fixture();
+	const w = { five: 6000000, fifteen: 16000000, hour: 18000000 };
+	const d = {
+		net: 100000,
+		subagent: 0,
+		output: 500,
+		postCompact: 60000,
+		cacheDip: 0,
+		previous: 0,
+	};
+	const r: Parameters<typeof advice>[0] = {
+		...w,
+		at: now,
+		partial: false,
+		backlog: false,
+		byDirectory: [[home, w]],
+		details: [[home, d, d]],
+	};
+	expect(advice(r, home)).toBeUndefined();
+	expect(advice({ ...r, hour: 60000000 }, home)).toBeTruthy();
+	expect(advice(r, home, "failure")).toContain("3회 실패");
+	expect(advice({ ...r, partial: true }, home)).toBeTruthy();
+	expect(advice({ ...r, details: undefined }, home)).toBeTruthy();
+	expect(advice({ ...r, five: 15000000 }, home)).toContain("압축 직후");
+	expect(limitsExtension({ ...r, five: 30000000 }, true, home)).toBe(true);
+});
+
+it("does not report zero subagent usage for a legacy cursor without role metadata", async () => {
+	const { breakdown } = await import("./usage_breakdown.js");
+	const result = breakdown(
+		[
+			{
+				ino: 1,
+				offset: 1,
+				partial: false,
+				skipping: false,
+				events: [[now, 10]],
+				details: [{ at: now, input: 8, cached: 6, output: 2 }],
+			},
+		],
+		now,
+		5,
+	);
+	expect(result?.net).toBe(4);
+	expect(result?.subagent).toBeUndefined();
 });

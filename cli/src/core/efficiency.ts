@@ -159,6 +159,27 @@ function removeExpired(home: string, now: number) {
 		/* Missing or unavailable observation storage. */
 	}
 }
+// A notification must describe the current guard, never another Work or session.
+export function currentRepeat(session: string, binding: string, now: number) {
+	const home = process.env.CODEX_HOME || path.join(os.homedir(), ".codex");
+	const rows = samples(
+		path.join(directory(home), sha256(session).slice(7) + ".json"),
+		now,
+	).slice(-3);
+	const last = rows.at(-1);
+	if (
+		rows.length === 3 &&
+		last?.fingerprint &&
+		rows.every(
+			(row) =>
+				row.at > now - 300000 &&
+				row.bindingKey === sha256(binding) &&
+				row.scope === last.scope &&
+				row.fingerprint === last.fingerprint,
+		)
+	)
+		return { kind: last.kind, key: last.fingerprint };
+}
 export function efficiency(
 	home: string,
 	cursors: Iterable<Cursor>,

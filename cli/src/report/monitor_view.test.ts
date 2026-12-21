@@ -395,3 +395,39 @@ it("separates actual progress, external waits and delivery from account usage", 
 		}),
 	).toContain("터미널 수신 확인");
 });
+
+it("renders noncached rates and distinguishes recovered input from compaction", () => {
+	const d = {
+		net: 30000,
+		output: 80,
+		previous: 15000,
+		postCompact: 1000,
+		cacheDip: 0,
+		subagent: 300,
+	};
+	const sample = {
+		...data,
+		usage: {
+			projectTokens: 30000,
+			totalTokens: 30000,
+			partial: false,
+			updatedAt: 0,
+			diagnostics: { five: d, fifteen: d, projectFive: d, projectFifteen: d },
+			efficiency: {
+				windows: [],
+				repeatedQueries: 0,
+				repeatedFailures: 0,
+				attributedTokens: 0,
+				unattributedTokens: 30000,
+			},
+		},
+	};
+	for (const output of [
+		plain(sample),
+		render(sample, initial(), "P", 100, 24, "now").map(strip).join("\n"),
+	]) {
+		expect(output).toContain("비캐시 입력+출력/분(5분/15분) 6,000 / 2,000");
+		expect(output).toContain("직전 비캐시/분 3,000 / 1,000");
+		expect(output).toContain("압축 직후 입력 1,000");
+	}
+});

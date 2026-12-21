@@ -687,7 +687,13 @@ They are not account billing units.
 
 - 5 million tokens in 5 minutes, 15 million in 15 minutes or 60 million
   in 60 minutes triggers a short instruction on the existing tool result
-  to combine reads and avoid redundant polling. No new model request is
+  to combine reads and avoid redundant polling. With complete breakdowns,
+  short-window advisories are muted for projects below both short-window
+  thresholds or with uncached input plus output at most 5% of total tokens
+  in both windows. Hourly warnings and higher pressure remain in force.
+  Three identical supported results in a row in five minutes on the same
+  binding can prompt specific advice even at low volume. A repeated failure
+  prompts a check of the cause before another attempt. No new model request is
   scheduled. The warning resets after a complete low sample below 4 million
   in 5 minutes. An escalation can notify again after a minute.
 - At 15 million in 5 minutes or 30 million in 15 minutes, the soft
