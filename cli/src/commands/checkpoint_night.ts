@@ -16,6 +16,7 @@ import {
 	bindNightTerminal,
 	handledHandoff,
 	observeNightTerminal,
+	OrcaReadError,
 	recoverNightTerminal,
 	wakeNightTerminal,
 } from "../core/night_orca.js";
@@ -663,6 +664,8 @@ export function handleNight(
 							return [s, result];
 						}
 						// A progress question supersedes any queued delivery, never its budget.
+						if (s.pending)
+							s.discarded = { at: now, reason: "progress_question" };
 						s.pending = undefined;
 						s.plan = undefined;
 					}
@@ -748,7 +751,7 @@ export async function runNightHook(ev: NightEvent) {
 		return;
 	}
 	if (!(await quotaSafe(status ? 1200 : 3000))) {
-		stopCurrent("cancelled");
+		stopCurrent("quota_unavailable_or_low");
 		return;
 	}
 	const reservation = hold;
@@ -1018,6 +1021,86 @@ export async function watchNight(
 	const { supervise } = await import("../core/night_supervisor.js");
 	return supervise({ session, initial, target });
 }
+function samePending(s: Night, current: Night) {
+	return (
+		current.id === s.id &&
+		!current.reason &&
+		!current.expecting &&
+		current.hookGeneration === s.hookGeneration &&
+		!!current.pending &&
+		current.pending.digest === s.pending?.digest &&
+		current.pending.after === s.pending.after
+	);
+}
+function discardPending(
+	current: Night,
+	status: Observation | undefined,
+	observe: ReturnType<typeof recoveryObserver>,
+	failure?: string,
+) {
+	const now = Date.now();
+	current.pending = undefined;
+	current.plan = undefined;
+	current.discarded = {
+		at: now,
+		reason: !status
+			? "read_error"
+			: status.working
+				? "working"
+				: "reply_changed",
+	};
+	if (failure) current.reason = failure;
+	else if (
+		status &&
+		!status.working &&
+		(halted(status.message) ||
+			waiting.test(status.message) ||
+			needsAnswer(status.message))
+	)
+		current.reason = "stop_or_question";
+	observe(current, status?.working ? status : undefined, now);
+}
+export async function checkPending(
+	file: string,
+	s: Night,
+	target: ReturnType<typeof bindNightTerminal>,
+	observe: ReturnType<typeof recoveryObserver>,
+	pause: (ms: number) => Promise<void> = delay,
+) {
+	let status: Observation | undefined;
+	let failure: string | undefined;
+	for (let attempt = 0; attempt < 3; attempt++) {
+		try {
+			status = observeNightTerminal(target);
+			heartbeat(file, s, "watch");
+			break;
+		} catch (error) {
+			observe(s, undefined, Date.now());
+			if (!(error instanceof OrcaReadError)) {
+				failure = "terminal_changed_or_failed";
+				break;
+			}
+			if (attempt === 2) {
+				failure = "watch_read_failed";
+				break;
+			}
+			await pause(2000 * (attempt + 1));
+			const latest = readNight(file);
+			if (!latest || !samePending(s, latest) || Date.now() >= latest.until)
+				return false;
+		}
+	}
+	if (status && !status.working && sha256(status.message) === s.pending?.digest)
+		return true;
+	changeNight(file, (current) => {
+		if (!current) throw new Error("night missing");
+		if (samePending(s, current)) {
+			discardPending(current, status, observe, failure);
+		}
+		return [current, null];
+	});
+	return false;
+}
 export async function watchLoop(
 	session: string,
 	initial: Night,
@@ -1048,17 +1131,7 @@ export async function watchLoop(
 			await sampleSpeed().catch(() => undefined);
 		}
 		if (s.pending && Date.now() >= s.pending.after - GAP + 60000) {
-			try {
-				const status = observeNightTerminal(target);
-				heartbeat(file, s, "watch");
-				if (status.working || sha256(status.message) !== s.pending.digest) {
-					cancelNight(file, s.id);
-					return;
-				}
-			} catch {
-				cancelNight(file, s.id);
-				return;
-			}
+			if (!(await checkPending(file, s, target, observe))) continue;
 		}
 		if (!s.pending && !s.expecting) {
 			let observation: Observation | undefined;
@@ -1153,8 +1226,12 @@ export async function watchLoop(
 		try {
 			snapshot = actionableWork(root, session, work);
 		} catch {
-			cancelNight(file, s.id);
-			return;
+			changeNight(file, (current) => {
+				if (!current) throw new Error("night missing");
+				if (samePending(s, current)) current.reason = "work_unavailable";
+				return [current, null];
+			});
+			continue;
 		}
 		const advanced = extensionProgress(s, snapshot);
 		let pressure = false;
@@ -1162,6 +1239,7 @@ export async function watchLoop(
 			pressure = true;
 		});
 		const safe = !rapid && (await quotaSafe());
+		if (safe && !(await checkPending(file, s, target, observe))) continue;
 		const reservation = changeNight<{
 			digest: string;
 			message: string;
@@ -1172,9 +1250,8 @@ export async function watchLoop(
 			if (!current || current.id !== initial.id)
 				throw new Error("night replaced");
 			if (
-				current.reason ||
+				!samePending(s, current) ||
 				!current.pending ||
-				current.pending.digest !== s.pending?.digest ||
 				current.pending.after > Date.now()
 			)
 				return [current, null];
@@ -1245,6 +1322,7 @@ export async function watchLoop(
 				Date.now() >= latest.until
 			)
 				return;
+			let superseded: Observation | undefined;
 			if (
 				!wakeNightTerminal(
 					target,
@@ -1275,12 +1353,25 @@ export async function watchLoop(
 							return [current, null];
 						});
 					},
+					(status) => {
+						superseded = status;
+					},
 				)
 			) {
 				changeNight(file, (current) => {
 					if (!current) throw new Error("night missing");
-					if (current.id === initial.id && !current.reason)
-						current.reason = "delivery_unconfirmed";
+					if (
+						current.id === initial.id &&
+						!current.reason &&
+						current.expecting === latest.expecting &&
+						current.hookGeneration === reservation.generation
+					) {
+						// The terminal changed before send. Keep the consumed attempt and claims.
+						if (superseded) {
+							current.expecting = undefined;
+							discardPending(current, superseded, observe);
+						} else current.reason = "delivery_unconfirmed";
+					}
 					return [current, null];
 				});
 			}

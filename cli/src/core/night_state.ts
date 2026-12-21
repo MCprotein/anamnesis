@@ -59,6 +59,18 @@ const nightSchema = z.object({
 	expecting: z.number().optional(),
 	receipt: z.string().min(1).max(512).optional(),
 	reason: z.string().optional(),
+	stoppedAt: z.number().optional(),
+	discarded: z
+		.object({
+			at: z.number(),
+			reason: z.enum([
+				"working",
+				"reply_changed",
+				"progress_question",
+				"read_error",
+			]),
+		})
+		.optional(),
 });
 export type Night = z.infer<typeof nightSchema>;
 
@@ -79,8 +91,12 @@ export function readNight(file: string): Night | undefined {
 		!s.reason &&
 		(fs.existsSync(file + ".off") ||
 			fs.existsSync(file + "." + s.id + ".cancel"))
-	)
+	) {
+		const off = file + ".off",
+			marker = fs.existsSync(off) ? off : file + "." + s.id + ".cancel";
 		s.reason = "cancelled";
+		s.stoppedAt = fs.statSync(marker).mtimeMs;
+	}
 	return s;
 }
 // Persist opt-out even before the first Stop or during a concurrent arm.
@@ -102,6 +118,7 @@ export function changeNight<T>(
 	fs.mkdirSync(lock, { mode: 0o700 });
 	try {
 		const [next, result] = fn(readNight(file));
+		if (next.reason) next.stoppedAt ??= Date.now();
 		fs.writeFileSync(tmp, JSON.stringify(nightSchema.parse(next)), {
 			mode: 0o600,
 			flag: "wx",
@@ -128,6 +145,8 @@ export function projectAutopilot(roots: string[], includeStopped = false) {
 		reason?: string;
 		watchAt?: number;
 		bindingKey?: string;
+		discarded?: Night["discarded"];
+		stoppedAt?: number;
 		externalApproval?: number;
 		externalWaiting?: number;
 		holds?: number;
@@ -168,6 +187,9 @@ export function projectAutopilot(roots: string[], includeStopped = false) {
 					...(includeStopped
 						? {
 								reason: s.reason ?? (s.until <= now ? "expired" : undefined),
+								discarded: s.discarded,
+								stoppedAt:
+									s.stoppedAt ?? (s.until <= now ? s.until : undefined),
 								watchAt: markerTime(path.join(dir, file), s, "watch"),
 								hookAt: markerTime(path.join(dir, file), s, "hook"),
 								bindingKey: sha256(s.id),

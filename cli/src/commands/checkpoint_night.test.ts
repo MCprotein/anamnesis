@@ -831,6 +831,6 @@ describe("Codex night mode", () => {
 			return;
 		}
 		expect(await runNightHook(ev)).toBeUndefined();
-		expect(readNight(file)?.reason).toBe("cancelled");
+		expect(readNight(file)?.reason).toBe("quota_unavailable_or_low");
 	});
 });

@@ -202,3 +202,21 @@ per ten minutes while the binding and deadline still match. Pending or
 uncertain delivery prevents recovery. If the supervisor itself exits, check
 the terminal and guard before restarting Watch. No model is called for
 health checks. See the [design and limits](plans/autopilot-efficiency.md).
+
+## When work resumes during a scheduled wake
+
+If the same bound terminal starts working before Watch sends a reminder,
+Watch discards the old reminder and plan. It tracks that running turn so
+a quick completion is still visible. A changed answer alone cannot schedule
+another reminder. Stop requests, approval gates, identity changes and
+budget limits still take precedence. A progress question clears a queued
+reminder without extending the deadline.
+
+Watch retries failed status reads for a pending reminder after two and
+four seconds. It never retries a send with an uncertain outcome. If the
+terminal resumes after a delivery claim but before sending, Watch keeps
+the claim and attempt count to prevent duplicate delivery.
+The monitor shows the latest discarded reminder separately from a stopped
+guard, with local Korean time. Older cancellation files provide only their
+modification time. Check the linked Work and terminal before restoring
+a previously cancelled guard.

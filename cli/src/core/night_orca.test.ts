@@ -2,7 +2,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { accountHome, changeNight, nightPath } from "./night_state.js";
+import {
+	accountHome,
+	changeNight,
+	nightPath,
+	readNight,
+} from "./night_state.js";
 import { execFileSync } from "node:child_process";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { sha256 } from "../util/hash.js";
@@ -217,6 +222,111 @@ it("recovers only a previously authorized, freshly verified terminal pair", () =
 		expect(recover).toThrow("identity changed");
 		changeNight(file, () => [{ ...prior, expecting: 1 }, null]);
 		expect(recover).toThrow("전달 상태");
+		expect(sent).toEqual([]);
+	} finally {
+		fs.rmSync(home, { recursive: true, force: true });
+	}
+});
+
+it("distinguishes a resumed turn from an uncertain delivery before send", () => {
+	const target = bind(),
+		changed = vi.fn();
+	agent.state = "working";
+	expect(
+		wakeNightTerminal(
+			target,
+			digest,
+			"continue",
+			undefined,
+			undefined,
+			changed,
+		),
+	).toBe(false);
+	expect(changed).toHaveBeenCalledWith(
+		expect.objectContaining({ working: true }),
+	);
+	expect(sent).toEqual([]);
+});
+
+it("keeps watching after a superseded reservation and protects replacement plans", async () => {
+	const { checkPending, recoveryObserver } = await import(
+		"../commands/checkpoint_night.js"
+	);
+	const home = fs.mkdtempSync(path.join(os.tmpdir(), "watch-resume-"));
+	vi.stubEnv("HOME", home);
+	try {
+		const target = bind(),
+			file = nightPath("test"),
+			observe = recoveryObserver();
+		const s = {
+			root: target.root,
+			id: randomUUID(),
+			accountHome: accountHome(),
+			work: "w",
+			terminal: target.handle,
+			until: Date.now() + 60000,
+			holds: 1,
+			wakes: 1,
+			progress: "p",
+			stalled: 1,
+			pending: { digest, after: Date.now() + 675, planned: true },
+			plan: {
+				head: "h",
+				progress: "p",
+				ready: ["r1"],
+				approval: [],
+				waiting: [],
+			},
+		};
+		const save = () => changeNight(file, () => [s, null]);
+		const check = () => checkPending(file, s, target, observe, async () => {});
+		save();
+		expect(await check()).toBe(true);
+		agent.state = "working";
+		expect(await check()).toBe(false);
+		const current = readNight(file)!;
+		expect(current).toMatchObject({
+			discarded: { reason: "working" },
+			holds: 1,
+			wakes: 1,
+			until: s.until,
+			stalled: 1,
+		});
+		expect([current.reason, current.plan, current.pending]).toEqual([
+			undefined,
+			undefined,
+			undefined,
+		]);
+		expect(
+			observe(current, { working: false, message: "new" }, Date.now()),
+		).toBe("new");
+		changeNight(file, () => [{ ...s, hookGeneration: 2 }, null]);
+		expect(await check()).toBe(false);
+		expect(readNight(file)?.pending).toEqual(s.pending);
+		save();
+		agent.state = "done";
+		agent.lastAssistantMessage = "new";
+		expect(await check()).toBe(false);
+		expect(readNight(file)?.discarded?.reason).toBe("reply_changed");
+		expect(readNight(file)?.reason).toBeUndefined();
+		save();
+		agent.lastAssistantMessage = "작업 중단 요청";
+		expect(await check()).toBe(false);
+		expect(readNight(file)?.reason).toBe("stop_or_question");
+		expect(readNight(file)?.stoppedAt).toBeTruthy();
+		save();
+		agent.lastAssistantMessage = "ready";
+		run.mockImplementationOnce(() => {
+			throw new Error("timeout");
+		});
+		expect(await check()).toBe(true);
+		expect(readNight(file)?.pending).toEqual(s.pending);
+		for (let i = 0; i < 3; i++)
+			run.mockImplementationOnce(() => {
+				throw new Error("timeout");
+			});
+		expect(await check()).toBe(false);
+		expect(readNight(file)?.reason).toBe("watch_read_failed");
 		expect(sent).toEqual([]);
 	} finally {
 		fs.rmSync(home, { recursive: true, force: true });

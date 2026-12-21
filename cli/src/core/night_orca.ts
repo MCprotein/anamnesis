@@ -20,6 +20,7 @@ export interface NightTarget {
 
 type Row = Record<string, unknown>;
 
+export class OrcaReadError extends Error {}
 function orca(...args: string[]): Row {
 	const command =
 		process.env.ORCA_CLI_COMMAND ||
@@ -28,16 +29,22 @@ function orca(...args: string[]): Row {
 			: process.platform === "linux"
 				? "orca-ide"
 				: "orca");
-	const response = JSON.parse(
-		execFileSync(command, [...args, "--json"], {
-			encoding: "utf8",
-			timeout: 5000,
-			stdio: ["ignore", "pipe", "pipe"],
-		}),
-	);
-	if (response.ok !== true || !response.result)
-		throw new Error("Orca request failed");
-	return response.result;
+	try {
+		const response = JSON.parse(
+			execFileSync(command, [...args, "--json"], {
+				encoding: "utf8",
+				timeout: 5000,
+				stdio: ["ignore", "pipe", "pipe"],
+			}),
+		);
+		if (response.ok !== true || !response.result)
+			throw new Error("Orca request failed");
+		return response.result;
+	} catch (error) {
+		if (args[1] === "show" || args[1] === "list")
+			throw new OrcaReadError("Orca status unavailable");
+		throw error;
+	}
 }
 
 function required(value: unknown): string {
@@ -144,17 +151,14 @@ export function wakeNightTerminal(
 	message: string,
 	canSend: () => boolean = () => true,
 	onReceipt?: (id: string) => void,
+	onSuperseded?: (status: ReturnType<typeof observeNightTerminal>) => void,
 ): boolean {
 	try {
-		const current = inspect(target.root, target.handle);
-		const { agent } = current;
-		if (
-			!isDeepStrictEqual(current.target, target) ||
-			agent.state !== "done" ||
-			(agent.outcome !== undefined && agent.outcome !== "success") ||
-			sha256(required(agent.lastAssistantMessage).trim()) !== digest
-		)
+		const status = observeNightTerminal(target);
+		if (status.working || sha256(status.message) !== digest) {
+			onSuperseded?.(status);
 			return false;
+		}
 		if (!canSend()) return false;
 		const receipt = orca(
 			"orchestration",
