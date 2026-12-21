@@ -15,6 +15,7 @@ const nightSchema = z.object({
 	holds: z.number().int().nonnegative(),
 	wakes: z.number().int().nonnegative(),
 	turn: z.string().optional(),
+	verifiedAtHold: z.number().int().nonnegative().optional(),
 	progress: z.string(),
 	stalled: z.number().int().nonnegative(),
 	pending: z.object({ digest: z.string(), after: z.number() }).optional(),

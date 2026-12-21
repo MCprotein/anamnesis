@@ -1743,6 +1743,74 @@ describe("Codex night mode", () => {
 		expect(query).not.toHaveBeenCalled();
 		expect(readNight(file)?.reason).toBe("token_rate");
 	});
+	it("answers progress checks without duplicating an Orca wake or resetting the budget", async () => {
+		const { ev, file, state } = start();
+		vi.stubEnv("ORCA_TERMINAL_HANDLE", "term_1");
+		vi.spyOn(
+			CodexStdioAppServerTransport.prototype,
+			"readRateLimits",
+		).mockResolvedValue({
+			rateLimits: { primary: { windowDurationMins: 10080, usedPercent: 10 } },
+		});
+		handleNight(ev, "term_1");
+		handleNight(
+			{
+				...ev,
+				stop_hook_active: true,
+				last_assistant_message: "[night:continue]",
+			},
+			"term_1",
+		);
+		expect(readNight(file)?.pending).toBeDefined();
+		const result = await runNightHook({
+			...ev,
+			turn_id: "t2",
+			hook_event_name: "UserPromptSubmit",
+			prompt: "지금 어디까지 했어?",
+		});
+		expect(result).toMatchObject({
+			hookSpecificOutput: {
+				hookEventName: "UserPromptSubmit",
+				additionalContext: expect.stringContaining("중간 메시지"),
+			},
+		});
+		const active = readNight(file)!;
+		expect(active.pending).toBeUndefined();
+		expect(active).toMatchObject({
+			id: state.id,
+			until: state.until,
+			holds: 1,
+			wakes: 0,
+			stalled: 1,
+		});
+		expect(
+			handleNight(
+				{
+					...ev,
+					turn_id: "t2",
+					last_assistant_message:
+						"진행 중 https://example.org/?preview&issue=42",
+				},
+				"term_1",
+			)?.decision,
+		).toBe("block");
+	});
+	it("continues on verified progress only, bounded even when progress keeps increasing", () => {
+		const { ev, state } = start();
+		const next = { ...ev, stop_hook_active: true };
+		const hold = (n: number) =>
+			decideStop(state, n ? next : ev, String(n), Date.now(), n);
+		expect(hold(0)?.decision).toBe("block");
+		expect(hold(1)?.decision).toBe("block");
+		const idle = { ...state };
+		expect(
+			decideStop(idle, next, "new evidence", Date.now(), 1),
+		).toBeUndefined();
+		expect(idle.reason).toBe("stop");
+		for (let i = 2; i < 5; i++) expect(hold(i)?.decision).toBe("block");
+		expect(hold(5)).toBeUndefined();
+		expect(state.reason).toBe("hold_limit");
+	});
 	it("holds once and only queues a deliberate handoff, bounded by progress", () => {
 		const { ev, file } = start();
 		expect(handleNight(ev, "term_1")?.decision).toBe("block");
@@ -1764,6 +1832,25 @@ describe("Codex night mode", () => {
 	});
 	it.each([
 		[{ hook_event_name: "Interrupt" }, "interrupted"],
+		[
+			{
+				hook_event_name: "UserPromptSubmit",
+				prompt: "지금 어디까지 했어? 중단해",
+			},
+			"new_input",
+		],
+		[
+			{ hook_event_name: "UserPromptSubmit", prompt: "다른 작업으로 바꿔" },
+			"new_input",
+		],
+		[
+			{ hook_event_name: "UserPromptSubmit", prompt: "진행 상황", cwd: "/" },
+			"scope_changed",
+		],
+		[
+			{ last_assistant_message: "https://example.org/?id=2 병합해도 될까요?" },
+			"stop_or_question",
+		],
 		[{ hook_event_name: "UserPromptSubmit", prompt: "취소" }, "new_input"],
 		[{ last_assistant_message: "승인 필요" }, "stop_or_question"],
 		[{ cwd: "/" }, "scope_changed"],

@@ -736,15 +736,21 @@ anamnesis autopilot off --session THREAD_ID
 ```
 
 The local watcher checks its private state every 30 seconds without model
-requests. Stop can ask the model to continue once per turn, at most five
-times in a window of one minute to twelve hours. Only a final standalone
+requests. Stop checks the linked Work before asking the model to continue. A repeat
+in the same turn requires an increase in verified requirements since the
+previous hold and actionable work remaining. The total stays capped at
+five holds per window (one minute to twelve hours). Only a final standalone
 `[night:continue]` after that check can schedule an Orca handoff after
 15 minutes. The watcher checks the original terminal, session and final
 message again. It makes at most four attempts and never retries uncertain
 delivery. Two consecutive rounds without a change to requirement status
-or evidence end the watch. A question, `[night:stop]`, a blocked requirement,
-a pending decision, an interrupt or new user input ends continuation.
-The expected Orca notification is the only input exception.
+or evidence end the watch. An assistant question, `[night:stop]`, a blocked requirement,
+a pending decision or an interrupt stops continuation. New input stops it
+except for an expected Orca notification or a recognized standalone progress
+check such as “지금 어디까지 했어?” or “status?”. A progress check clears
+a queued wake, preserves expiry and limits, and asks for a short update
+before continuing the same Work. Mixed or unrecognized requests and
+questions during delivery stop the guard. No other Work is selected.
 
 Before a hold or handoff, the Codex weekly window must be available and
 all reported primary and secondary windows must have more than 30% left.

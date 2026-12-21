@@ -56,6 +56,9 @@ export function linkedWork(root: string, session: string, work?: string) {
 	return link.cursor.work_id;
 }
 export function nightWork(root: string, session: string, work: string) {
+	return actionableWork(root, session, work).progress;
+}
+function actionableWork(root: string, session: string, work: string) {
 	linkedWork(root, session, work);
 	const state = resolveWorkStateRoot(root);
 	if (
@@ -80,11 +83,12 @@ export function nightWork(root: string, session: string, work: string) {
 	)
 		throw new Error("no actionable requirements");
 	// Ignore unrelated repo changes, cursor refreshes and repeated progress notes.
-	return sha256(
+	const progress = sha256(
 		JSON.stringify(
 			p.requirements.map((r) => [r.id, r.status, r.evidence_refs]),
 		),
 	);
+	return { progress, verified: p.progress.verified };
 }
 
 export function armNight(
@@ -130,7 +134,7 @@ export function armNight(
 
 export function nightPrompt(s: Night) {
 	return (
-		`Autopilot Work ${s.work}만 확인해. 미완료 중 지금 권한으로 가능한 다음 작업을 실제로 진행하고 검증 근거를 Work에 남겨. 자체 수정 가능한 오류는 원인을 고치고 다시 시험해. 별도 점검 타이머·반복 조회·승인 우회 금지. 사용자 결정, 외부 차단, 중단 요청, 한도 경고가 있으면 멈춰. 완료하거나 멈춰야 하면 마지막 줄에 [night:stop]을 써.` +
+		`Autopilot Work ${s.work}만 확인해. 진행 질문에는 중간 메시지로 답해. 하위 작업마다 검증 근거를 Work에 남기고, 같은 Work에서 지금 권한으로 가능한 다음 항목을 다시 확인해 끝까지 이어가. 자체 수정 가능한 오류는 원인을 고치고 다시 시험해. 별도 점검 타이머·반복 조회·승인 우회 금지. 사용자 결정, 외부 차단, 중단 요청, 한도 경고가 있으면 멈춰. 완료하거나 멈춰야 하면 마지막 줄에 [night:stop]을 써.` +
 		(s.terminal
 			? " 계속할 수 있는 미완료 작업이 남았는데 이번 응답을 끝내야 할 때만 마지막 줄에 [night:continue]를 써."
 			: "")
@@ -148,22 +152,69 @@ export interface NightEvent {
 	tool_input?: { command?: unknown; cmd?: unknown };
 	prompt?: string;
 }
+// Match the entire input. Unknown requests may change or revoke the scope.
+function isProgressCheck(input?: string) {
+	if (!input || input.length > 120) return false;
+	const query = input
+		.trim()
+		.replace(/[?？.！!]+$/u, "")
+		.trim();
+	if (
+		/^(?:(?:what[’']s the |what is the )?(?:current )?(?:status|progress)(?: update)?|how[’']s it going)$/iu.test(
+			query,
+		)
+	)
+		return true;
+	const ko = query
+		.replace(/\s+/gu, "")
+		.replace(/^(지금|현재)/u, "")
+		.replace(/^작업/u, "");
+	return (
+		/^(?:어디까지(?:했어|했냐|됐어|했나요|진행됐어|왔어)|잘되고있(?:어|냐)|어떻게(?:됐어|되고있어|진행되고있어)|뭐(?:해|하고있어|하는중이야)|얼마나남았어)$/u.test(
+			ko,
+		) ||
+		/^(?:진행(?:상황|상태|률|율)|현황|상태)(?:좀)?(?:알려줘(?:요)?|어때|보고해|보여줘|어떻게돼)?$/u.test(
+			ko,
+		)
+	);
+}
+// Keep punctuation outside links, including a trailing question mark.
+function asksQuestion(message: string) {
+	return /[?？]/u.test(
+		message.replace(/https?:\/\/[^\s<>()\x60]+(?<![?？])/giu, ""),
+	);
+}
 const waiting =
-	/[?？]|\[night:stop\]|(?:승인|허가|사용자 (?:결정|입력|확인)|권한|답변|응답)(?:이|가|을|를)?\s*(?:대기|필요|요청|기다)|(?:한도|예산)\s*(?:도달|소진|초과)|(?:need|awaiting|waiting for|requires?)\b.{0,35}\b(?:approval|permission|confirmation|input)|usage limit/iu;
+	/\[night:stop\]|(?:승인|허가|사용자 (?:결정|입력|확인)|권한|답변|응답)(?:이|가|을|를)?\s*(?:대기|필요|요청|기다)|(?:한도|예산)\s*(?:도달|소진|초과)|(?:need|awaiting|waiting for|requires?)\b.{0,35}\b(?:approval|permission|confirmation|input)|usage limit/iu;
 export function decideStop(
 	s: Night,
 	ev: NightEvent,
 	progress: string,
 	now: number,
+	verified?: number,
 ) {
 	const message = ev.last_assistant_message?.trim();
-	if (!message || !ev.turn_id || waiting.test(message)) {
+	if (
+		!message ||
+		!ev.turn_id ||
+		asksQuestion(message) ||
+		waiting.test(message)
+	) {
 		s.reason = "stop_or_question";
 		return;
 	}
 	const turn = sha256(ev.turn_id);
 	if (s.turn === turn && (s.pending || ev.stop_hook_active !== true)) return;
-	if (s.turn !== turn && !ev.stop_hook_active) {
+	const handoff = /(?:^|\n)\[night:continue\]$/.test(message);
+	const advanced =
+		s.turn === turn &&
+		ev.stop_hook_active &&
+		!handoff &&
+		verified !== undefined &&
+		s.verifiedAtHold !== undefined &&
+		verified > s.verifiedAtHold;
+	if ((s.turn !== turn && !ev.stop_hook_active) || advanced) {
+		s.verifiedAtHold = verified;
 		s.turn = turn;
 		s.expecting = undefined;
 		if (s.holds >= MAX_HOLDS) {
@@ -173,11 +224,7 @@ export function decideStop(
 		s.holds++;
 		return { decision: "block", reason: nightPrompt(s) };
 	}
-	if (
-		!s.terminal ||
-		s.turn !== turn ||
-		!/(?:^|\n)\[night:continue\]$/.test(message)
-	) {
+	if (!s.terminal || s.turn !== turn || !handoff) {
 		s.reason = "stop";
 		return;
 	}
@@ -211,7 +258,10 @@ export function handleNight(
 				now = Date.now();
 			if (now >= s.until) s.reason = "expired";
 			else if (ev.hook_event_name === "Interrupt") s.reason = "interrupted";
-			else if (ev.hook_event_name === "UserPromptSubmit") {
+			else if (
+				ev.hook_event_name === "UserPromptSubmit" &&
+				(!isProgressCheck(ev.prompt) || s.expecting)
+			) {
 				if (
 					s.expecting &&
 					s.expecting >= now &&
@@ -221,7 +271,10 @@ export function handleNight(
 				)
 					s.expecting = undefined;
 				else s.reason = "new_input";
-			} else if (ev.hook_event_name === "Stop") {
+			} else if (
+				ev.hook_event_name === "Stop" ||
+				ev.hook_event_name === "UserPromptSubmit"
+			) {
 				try {
 					if (
 						s.accountHome !== accountHome() ||
@@ -230,11 +283,17 @@ export function handleNight(
 						(s.terminal && terminal !== s.terminal)
 					)
 						s.reason = "scope_changed";
-					else
-						return [
-							s,
-							decideStop(s, ev, nightWork(s.root, ev.session_id, s.work), now),
-						];
+					else {
+						const { progress, verified } = actionableWork(
+							s.root,
+							ev.session_id,
+							s.work,
+						);
+						if (ev.hook_event_name === "Stop")
+							return [s, decideStop(s, ev, progress, now, verified)];
+						// A progress question supersedes any queued delivery, never its budget.
+						s.pending = undefined;
+					}
 				} catch {
 					s.reason = "work_unavailable";
 				}
@@ -280,7 +339,13 @@ export async function runNightHook(ev: NightEvent) {
 	if (ev.hook_event_name === "PostToolUse") return;
 	if (before.reason) return;
 	const result = handleNight(ev);
-	if (!result) return;
+	const status =
+		ev.hook_event_name === "UserPromptSubmit" && isProgressCheck(ev.prompt);
+	if (!result && !status) return;
+	if (status) {
+		const active = readNight(file);
+		if (!active || active.id !== before.id || active.reason) return;
+	}
 	if (await speedLimited()) {
 		changeNight(file, (current) => {
 			if (!current) throw new Error("night missing");
@@ -290,7 +355,7 @@ export async function runNightHook(ev: NightEvent) {
 		});
 		return;
 	}
-	if (!(await quotaSafe())) {
+	if (!(await quotaSafe(status ? 1200 : 3000))) {
 		cancelNight(file, before.id);
 		return;
 	}
@@ -300,13 +365,22 @@ export async function runNightHook(ev: NightEvent) {
 		!current.reason &&
 		Date.now() < current.until
 	)
-		return result;
+		return status
+			? {
+					decision: undefined,
+					hookSpecificOutput: {
+						hookEventName: "UserPromptSubmit",
+						additionalContext:
+							"진행 상황을 중간 메시지로 짧게 답하고, 중단·승인·한도 조건을 지키며 연결된 Work에서 가능한 다음 항목을 계속 진행해.",
+					},
+				}
+			: result;
 }
 
-export async function quotaSafe() {
+export async function quotaSafe(timeoutMs = 3000) {
 	const client = new CodexStdioAppServerTransport({
 		cwd: os.homedir(),
-		timeoutMs: 3000,
+		timeoutMs,
 	});
 	try {
 		const { rateLimits } = (await client.readRateLimits()) as {
