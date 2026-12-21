@@ -754,7 +754,7 @@ five holds per window (one minute to twelve hours). A final standalone
 15 minutes. The watcher checks the original terminal, session and final
 message again. It makes at most four attempts and never retries uncertain
 delivery. Two consecutive rounds without a change to requirement status
-or evidence end the watch. An assistant question, `[night:stop]`,
+or evidence end the watch. A required decision, `[night:stop]`,
 a pending decision or an interrupt stops continuation. New input stops it
 except for an expected Orca notification or a recognized standalone progress
 check such as “지금 어디까지 했어?” or “status?”. A progress check clears
@@ -765,10 +765,16 @@ questions during delivery stop the guard. No other Work is selected.
 When a Stop event is missing, the coordinator can also queue a handoff after
 observing the same terminal move from working to done with a changed reply.
 It requires a standalone continuation marker or both new verified progress
-and a direct Korean closing statement of intent to continue. Ambiguous
+and a direct Korean closing statement of intent to continue. A Korean report
+ending with an explicit remaining task or a simple “계속 진행할까요?” can
+also resume after one minute if requirement status or evidence changed
+without a decrease in verified items. An unchanged report cannot repeat.
+Ambiguous
 replies, questions, stop signals, approval requests, failed observations and
-stale sessions do not trigger a new handoff. The same 15-minute delay and
-retry budget apply. An unacknowledged handoff ends the guard. If a requirement
+stale sessions do not trigger a new handoff. Other handoffs retain the 15-minute delay.
+All paths share the same retry budget. With no hook history, the watcher
+requires the matching handoff to be marked handled and the bound terminal to be working. Otherwise
+an unacknowledged handoff ends the guard. If a requirement
 is blocked, only already active or implemented siblings qualify for an
 independence check. Global gates still stop the Work.
 

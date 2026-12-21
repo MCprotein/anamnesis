@@ -1,7 +1,11 @@
 import { execFileSync } from "node:child_process";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { sha256 } from "../util/hash.js";
-import { bindNightTerminal, wakeNightTerminal } from "./night_orca.js";
+import {
+	bindNightTerminal,
+	handledHandoff,
+	wakeNightTerminal,
+} from "./night_orca.js";
 
 vi.mock("node:child_process", () => ({ execFileSync: vi.fn() }));
 const run = vi.mocked(execFileSync);
@@ -133,4 +137,44 @@ it("rechecks cancellation after inspecting Orca", () => {
 		false,
 	);
 	expect(sent).toEqual([]);
+});
+
+it("requires the same handled handoff before accepting hookless activity", () => {
+	const target = bind();
+	let id = "";
+	expect(
+		wakeNightTerminal(
+			target,
+			digest,
+			"continue",
+			() => true,
+			(value) => {
+				id = value;
+			},
+		),
+	).toBe(true);
+	expect(id).toBe("receipt");
+	const row = {
+		id,
+		type: "handoff",
+		handled: true,
+		from: target.sender,
+		to: target.handle,
+	};
+	for (const patch of [
+		{ handled: false },
+		{ id: "other" },
+		{ to: "other" },
+		{ from: "other" },
+		{ type: "status" },
+		{},
+	]) {
+		run.mockReturnValueOnce(
+			JSON.stringify({
+				ok: true,
+				result: { messages: [{ ...row, ...patch }] },
+			}),
+		);
+		expect(handledHandoff(target, id)).toBe(!Object.keys(patch).length);
+	}
 });
