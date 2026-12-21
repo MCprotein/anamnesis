@@ -273,11 +273,14 @@ it("distinguishes restart from stop checks across all tabs and plain output", ()
 it("shows watch and hook separately from the terminal and local rates on narrow screens", () => {
 	const sample = {
 		...data,
+		speedAt: 0,
 		autopilot: [
 			{ work: "w", until: 0, resume: false, watch: true, hook: false },
 		],
 		usage: {
 			projectTokens: 0,
+			projectFive: 20,
+			projectFifteen: 30,
 			totalTokens: 90,
 			five: 50,
 			fifteen: 90,
@@ -291,6 +294,8 @@ it("shows watch and hook separately from the terminal and local rates on narrow 
 	]) {
 		expect(output).toContain("터미널 미지정 · Watch ON · 훅 미확인");
 		expect(output).toContain("로컬 분당(5분/15분) 10 / 6");
+		expect(output).toContain("프로젝트 4 / 2");
+		expect(output).toContain("로컬 점검 지연 09:00:00");
 	}
 });
 

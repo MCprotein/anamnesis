@@ -49,6 +49,8 @@ it("counts only new local deltas including resumed sessions and excludes copied 
 	expect(await read([home], now)).toMatchObject({
 		totalTokens: 70,
 		projectTokens: 50,
+		projectFive: 50,
+		projectFifteen: 50,
 		partial: false,
 	});
 	fs.appendFileSync(file, count(-500, 500).trimEnd());
@@ -123,6 +125,23 @@ it("shares incremental speed windows, warns once and restricts only excessive ra
 		const r = (await sampleSpeed(now))!;
 		expect(r).toMatchObject({ five: 5000000, fifteen: 6000000, hour: 6500000 });
 		expect(pressure(r)).toBe(1);
+		const { projectWindow, limitsExtension } = await import(
+			"./checkpoint_speed.js"
+		);
+		expect(projectWindow(r, home)).toEqual({
+			five: 5000000,
+			fifteen: 6000000,
+			hour: 6500000,
+		});
+		const shared = { ...r, fifteen: 31000000 };
+		expect(limitsExtension(shared, false, home)).toBe(true);
+		expect(limitsExtension(shared, false, home + "-other")).toBe(false);
+		expect(
+			limitsExtension({ ...shared, partial: true }, false, home + "-other"),
+		).toBe(true);
+		expect(
+			limitsExtension({ ...shared, fifteen: 60000000 }, true, home + "-other"),
+		).toBe(true);
 		fs.appendFileSync(file, count(-1, 16500010) + count(-1, 16500010));
 		expect(await speedLimited()).toBe(false);
 		expect(await speedHook(ev, now + 61000)).toBeTruthy();

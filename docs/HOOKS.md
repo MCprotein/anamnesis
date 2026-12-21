@@ -692,7 +692,7 @@ coordinator, turn it off first and then use the coordinator command below.
 ### Token speed checkpoint
 
 An active guard checks locally on tool completion and before additional
-turns. Sessions sharing a Codex sessions directory reuse one sample for
+turns. A running terminal watcher also samples locally about once a minute without calling the model. Sessions sharing a Codex sessions directory reuse one sample for
 60 seconds. The first pass reads up to 256 MiB. Subsequent passes read
 appended rollout data. Private files under `~/.anamnesis/codex-speed`
 contain local file paths, working directories, offsets, timestamps and token
@@ -705,17 +705,26 @@ They are not account billing units.
   to combine reads and avoid redundant polling. No new model request is
   scheduled. The warning resets after a complete low sample below 4 million
   in 5 minutes. An escalation can notify again after a minute.
-- 15 million in 5 minutes or 30 million in 15 minutes prevents a Stop
-  extension or an Orca retry unless the linked Work has more verified
-  requirements than at activation and all previous extensions. Notes and
-  repeated evidence do not grant this exception. Even with progress,
-  30 million in 5 minutes or 60 million in 15 minutes blocks extension.
+- At 15 million in 5 minutes or 30 million in 15 minutes, the soft
+  extension gate applies to projects contributing at least 5 million in
+  5 minutes or 15 million in 15 minutes. Attribution uses the session
+  working directory under the project root. Partial samples and legacy
+  caches use the shared gate. A status question uses no extension.
+  In addition to increased verified counts, a new artifact reference
+  (`artifact:build-42`), passing test reference (`test:pass:run-42`) or
+  resolution of a previously blocked requirement can permit one extension
+  per verification milestone. Use stable IDs. References are declarations,
+  not independent validation. Other eligibility and retry checks remain.
+  Even with progress, aggregate usage at 30 million in 5 minutes or
+  60 million in 15 minutes blocks extension.
   An unread backlog at the byte cap also
   prevents extension. The guard ends with `token_rate`. An in-flight turn
   continues. These are local heuristics. Missing usage files can hide
   bursts. The separate subscription check still applies.
 - `monitor --codex-usage` shows 5- and 15-minute averages in tokens/minute.
-  No tool events means no in-turn checks. No compaction settings change.
+  The shared sample time and per-session hook heartbeat are separate.
+  PostToolUse sends reminders as model context. No tool events means no
+  in-turn reminders. No compaction settings change.
 
 The first tool checkpoint and the next tool completion after each 20-minute
 interval remind the lead to check that complex decisions received an actual

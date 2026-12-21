@@ -16,6 +16,10 @@ const nightSchema = z.object({
 	holds: z.number().int().nonnegative(),
 	wakes: z.number().int().nonnegative(),
 	turn: z.string().optional(),
+	extensionAtHigh: z.number().int().nonnegative().optional(),
+	evidence: z
+		.object({ refs: z.array(z.string()), blocked: z.array(z.string()) })
+		.optional(),
 	verifiedHigh: z.number().int().nonnegative().optional(),
 	hookGeneration: z.number().int().nonnegative().optional(),
 	verifiedAtHold: z.number().int().nonnegative().optional(),

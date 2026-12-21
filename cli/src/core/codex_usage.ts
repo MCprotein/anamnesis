@@ -171,6 +171,8 @@ export function codexUsage(
 		const seen = new Set<string>();
 		let budget = maxBytes;
 		let backlog = false;
+		let projectFive = 0,
+			projectFifteen = 0;
 		let five = 0,
 			fifteen = 0;
 		try {
@@ -226,8 +228,14 @@ export function codexUsage(
 						roots.some(
 							(root) => cwd === root || cwd.startsWith(root + path.sep),
 						)
-					)
+					) {
 						projectTokens += sum;
+						for (const [t, count] of c.events) {
+							if (t > now) continue;
+							if (t > now - 300000) projectFive += count;
+							if (t > now - 900000) projectFifteen += count;
+						}
+					}
 				} catch {
 					partial = true;
 				}
@@ -241,6 +249,8 @@ export function codexUsage(
 			backlog,
 			five,
 			fifteen,
+			projectFive,
+			projectFifteen,
 			weeklyRemaining: quota?.remaining,
 			updatedAt: checked,
 			projectTokens,
@@ -251,6 +261,8 @@ export function codexUsage(
 	};
 }
 export interface Usage {
+	projectFive?: number;
+	projectFifteen?: number;
 	five?: number;
 	fifteen?: number;
 	weeklyRemaining?: number;

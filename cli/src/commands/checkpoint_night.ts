@@ -2,7 +2,11 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
-import { seniorReminder, speedLimited } from "../core/checkpoint_speed.js";
+import {
+	sampleSpeed,
+	seniorReminder,
+	speedLimited,
+} from "../core/checkpoint_speed.js";
 import { readCheckpointSessionState } from "../core/checkpoint_state.js";
 import { CodexStdioAppServerTransport } from "../core/codex_hook_trust.js";
 import {
@@ -24,7 +28,10 @@ import {
 } from "../core/night_state.js";
 import { readWorkCursor } from "../core/work_cursor.js";
 import { readWorkLedger } from "../core/work_ledger.js";
-import { foldWorkProjection } from "../core/work_projection.js";
+import {
+	foldWorkProjection,
+	type ProjectedRequirement,
+} from "../core/work_projection.js";
 import { parseIsoDurationMilliseconds } from "../core/work_reconciliation.js";
 import { resolveWorkStateRoot } from "../core/work_storage.js";
 import { sha256 } from "../util/hash.js";
@@ -100,7 +107,66 @@ function actionableWork(root: string, session: string, work: string) {
 			p.requirements.map((r) => [r.id, r.status, r.evidence_refs]),
 		),
 	);
-	return { progress, verified: p.progress.verified };
+	return {
+		progress,
+		verified: p.progress.verified,
+		...extensionEvidence(p.requirements),
+	};
+}
+
+// Evidence refs are opaque strings. Only explicit positive signals count.
+export function extensionEvidence(
+	requirements: Pick<ProjectedRequirement, "id" | "status" | "evidence_refs">[],
+) {
+	const refs = new Set<string>(),
+		blocked: string[] = [],
+		active = new Set<string>();
+	for (const r of requirements) {
+		if (r.status === "blocked") blocked.push(sha256(r.id));
+		if (r.status === "in_progress" || r.status === "implemented_unverified")
+			active.add(sha256(r.id));
+		for (const ref of r.evidence_refs) {
+			if (
+				/^(?:artifact:[a-z0-9_./:@-]+|test:(?:[a-z0-9_./:@-]+[-:])?pass(?:ed)?(?::[a-z0-9_./:@-]+)?)$/i.test(
+					ref,
+				) &&
+				!/(?:^|[^a-z])(?:fail(?:ed|ure|ures)?|error|skip(?:ped)?|timeout|pending|cancelled|canceled|aborted|running|not)(?:[^a-z]|$)/i.test(
+					ref,
+				)
+			)
+				refs.add(sha256(ref));
+		}
+	}
+	return { evidence: { refs: [...refs], blocked }, active };
+}
+
+type Snapshot = ReturnType<typeof actionableWork>;
+export function extensionProgress(
+	s: Night,
+	live: Pick<Snapshot, "verified" | "evidence" | "active">,
+) {
+	if (s.verifiedHigh === undefined || live.verified < s.verifiedHigh)
+		return false;
+	if (live.verified > s.verifiedHigh) return true;
+	// Legacy sessions establish their baseline on the next successful hold or wake.
+	if (!s.evidence || s.extensionAtHigh === s.verifiedHigh) return false;
+	const seen = new Set(s.evidence.refs);
+	return (
+		live.evidence.refs.some((ref) => !seen.has(ref)) ||
+		s.evidence.blocked.some((id) => live.active.has(id))
+	);
+}
+
+function recordExtension(
+	s: Night,
+	live: Snapshot,
+	pressure: boolean,
+	previousHigh = s.verifiedHigh,
+) {
+	if (pressure && live.verified === previousHigh)
+		s.extensionAtHigh = live.verified;
+	s.evidence = live.evidence;
+	s.verifiedHigh = Math.max(s.verifiedHigh ?? 0, live.verified);
 }
 
 export function armNight(
@@ -117,7 +183,7 @@ export function armNight(
 	const ms = parseIsoDurationMilliseconds(duration);
 	if (ms < 60_000 || ms > 12 * 3600_000)
 		throw new Error("Autopilot duration must be PT1M to PT12H");
-	const { progress, verified } = actionableWork(root, session, work);
+	const { progress, verified, evidence } = actionableWork(root, session, work);
 	const state: Night = {
 		accountHome: accountHome(),
 		root,
@@ -127,6 +193,7 @@ export function armNight(
 		until: Date.now() + ms,
 		terminal,
 		verifiedHigh: verified,
+		evidence,
 		holds: 0,
 		wakes: 0,
 		progress,
@@ -277,6 +344,7 @@ export function decideStop(
 export function handleNight(
 	ev: NightEvent,
 	terminal = process.env.ORCA_TERMINAL_HANDLE,
+	onHold?: (state: Night, live: Snapshot) => void,
 ) {
 	if (!ev.session_id || ev.agent_id || ev.agent_type) return;
 	const file = nightPath(ev.session_id);
@@ -319,13 +387,11 @@ export function handleNight(
 					)
 						s.reason = "scope_changed";
 					else {
-						const { progress, verified } = actionableWork(
-							s.root,
-							ev.session_id,
-							s.work,
-						);
+						const live = actionableWork(s.root, ev.session_id, s.work);
 						if (ev.hook_event_name === "Stop") {
+							const { progress, verified } = live;
 							const result = decideStop(s, ev, progress, now, verified);
+							if (result) onHold?.({ ...s }, live);
 							if (result)
 								s.verifiedHigh = Math.max(s.verifiedHigh ?? 0, verified);
 							return [s, result];
@@ -377,7 +443,10 @@ export async function runNightHook(ev: NightEvent) {
 	}
 	if (ev.hook_event_name === "PostToolUse") return;
 	if (before.reason) return;
-	const result = handleNight(ev);
+	let hold: { state: Night; live: Snapshot } | undefined;
+	const result = handleNight(ev, undefined, (state, live) => {
+		hold = { state, live };
+	});
 	const status =
 		ev.hook_event_name === "UserPromptSubmit" && isProgressCheck(ev.prompt);
 	if (!result && !status) return;
@@ -385,27 +454,60 @@ export async function runNightHook(ev: NightEvent) {
 		const active = readNight(file);
 		if (!active || active.id !== before.id || active.reason) return;
 	}
-	const held = readNight(file);
-	const advanced =
-		!!result &&
-		before.verifiedHigh !== undefined &&
-		(held?.verifiedHigh ?? 0) > before.verifiedHigh;
-	if (await speedLimited(advanced)) {
+	const generation =
+		hold?.state.hookGeneration ?? (before.hookGeneration ?? 0) + 1;
+	function stopCurrent(reason: string) {
 		changeNight(file, (current) => {
 			if (!current) throw new Error("night missing");
-			if (current.id === before.id && !current.reason)
-				current.reason = "token_rate";
+			if (
+				current.id === before?.id &&
+				current.hookGeneration === generation &&
+				!current.reason
+			)
+				current.reason = reason;
 			return [current, undefined];
 		});
+	}
+	let pressure = false;
+	// A status reply consumes no extension. Absolute caps and quota still apply.
+	const advanced =
+		status || (!!hold && extensionProgress(hold.state, hold.live));
+	if (
+		await speedLimited(advanced, before.root, () => {
+			pressure = true;
+		})
+	) {
+		stopCurrent("token_rate");
 		return;
 	}
 	if (!(await quotaSafe(status ? 1200 : 3000))) {
-		cancelNight(file, before.id);
+		stopCurrent("cancelled");
 		return;
+	}
+	const reservation = hold;
+	if (reservation) {
+		return changeNight(file, (current) => {
+			if (!current) throw new Error("night missing");
+			if (
+				current.id !== before.id ||
+				current.reason ||
+				Date.now() >= current.until ||
+				current.hookGeneration !== reservation.state.hookGeneration
+			)
+				return [current, undefined];
+			recordExtension(
+				current,
+				reservation.live,
+				pressure,
+				reservation.state.verifiedHigh,
+			);
+			return [current, result];
+		});
 	}
 	const current = readNight(file);
 	if (
 		current?.id === before.id &&
+		current.hookGeneration === generation &&
 		!current.reason &&
 		Date.now() < current.until
 	)
@@ -585,11 +687,16 @@ export async function watchNight(
 	actionableWork(root, session, work);
 	const observe = recoveryObserver();
 	let receipt: string | undefined;
+	let nextSample = 0;
 	while (true) {
 		const s = readNight(file);
 		if (!s || s.id !== initial.id || s.reason || Date.now() >= s.until) {
 			console.log(s?.reason ?? "expired or replaced");
 			return;
+		}
+		if (Date.now() >= nextSample) {
+			nextSample = Date.now() + 60_000;
+			await sampleSpeed().catch(() => undefined);
 		}
 		if (s.pending && Date.now() >= s.pending.after - GAP + 60000) {
 			try {
@@ -625,12 +732,14 @@ export async function watchNight(
 						current.accountHome === accountHome()
 					) {
 						try {
-							const { progress, verified } = actionableWork(
-								root,
-								session,
-								work,
+							const live = actionableWork(root, session, work);
+							queueRecovery(
+								current,
+								message,
+								Date.now(),
+								live.progress,
+								live.verified,
 							);
-							queueRecovery(current, message, Date.now(), progress, verified);
 						} catch {
 							current.reason = "work_unavailable";
 						}
@@ -681,15 +790,18 @@ export async function watchNight(
 			await delay(Math.min(30000, s.until - Date.now()));
 			continue;
 		}
-		let verified: number;
+		let snapshot: Snapshot;
 		try {
-			verified = actionableWork(root, session, work).verified;
+			snapshot = actionableWork(root, session, work);
 		} catch {
 			cancelNight(file, s.id);
 			return;
 		}
-		const advanced = s.verifiedHigh !== undefined && verified > s.verifiedHigh;
-		const rapid = await speedLimited(advanced);
+		const advanced = extensionProgress(s, snapshot);
+		let pressure = false;
+		const rapid = await speedLimited(advanced, s.root, () => {
+			pressure = true;
+		});
 		const safe = !rapid && (await quotaSafe());
 		const reservation = changeNight<{ digest: string; message: string } | null>(
 			file,
@@ -714,15 +826,13 @@ export async function watchNight(
 						const live = actionableWork(root, session, work);
 						if (
 							current.accountHome !== accountHome() ||
-							live.verified !== verified ||
+							live.progress !== snapshot.progress ||
+							(pressure && !extensionProgress(current, live)) ||
 							live.progress !== current.progress ||
 							current.wakes >= MAX_WAKES
 						)
 							throw new Error("changed Work");
-						current.verifiedHigh = Math.max(
-							current.verifiedHigh ?? 0,
-							verified,
-						);
+						recordExtension(current, live, pressure);
 						const digest = current.pending.digest;
 						current.pending = undefined;
 						current.wakes++;
