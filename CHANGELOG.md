@@ -12,6 +12,8 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+## [1.34.3] — 2026-12-21
+
 ### Fixed
 
 - Scope Codex soft token throttling to contributing projects, allow one evidence-backed retry between verification milestones, and show project rates and local sample time separately from hook health. Aggregate hard limits still apply.
