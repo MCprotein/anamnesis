@@ -47,6 +47,13 @@ export function executionPlan(
 }
 
 export function planPrompt(plan: Plan) {
+	if (plan.inferred)
+		return (
+			"연결된 Work의 재확인 후보: " +
+			plan.ready.join(", ") +
+			". 이 목록은 실행 승인이 아닙니다. 최신 사용자 지시와 작업 범위, 의존성, 권한, 기존 담당을 먼저 확인하세요. 중단·변경 지시나 전체 승인 대기, 한도에 걸리면 멈추세요. 승인·의존 대기 항목과 이미 실행 중인 일은 제외하고, 독립적으로 가능한 기존 작업만 이어가세요. 새 근거가 없으면 반복하지 마세요."
+		);
+
 	return (
 		"기존 권한 안에서 다음 독립 항목만 재확인해: " +
 		plan.ready.join(", ") +
