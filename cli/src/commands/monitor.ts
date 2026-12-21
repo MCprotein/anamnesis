@@ -3,7 +3,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import { codexRows } from "../core/monitor_codex.js";
-import { hadError, observations } from "../core/monitor_events.js";
+import {
+	activityTime,
+	hadError,
+	observations,
+} from "../core/monitor_events.js";
 import { projectAutopilot } from "../core/night_state.js";
 import type { ProjectedRequirement } from "../core/work_projection.js";
 import { resolveStateRootFor } from "../core/work_state_root_resolver.js";
@@ -134,17 +138,27 @@ export async function orcaRows(roots: string[], args: string[], field: string) {
 				r.worktreePath ??
 				(r.worktreeId ?? r.workspace ?? "").split("::").at(-1);
 			if (!roots.includes(p)) continue;
+			const time = activityTime(
+				typeof r.startedAt === "number" ? r.startedAt : undefined,
+				typeof r.endedAt === "number" ? r.endedAt : undefined,
+				r.state === "working" || r.verdict === "live" ? "진행 중" : "미확인",
+			);
 			if (field === "workers")
 				lines.push(
-					[r.dispatchId, r.state, r.terminalState, r.liveness].join(" · "),
+					[time, r.dispatchId, r.state, r.terminalState, r.liveness].join(
+						" · ",
+					),
 				);
 			else if (field === "agents")
 				lines.push(
-					[r.agent, r.kind, r.state, r.orcaSessionId?.slice(-6)].join(" · "),
+					[time, r.agent, r.kind, r.state, r.orcaSessionId?.slice(-6)].join(
+						" · ",
+					),
 				);
 			else
 				lines.push(
 					[
+						time,
 						r.handle?.slice(-7),
 						r.agentIdentity || "shell",
 						r.verdict,
@@ -165,6 +179,7 @@ export async function snapshot(
 	usageReader?: (
 		roots: string[],
 	) => Promise<import("../core/codex_usage.js").Usage>,
+	onRoots?: (paths: string[]) => void,
 ) {
 	let roots = [root];
 	try {
@@ -179,6 +194,7 @@ export async function snapshot(
 			.map((v) => v.slice(9));
 		if (paths.includes(root)) roots = paths.filter((v) => fs.existsSync(v));
 	} catch {}
+	onRoots?.(roots);
 	const [usage, agents, workers, terms] = await Promise.all([
 		usageReader?.(roots),
 		orcaRows(roots, ["agent", "list"], "agents"),
@@ -200,16 +216,19 @@ export async function snapshot(
 					0,
 					Math.floor(((r.ended ?? Date.now()) - r.started) / 1000),
 				);
+				const completed = r.ended !== undefined;
+				const start =
+					(r.missingStart ?? r.started === r.ended) ? undefined : r.started;
 				return [
-					r.ended
+					activityTime(start, r.ended, age >= 90 ? "미확인" : "진행 추정"),
+					r.label,
+					completed
 						? kind === "agent"
-							? "응답 완료·해제 미확인"
+							? "응답 완료"
 							: "호출 종료"
-						: age > 1800
+						: age >= 90
 							? "종료 미확인"
 							: "시작 관측",
-					r.label,
-					age + "s",
 					r.id.slice(-6),
 				].join(" · ");
 			});
@@ -279,13 +298,13 @@ export function plain(s: Snapshot) {
 					u.items.filter((i) => u.ids.includes(i.id)).length,
 			];
 		}),
-		"Agents",
+		"Agents (KST)",
 		...s.sub,
 		"─ Orca",
 		...s.agents,
 		"─ Workers",
 		...s.workers,
-		"Shell",
+		"Shell (KST)",
 		...s.shell,
 		"─ Terminals",
 		...s.terms,

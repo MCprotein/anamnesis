@@ -5,6 +5,8 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 
+import { activityTime } from "./monitor_events.js";
+
 const exec = promisify(execFile);
 function sqliteHome(home: string) {
 	const config = path.join(home, "config.toml");
@@ -25,6 +27,7 @@ const literal = (s: string) =>
 type Observation = {
 	name: string;
 	updated: number;
+	created_at: number;
 	finished: number | null;
 	active: number | null;
 	received: number | null;
@@ -49,7 +52,7 @@ export async function codexRows(
  JOIN threads p ON p.id=e.parent_thread_id
  WHERE t.cwd IN (${scope}) AND p.cwd IN (${scope}) AND t.updated_at BETWEEN unixepoch()-3600 AND unixepoch()
  ORDER BY t.updated_at DESC LIMIT 24)
- SELECT name,updated,${
+ SELECT name,updated,created_at,${
 		withLogs
 			? `
  (SELECT max(l.ts) FROM lg.logs l
@@ -101,13 +104,15 @@ export async function codexRows(
 					rank: live ? 0 : done ? 2 : 1,
 					at,
 					text:
-						"Codex · " +
+						activityTime(
+							r.created_at * 1000,
+							done ? r.finished! * 1000 : undefined,
+							live ? "진행 추정" : "미확인",
+						) +
+						"  " +
 						(live ? "작업 중 추정" : done ? "결과 전송" : "상태 미확인") +
 						" · " +
-						r.name.slice(6) +
-						" · " +
-						Math.max(0, Math.floor(now - at)) +
-						"초 전",
+						r.name.slice(6),
 				};
 			})
 			.sort((a, b) => a.rank - b.rank || b.at - a.at);

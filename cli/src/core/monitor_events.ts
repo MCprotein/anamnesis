@@ -8,10 +8,11 @@ export type Observation = {
 	kind: "agent" | "shell";
 	label: string;
 	started: number;
+	missingStart?: boolean;
 	ended?: number;
 };
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
-function folder(cwd: string) {
+export function folder(cwd: string) {
 	return path.join(
 		os.homedir(),
 		".anamnesis",
@@ -77,9 +78,12 @@ export function record(event: Record<string, unknown>) {
 	fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
 	const file = path.join(dir, row.id + ".json");
 	if (row.ended) {
+		row.missingStart = true;
 		try {
 			const old = JSON.parse(fs.readFileSync(file, "utf8"));
-			if (!old.ended) {
+			if (old.ended) return;
+			if (typeof old.started === "number" && old.started <= row.ended) {
+				row.missingStart = false;
 				row.started = old.started;
 				row.label = old.label;
 			}
@@ -132,4 +136,24 @@ export function observations(root: string) {
 			Number(!!a.ended) - Number(!!b.ended) ||
 			(b.ended ?? b.started) - (a.ended ?? a.started),
 	);
+}
+
+export function activityTime(
+	start: number | undefined,
+	end: number | undefined,
+	open = "미확인",
+	now = Date.now(),
+) {
+	const clock = (t: number) => new Date(t + 9 * 3600000).toISOString();
+	const today = clock(now).slice(0, 10);
+	function stamp(t: number | undefined) {
+		if (t === undefined || !Number.isFinite(t) || t < 0 || t > 253402268399999)
+			return "미확인";
+		const iso = clock(t);
+		return (
+			(iso.slice(0, 10) === today ? "" : iso.slice(5, 10) + " ") +
+			iso.slice(11, 19)
+		);
+	}
+	return stamp(start) + " → " + (end === undefined ? open : stamp(end));
 }

@@ -293,3 +293,15 @@ it("shows watch and hook separately from the terminal and local rates on narrow 
 		expect(output).toContain("로컬 분당(5분/15분) 10 / 6");
 	}
 });
+
+it("keeps dated activity and its name visible at the split breakpoint", () => {
+	const sample = {
+		...data,
+		sub: ["12-20 23:59:59 → 00:00:02  결과 전송 · deployment_review"],
+	};
+	const v = initial();
+	navigate(v, sample, "3", 30);
+	expect(
+		render(sample, v, "P", 112, 30, "now").map(strip).join("\n"),
+	).toContain(sample.sub[0]);
+});

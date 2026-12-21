@@ -12,6 +12,10 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+### Fixed
+
+- Show start and finish times for agent responses and shell calls in the monitor, with explicit gaps for missing events.
+
 ## [1.34.0] — 2026-12-21
 
 ### Fixed
