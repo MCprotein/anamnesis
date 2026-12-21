@@ -12,6 +12,10 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+### Added
+
+- Codex usage now separates uncached input plus output, post-compaction input and recovered cache dips. The checkpoint gives specific guidance on repeated reads or failures and filters low-level warnings without changing extension limits.
+
 ## [1.35.3] — 2026-12-21
 
 ### Fixed

@@ -104,6 +104,18 @@ observations of the same guard. Unattributed usage includes child sessions
 and ambiguous intervals across the local account. Incomplete samples
 suppress comparisons. Delivery, receipt and work verification are separate.
 
+The local and project rates exclude cached input on the additional
+`비캐시 입력+출력` row. Both rates include output once. The next row compares
+the preceding 5 and 15 minutes and shows current child-session rates.
+The local 15-minute row counts uncached input on the first usage increase
+within two minutes after a ContextCompaction completion. A recovered dip
+requires three samples from one session within 90 seconds. Cache reuse
+falls from at least 80% to at most 25% and returns to at least 80%.
+The middle input has at least 50,000 uncached tokens and both neighboring
+inputs are within 20% of its size. Post-compaction input takes precedence.
+These counts describe observed input, not avoidable waste or billed units.
+Incomplete counters show an unknown rate. A partial scan hides breakdowns.
+
 Three consecutive identical supported queries or failed test runs within
 five minutes flag a possible repeat. Comparison needs structured exit and
 output fields. The monitor keeps local keyed fingerprints, removes expired

@@ -440,6 +440,35 @@ export function monitorDetails(s: Snapshot) {
 		const five = e.windows.find((x) => x.minutes === 5);
 		const fmt = (n?: number) =>
 			n === undefined ? "미확인" : Math.round(n).toLocaleString("en-US");
+		const d = s.usage?.diagnostics;
+		if (d) {
+			const pair = (a?: number, b?: number) =>
+				fmt(a === undefined ? undefined : a / 5) +
+				" / " +
+				fmt(b === undefined ? undefined : b / 15);
+			lines.push(
+				"비캐시 입력+출력/분(5분/15분) " +
+					pair(d.five?.net, d.fifteen?.net) +
+					" · 프로젝트 " +
+					pair(d.projectFive?.net, d.projectFifteen?.net),
+			);
+			lines.push(
+				"직전 비캐시/분 " +
+					pair(d.five?.previous, d.fifteen?.previous) +
+					" · 현재 하위/분 " +
+					pair(d.five?.subagent, d.fifteen?.subagent),
+			);
+			const f = d.fifteen;
+			if (f)
+				lines.push(
+					"로컬 15분 비캐시 · 압축 직후 입력 " +
+						fmt(f.postCompact) +
+						" · 캐시 급락 후 회복 " +
+						fmt(f.cacheDip) +
+						" · 출력 " +
+						fmt(f.output),
+				);
+		}
 		if (five)
 			lines.push(
 				`로컬 5분  직전 ${fmt(five.previousPerMinute)}/분 · 사용량 이벤트 ${five.events}건 · 건당 ${fmt(five.average)} 토큰`,

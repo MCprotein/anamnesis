@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { codexUsage } from "./codex_usage.js";
-import { observeTool } from "./efficiency.js";
+import { currentRepeat, observeTool } from "./efficiency.js";
 import { accountHome, changeNight, nightPath } from "./night_state.js";
 
 const now = Date.now();
@@ -82,11 +82,12 @@ it("keeps adjacent baselines outside the current hour and suppresses incomplete 
 });
 it("compares private tool results once and excludes deltas straddling Work changes", async () => {
 	const { add, read } = setup();
+	let binding = "";
 	const bind = (work: string) =>
 		changeNight(nightPath("main"), () => [
 			{
 				accountHome: accountHome(),
-				id: randomUUID(),
+				id: (binding = randomUUID()),
 				root: home,
 				work,
 				until: now + 1000,
@@ -116,7 +117,9 @@ it("compares private tool results once and excludes deltas straddling Work chang
 	add(71, 25);
 	expect((await read()).efficiency?.repeatedQueries).toBe(0);
 	tool(70);
+	expect(currentRepeat("main", binding, now)?.kind).toBe("query");
 	bind("other");
+	expect(currentRepeat("main", binding, now)).toBeUndefined();
 	tool(60, true);
 	add(55, 50);
 	tool(50, true);
