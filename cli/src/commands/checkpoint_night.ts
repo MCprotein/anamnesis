@@ -142,7 +142,7 @@ export function decideStop(
 		return;
 	}
 	const turn = sha256(ev.turn_id);
-	if (s.turn === turn && s.pending) return;
+	if (s.turn === turn && (s.pending || ev.stop_hook_active !== true)) return;
 	if (s.turn !== turn && !ev.stop_hook_active) {
 		s.turn = turn;
 		s.expecting = undefined;

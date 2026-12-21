@@ -1632,6 +1632,8 @@ describe("Codex night mode", () => {
 			stop_hook_active: true,
 			last_assistant_message: "계속 가능\n[night:continue]",
 		};
+		handleNight({ ...done, stop_hook_active: false }, "term_1");
+		expect(readNight(file)?.pending).toBeUndefined();
 		handleNight(done, "term_1");
 		const s = readNight(file)!;
 		expect(s.pending?.after).toBeGreaterThan(Date.now());
