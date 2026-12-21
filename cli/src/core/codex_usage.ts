@@ -1,9 +1,11 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { sha256 } from "../util/hash.js";
 import { CodexStdioAppServerTransport } from "./codex_hook_trust.js";
-
+import { type Efficiency, efficiency } from "./efficiency.js";
 export type Cursor = {
+	sessionKey?: string;
 	ino: number;
 	offset: number;
 	cwd?: string;
@@ -21,6 +23,8 @@ function consume(c: Cursor, line: Buffer, since: number) {
 	try {
 		const { timestamp, type, payload } = JSON.parse(line.toString());
 		if (type === "session_meta") {
+			if (!c.cwd && typeof payload.id === "string")
+				c.sessionKey = sha256(payload.id).slice(7);
 			if (!c.cwd && payload.forked_from_id) {
 				c.forkStart = Date.parse(payload.timestamp ?? timestamp);
 				if (!Number.isFinite(c.forkStart)) c.partial = true;
@@ -153,6 +157,7 @@ export function codexUsage(
 	query = rateLimits,
 	cursors = new Map<string, Cursor>(),
 	maxBytes = 256 * 1024 * 1024,
+	observe = true,
 ) {
 	const buf = Buffer.alloc(1024 * 1024);
 	let quota: ReturnType<typeof weekly>,
@@ -169,6 +174,9 @@ export function codexUsage(
 			totalTokens = 0,
 			available = false;
 		const seen = new Set<string>();
+		const sessions = new Set<string>();
+		const included: Cursor[] = [];
+		const since = now - (observe ? 2 : 1) * hour;
 		let budget = maxBytes;
 		let backlog = false;
 		let projectFive = 0,
@@ -179,7 +187,7 @@ export function codexUsage(
 			for (const file of files(path.join(home, "sessions"))) {
 				try {
 					const stat = fs.lstatSync(file);
-					if (!stat.isFile() || stat.mtimeMs <= now - hour) continue;
+					if (!stat.isFile() || stat.mtimeMs <= since) continue;
 					let c = cursors.get(file);
 					if (
 						!c ||
@@ -192,7 +200,7 @@ export function codexUsage(
 							ino: stat.ino,
 							offset: 0,
 							events: [],
-							partial: false,
+							partial: observe && !!c,
 							skipping: false,
 						};
 						cursors.set(file, c);
@@ -200,20 +208,24 @@ export function codexUsage(
 					seen.add(file);
 					if (c.offset < stat.size && budget > 0) {
 						const before = c.offset;
-						append(
-							file,
-							c,
-							Math.min(stat.size, before + budget),
-							now - hour,
-							buf,
-						);
+						append(file, c, Math.min(stat.size, before + budget), since, buf);
 						budget -= c.offset - before;
 					}
 					backlog ||= budget <= 0 && c.offset < stat.size;
 					partial ||= c.partial || !c.cwd || c.offset < stat.size;
-					c.events = c.events.filter(([t]) => t > now - hour);
+					c.events = c.events.filter(([t]) => t > since);
+					if (observe) {
+						if (c.sessionKey) {
+							if (sessions.has(c.sessionKey)) {
+								partial = true;
+								continue;
+							}
+							sessions.add(c.sessionKey);
+						}
+						included.push(c);
+					}
 					const sum = c.events.reduce(
-						(n, [t, count]) => (t <= now ? n + count : n),
+						(n, [t, count]) => (t <= now && t > now - hour ? n + count : n),
 						0,
 					);
 					totalTokens += sum;
@@ -246,6 +258,9 @@ export function codexUsage(
 		}
 		for (const key of cursors.keys()) if (!seen.has(key)) cursors.delete(key);
 		return {
+			efficiency: observe
+				? efficiency(home, included, now, partial)
+				: undefined,
 			backlog,
 			five,
 			fifteen,
@@ -261,6 +276,7 @@ export function codexUsage(
 	};
 }
 export interface Usage {
+	efficiency?: Efficiency;
 	projectFive?: number;
 	projectFifteen?: number;
 	five?: number;

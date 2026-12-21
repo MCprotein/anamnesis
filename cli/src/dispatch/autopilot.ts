@@ -3,7 +3,7 @@ import { optionalWorkFlag, type ParsedArgs } from "../cli/args.js";
 import { linkedWork } from "../commands/checkpoint_night.js";
 import { runCheckpoint } from "./checkpoint.js";
 export const AUTOPILOT_USAGE =
-	"usage: anamnesis autopilot <on [--work ID] [--for PT8H] [--terminal TARGET]|plan --ready ID,... [--approval ID,...] [--waiting ID,...]|watch [--terminal TARGET]|off|status|hooks> [--session THREAD_ID] [--project-root PATH]";
+	"usage: anamnesis autopilot <on [--work ID] [--for PT8H] [--terminal TARGET]|plan --ready ID,... [--approval ID,...] [--waiting ID,...] [--external-approval WORK:ITEM,...] [--external-waiting WORK:ITEM,...]|watch [--terminal TARGET]|off|status|hooks> [--session THREAD_ID] [--project-root PATH]";
 export async function runAutopilot(args: ParsedArgs) {
 	const [action, ...extra] = args.positional;
 	const sub =
@@ -22,6 +22,8 @@ export async function runAutopilot(args: ParsedArgs) {
 		(action !== "plan" &&
 			(args.flags.ready !== undefined ||
 				args.flags.approval !== undefined ||
+				args.flags["external-approval"] !== undefined ||
+				args.flags["external-waiting"] !== undefined ||
 				args.flags.waiting !== undefined))
 	) {
 		console.error(AUTOPILOT_USAGE);
@@ -40,7 +42,8 @@ export async function runAutopilot(args: ParsedArgs) {
 	try {
 		if (action === "plan") {
 			const { setNightPlan } = await import("../commands/checkpoint_night.js");
-			setNightPlan(flags);
+			const labels = setNightPlan(flags);
+			if (labels.length) console.log(labels.join("\n"));
 			return 0;
 		}
 		if (action === "watch") {

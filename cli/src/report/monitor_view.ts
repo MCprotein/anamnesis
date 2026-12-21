@@ -3,6 +3,7 @@ import {
 	autopilotMode,
 	clean,
 	metrics,
+	monitorDetails,
 	type Snapshot,
 	tokenRate,
 	type Unit,
@@ -509,6 +510,12 @@ export function render(
 					" 로컬 점검 " + sample + " KST",
 				]),
 			);
+	}
+	for (const line of monitorDetails(data).slice(
+		0,
+		Math.max(0, height - head.length - 6),
+	)) {
+		head.push(row(w, [white, " " + line]));
 	}
 	const divider = usage ? [] : [row(w, [240, "─".repeat(w)])];
 	const h = Math.max(1, height - head.length - divider.length - 2);

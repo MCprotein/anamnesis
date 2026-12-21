@@ -254,6 +254,8 @@ activity collection and how to read Watch and hook status.
 
 ### Codex Autopilot
 
+For parallel tasks, see [scoped waits and recovery](docs/AUTOPILOT.md#scoped-waits-and-recovery) and [token diagnostics](docs/MONITOR.md#token-diagnostics).
+
 [Install the user hooks](docs/AUTOPILOT.md#install-the-hooks) once.
 A direct `anamnesis work` command in a main Codex session can then start
 an eight-hour guard for its linked, actionable Work. Check it with

@@ -19,6 +19,8 @@ try {
 				await runNightHook(event);
 			}
 			const { speedHook } = await import("./core/checkpoint_speed.js");
+			const { observeTool } = await import("./core/efficiency.js");
+			observeTool(event);
 			const result = await speedHook(event);
 			if (result) console.log(JSON.stringify(result));
 		} else if (event.hook_event_name === "Interrupt" || fs.existsSync(file)) {

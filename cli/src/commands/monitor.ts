@@ -255,7 +255,8 @@ export async function snapshot(
 export type Snapshot = Awaited<ReturnType<typeof snapshot>>;
 const stopLabels = new Map([
 	["expired", "시간 만료"],
-	["plan_stale_or_stopped", "실행 계획 변경 또는 중단"],
+	["duplicate_progress", "동일 진척 재개 보류"],
+	["recovery_limit", "감시 복구 한도"],
 	["cancelled", "취소됨"],
 	["interrupted", "사용자 중단"],
 	["new_input", "새 입력"],
@@ -331,7 +332,7 @@ export function autopilotLabel(s: Snapshot) {
 				parts.push("계획 갱신 필요");
 			else if (ready)
 				parts.push(
-					`진행 ${ready.length} 승인 ${approval?.length ?? 0} 대기 ${waiting?.length ?? 0}`,
+					`실행 후보 ${ready.length} 승인 대기 ${approval?.length ?? 0} 의존 대기 ${waiting?.length ?? 0}`,
 				);
 			parts.push(kst(until) + "까지 KST", work);
 			return parts.join(" · ");
@@ -364,9 +365,83 @@ export function tokenRate(usage: NonNullable<Snapshot["usage"]>, at?: number) {
 				new Date(at + 32400000).toISOString().slice(11, 19))
 	);
 }
+function nextStep(a: Snapshot["autopilot"][number], stale: boolean) {
+	if (a.reason) {
+		switch (a.reason) {
+			case "recovery_limit":
+				return "감시 연결 확인";
+			case "delivery_unconfirmed":
+				return "터미널 수신 확인";
+			case "expired":
+			case "budget_or_expired":
+			case "token_rate":
+				return "시간·예산 확인 후 재설정";
+			case "duplicate_progress":
+			case "no_verified_progress":
+				return "새 진척 근거 확인";
+			default:
+				return "자동 재개 없음";
+		}
+	}
+	if (a.expecting) return a.sent ? "전달 후 수신 확인 대기" : "전달 확인 대기";
+	if (stale) return "계획 갱신 필요";
+	if (a.pending) return "재개 전 조건 재확인";
+	if (!a.watch && !a.hook) return "훅·감시 연결 확인";
+	if (!a.hook) return "Watch는 터미널 종료 전이만 감시";
+	if (!a.watch) return "Stop 훅 대기";
+	return a.stalled ? "새 진척 근거 확인" : "턴 종료 대기";
+}
+
+export function monitorDetails(s: Snapshot) {
+	const lines: string[] = [];
+	const a = s.autopilot.find((x) => !x.reason) ?? s.autopilot.at(-1);
+	if (a && a.holds !== undefined) {
+		const u = s.units.find((x) => x.id === a.work && x.lifecycle !== "error");
+		const stale = !!a.planHead && a.planHead !== u?.head;
+		const counts = (state: string) =>
+			u?.items.filter((i) => !u.ids.includes(i.id) && i.status === state)
+				.length;
+		const status = u
+			? `진행 중 ${counts("in_progress")} · 검증 완료 ${counts("verified")} · 막힘 ${counts("blocked")}`
+			: "Work 미확인";
+		const plan =
+			!a.reason && !stale && a.ready
+				? ` · 후보 ${a.ready.length} 승인 대기 ${a.approval?.length ?? 0} 의존 대기 ${a.waiting?.length ?? 0}`
+				: "";
+		lines.push(
+			`다음  ${nextStep(a, stale)} · Stop 연장 ${a.holds} · Watch 시도 ${a.wakes} · ${a.work}`,
+			`원장  ${status}${plan}`,
+		);
+		if (plan && (a.externalApproval || a.externalWaiting))
+			lines.push(
+				`다른 Work  승인 대기 ${a.externalApproval ?? 0} · 의존 대기 ${a.externalWaiting ?? 0}`,
+			);
+	}
+	const e = s.usage?.efficiency;
+	if (e && s.usage?.available !== false) {
+		const five = e.windows.find((x) => x.minutes === 5);
+		const fmt = (n?: number) =>
+			n === undefined ? "미확인" : Math.round(n).toLocaleString("en-US");
+		if (five)
+			lines.push(
+				`로컬 5분  직전 ${fmt(five.previousPerMinute)}/분 · 사용량 이벤트 ${five.events}건 · 건당 ${fmt(five.average)} 토큰`,
+			);
+		const linked = a?.bindingKey && e.byBinding?.[a.bindingKey];
+		if (typeof linked === "number")
+			lines.push(`현재 Work 연결 구간 60분  메인 확인분 ${fmt(linked)} 토큰`);
+		lines.push(
+			e.comparable === 0
+				? `반복 미관측 · 미귀속 ${fmt(e.unattributedTokens)} 토큰`
+				: `반복 의심  조회 ${e.repeatedQueries} · 실패 ${e.repeatedFailures} · 미귀속 ${fmt(e.unattributedTokens)} 토큰`,
+		);
+	}
+	return lines;
+}
+
 export function plain(s: Snapshot) {
 	return [
 		autopilotLabel(s),
+		...monitorDetails(s),
 		...(s.usage
 			? [
 					`Codex 주간 잔여 ${s.usage.weeklyRemaining === undefined ? "미확인" : s.usage.weeklyRemaining + "%"} · 60분 토큰 ${s.usage.available === false ? "미확인" : `프로젝트 ${s.usage.projectTokens} / 로컬 전체 ${s.usage.totalTokens}`}${tokenRate(s.usage, s.speedAt)}${s.usage.partial ? " · 부분 집계" : ""}`,

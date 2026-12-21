@@ -94,3 +94,19 @@ See [troubleshooting](AUTOPILOT.md#troubleshooting) to check a specific
 thread, restore Watch or disarm the guard. The optional activity collector
 above and the [Autopilot hooks](AUTOPILOT.md#install-the-hooks) serve
 different purposes.
+
+## Token diagnostics
+
+Run `anamnesis monitor --codex-usage`. Compare tokens per minute with
+the preceding non-overlapping window. Event counts measure usage updates.
+The 60-minute linked amount covers only main-session deltas bracketed by
+observations of the same guard. Unattributed usage includes child sessions
+and ambiguous intervals across the local account. Incomplete samples
+suppress comparisons. Delivery, receipt and work verification are separate.
+
+Three consecutive identical supported queries or failed test runs within
+five minutes flag a possible repeat. Comparison needs structured exit and
+output fields. The monitor keeps local keyed fingerprints, removes expired
+samples on refresh and never stores command text or output in these samples.
+This signal does not change the existing limits or establish waste.
+See the [validation plan](plans/autopilot-efficiency-validation.md).

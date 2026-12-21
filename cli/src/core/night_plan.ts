@@ -66,4 +66,81 @@ export function planPrompt(plan: Plan) {
 }
 
 export const planReminder =
-	"일부 항목만 막히면 독립 작업부터 계속해. 턴을 끝내기 전 새 근거와 독립적으로 진행 가능한 활성 항목이 있으면 anamnesis autopilot plan --ready ID [--approval ID] [--waiting ID]로 실제 ID를 쉼표로 나눠 기록해. 전체 중단·승인 필요 시 등록하지 마.";
+	"일부 항목만 막히면 독립 작업부터 계속해. 턴을 끝내기 전 새 근거와 독립적으로 진행 가능한 활성 항목이 있으면 anamnesis autopilot plan --ready ID [--approval ID] [--waiting ID]로 실제 ID를 쉼표로 나눠 기록해. 별도 Work의 대기는 --external-approval WORK:ID 또는 --external-waiting WORK:ID로 등록해. 출력된 대기 표시는 단독 줄로 써. 전체 중단·승인 필요 시 등록하지 마.";
+
+type ExternalWait = NonNullable<Plan["external"]>[number];
+type WaitSource = (work: string) => {
+	repository: string;
+	revision: string;
+	requirements: Pick<ProjectedRequirement, "id" | "status" | "superseded_by">[];
+};
+
+export function externalWaits(
+	flags: Record<string, string | boolean>,
+	current: string,
+	read: WaitSource,
+) {
+	const waits: ExternalWait[] = [];
+	const seen = new Set<string>();
+	const cache = new Map<string, ReturnType<WaitSource>>();
+	for (const reason of ["approval", "waiting"] as const) {
+		const raw = flags["external-" + reason];
+		if (raw === undefined) continue;
+		if (typeof raw !== "string" || raw.length > 16511)
+			throw new Error("Provide WORK:ITEM pairs");
+		for (const pair of raw.split(",")) {
+			const [work, item] = pair.split(":");
+			if (
+				!work ||
+				!item ||
+				!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}:[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(
+					pair,
+				) ||
+				work === current ||
+				seen.has(pair) ||
+				seen.size >= 64
+			)
+				throw new Error("Invalid or duplicate external WORK:ITEM");
+			seen.add(pair);
+			const source = cache.get(work) ?? read(work);
+			cache.set(work, source);
+			const req = source.requirements.find((r) => r.id === item);
+			if (
+				!req ||
+				req.superseded_by ||
+				![
+					"pending",
+					"blocked",
+					"in_progress",
+					"implemented_unverified",
+				].includes(req.status)
+			)
+				throw new Error("Ineligible external wait");
+			waits.push({
+				work,
+				item,
+				reason,
+				repository: source.repository,
+				revision: source.revision,
+			});
+		}
+	}
+	return waits;
+}
+
+export function waitLabels(plan: Plan) {
+	return [
+		...plan.approval.map((id) => id + " 승인 대기"),
+		...plan.waiting.map((id) => id + " 의존 대기"),
+		...(plan.external ?? []).map(
+			(w) =>
+				"[Work " +
+				w.work +
+				":" +
+				w.item +
+				"] " +
+				(w.reason === "approval" ? "승인" : "의존") +
+				" 대기",
+		),
+	];
+}
