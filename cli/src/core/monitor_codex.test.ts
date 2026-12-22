@@ -459,6 +459,40 @@ it.skipIf(!sqlite)("does not revive a subagent of an earlier job", async () => {
 	expect(a).toMatchObject({ live: 3, unknown: 1 });
 });
 
+it.skipIf(!sqlite)("only estimates work when ps fails", async () => {
+	db([
+		{
+			id: "quiet",
+			cwd: "/work/other",
+			seen: 300,
+			lines: [event("task_started", 400), call(300)],
+		},
+		{ id: "fresh", cwd: "/work/other", lines: [event("task_started", 5)] },
+	]);
+	job("task-quiet0", { threadId: "quiet", pid: process.pid });
+	job("task-fresh0", { threadId: "fresh", pid: process.pid });
+	const states = async () => names((await read()).groups).sort();
+	expect(await states()).toEqual([
+		"[작업중] Codex · 플러그인 작업 fresh0",
+		"[작업중] Codex · 플러그인 작업 quiet0",
+	]);
+	const bin = path.join(tmp, "bin");
+	fs.mkdirSync(bin);
+	fs.writeFileSync(path.join(bin, "ps"), "#!/bin/sh\nexit 1\n", {
+		mode: 0o755,
+	});
+	const old = process.env.PATH;
+	process.env.PATH = bin + path.delimiter + old;
+	try {
+		expect(await states()).toEqual([
+			"[작업중 추정] Codex · 플러그인 작업 quiet0",
+			"[작업중] Codex · 플러그인 작업 fresh0",
+		]);
+	} finally {
+		process.env.PATH = old;
+	}
+});
+
 it.skipIf(!sqlite)("reads a database of an older Codex release", async () => {
 	db([{ id: "aaaaaa", lines: [event("task_started", 5)] }]);
 	const file = path.join(home, "shared db", "state_5.sqlite");

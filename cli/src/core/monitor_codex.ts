@@ -60,6 +60,8 @@ type Job = {
 	cwd: string;
 	// The process ID now belongs to a process that started after the job.
 	reused?: boolean;
+	// The start of the process is not known, so it can be another process.
+	unchecked?: boolean;
 };
 type Turn = {
 	open?: boolean;
@@ -185,7 +187,7 @@ function parseJob(r: Record<string, unknown>): Job | undefined {
 
 // An open turn proves nothing if its process ID was used again.
 async function checkProcesses(jobs: Job[]) {
-	const open = jobs.filter((j) => running(j) && j.pid && j.start);
+	const open = jobs.filter((j) => running(j) && alive(j.pid));
 	if (!open.length) return jobs;
 	let out = "";
 	try {
@@ -206,11 +208,12 @@ async function checkProcesses(jobs: Job[]) {
 			return [Number(pid), Date.parse(at ?? "")];
 		}),
 	);
-	return jobs.map((j) =>
-		open.includes(j) && starts.get(j.pid!)! > j.start! + slack
-			? { ...j, reused: true }
-			: j,
-	);
+	return jobs.map((j) => {
+		if (!open.includes(j)) return j;
+		const at = starts.get(j.pid!);
+		if (!at || !j.start) return { ...j, unchecked: true };
+		return at > j.start + slack ? { ...j, reused: true } : j;
+	});
 }
 
 type Columns = { threads: Set<string>; edges: boolean };
@@ -417,7 +420,7 @@ function judge(now: number, last?: Turn, job?: Job, own = true): Status {
 	if (process === false || left || (!process && !turn?.tool)) return unknown;
 	// A stopped process also leaves an open tool. A long tool looks the same.
 	if (!process && quiet >= guess) return { ...unknown, keep: threadWindow };
-	if (process && turn?.tool && quiet < hour)
+	if (process && !job!.unchecked && turn?.tool && quiet < hour)
 		return { name: "작업중", note: turn.tool + " 실행 " + duration(quiet) };
 	return { name: "작업중 추정", note };
 }

@@ -200,7 +200,8 @@ without a last event, its row can stay `작업중` for 90 seconds, or
 longer without output is `상태 미확인`. For a plugin job, the monitor compares
 the start of the process with the start of the job, so a process ID that the
 system reused does not count as alive. If `ps` fails or takes more than a
-second, that comparison is skipped. Sessions of a Claude Code profile with another `projects` folder are
+second, a job without a write for 90 seconds is `작업중 추정`, not `작업중`.
+Sessions of a Claude Code profile with another `projects` folder are
 not visible.
 
 ## Codex hook activity
