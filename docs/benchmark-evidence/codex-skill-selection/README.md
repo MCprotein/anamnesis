@@ -19,7 +19,7 @@ skills. Does the model need a line that says when each skill fits?
 1. Copy `AGENTS.md`, `.codex/skills` and the Codex manuals to a temporary folder.
 2. Make a second copy with the [added line](#added-line) that lists a use case for
    each skill. The second copy also had small edits in two skill files
-   (`load-context`, `ontology-enrich`), which the model did not read.
+   (`load-context`, `ontology-enrich`), but the prompt did not allow file reads.
 3. Describe a situation without the skill name and ask for one procedure name.
    Do not allow commands or file reads.
 4. Run five situations three times for each copy, 30 calls in total.
