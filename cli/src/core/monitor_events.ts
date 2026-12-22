@@ -110,6 +110,10 @@ export function record(event: Record<string, unknown>) {
 	fs.writeFileSync(temp, JSON.stringify(row), { mode: 0o600, flag: "wx" });
 	fs.renameSync(temp, file);
 }
+// A shell row is one tool call. Without an end for an hour, the end was lost,
+// for example because the call was interrupted. A late end shows it again.
+const lostShell = (row: Observation) =>
+	row.kind === "shell" && !row.ended && Date.now() - row.started > 3600000;
 export function observations(root: string) {
 	const dir = folder(root);
 	const result: Observation[] = [];
@@ -123,6 +127,7 @@ export function observations(root: string) {
 
 			const row = JSON.parse(fs.readFileSync(full, "utf8"));
 			if (row.ended && Date.now() - stat.mtimeMs > 86400000) continue;
+			if (lostShell(row)) continue;
 			if (
 				typeof row.label === "string" &&
 				typeof row.started === "number" &&

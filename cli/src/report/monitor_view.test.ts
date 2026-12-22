@@ -498,8 +498,8 @@ it("shows Claude usage without Codex usage and merges its activity rows", () => 
 			five: window,
 			fifteen: window,
 			sixty: window,
-			agents: { running: [], unknown: [], ended: [] },
-			shells: { running: [], unknown: [], ended: [] },
+			agents: { live: [], waiting: 0, total: 0, ended: [] },
+			shells: { live: [], waiting: 0, total: 0, ended: [] },
 		},
 	};
 	for (const [w, h] of [
@@ -526,6 +526,71 @@ it("shows Claude usage without Codex usage and merges its activity rows", () => 
 		.join("\n");
 	expect(text).toMatch(/Claude .*비캐시 +100\/분.* · 부분 집계/);
 	expect(text).not.toContain("서브에이전트 25%");
-	expect(plain(sample)).toContain("Claude 비캐시/분(5분/15분) 프로젝트 100 / 33");
+	expect(plain(sample)).toContain(
+		"Claude 비캐시/분(5분/15분) 프로젝트 100 / 33",
+	);
 	expect(plain(data)).not.toContain("Claude");
+});
+
+it("counts emoji and decomposed Hangul as terminals draw them", () => {
+	expect(fit("✅ab", 3)).toBe("✅a");
+	const hangul = "한글".normalize("NFD");
+	expect(fit(hangul + "ab", 5)).toBe(hangul + "a");
+	expect(fit("e\u0301ab", 2)).toBe("e\u0301a");
+});
+
+it("shortens long rows in the overview and wraps them in the tab", () => {
+	const sample = {
+		...data,
+		sub: ["[작업중] dev · " + "긴 설명 ".repeat(20) + "끝"],
+	};
+	const v = initial();
+	const text = () => render(sample, v, "P", 80, 40, "now").map(strip);
+	expect(text().join("\n")).not.toContain("끝");
+	v.page = 2;
+	const lines = text();
+	expect(lines.join("\n")).toContain("끝");
+	expect(lines.filter((l) => l.includes("●") && l.includes("dev"))).toHaveLength(
+		1,
+	);
+	const box = lines.filter((l) => l.startsWith("│"));
+	expect(new Set(box.map((l) => fit(l, 200).trimEnd().at(-1)))).toEqual(
+		new Set(["│"]),
+	);
+});
+
+it("keeps live workers above five released workers and colors Claude states", () => {
+	const sample = {
+		...data,
+		sub: [
+			"Claude 서브에이전트  작업중 1 / 대기 1 / 전체 3",
+			"[작업중] failed",
+			"[대기] mate",
+			"[완료] check",
+		],
+		shell: ["[실패] build"],
+		workers: [
+			...Array.from(
+				{ length: 8 },
+				(_, i) => "time · " + i + " · released · exited",
+			),
+			"time · active · working",
+		],
+	};
+	const v = initial();
+	v.page = 2;
+	const lines = render(sample, v, "P", 110, 50, "now");
+	const text = lines.map(strip).join("\n");
+	expect(text.match(/released/g)).toHaveLength(5);
+	expect(text.indexOf("active")).toBeGreaterThan(0);
+	expect(text.indexOf("active")).toBeLessThan(text.indexOf("released"));
+	for (const [state, color] of [
+		["작업중", 3],
+		["대기", 80],
+		["완료", 34],
+		["실패", 1],
+	] as const)
+		expect(lines.find((l) => l.includes("[" + state + "]"))).toContain(
+			"38;5;" + color + "m●",
+		);
 });

@@ -94,6 +94,16 @@ it("keeps unpaired starts visible beyond a day and distinguishes collection erro
 		expect(orphan?.missingStart).toBe(true);
 		record(shell);
 		expect(observations(tmp).find((r) => r.kind === "shell")).toEqual(orphan);
+		const lost = { ...shell, tool_use_id: "lost" };
+		const shells = () => observations(tmp).filter((r) => r.kind === "shell");
+		record({ ...lost, hook_event_name: "PreToolUse" });
+		expect(shells()).toHaveLength(2);
+		const clock = vi.spyOn(Date, "now");
+		clock.mockReturnValue(Date.now() + 61 * 60000);
+		expect(shells()).toEqual([orphan]);
+		record(lost);
+		expect(shells()).toHaveLength(2);
+		clock.mockRestore();
 		collectionError(tmp);
 		expect(hadError(tmp)).toBeTruthy();
 		expect(Object.keys(hookConfig().hooks)).toEqual([

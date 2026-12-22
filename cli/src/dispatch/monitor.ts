@@ -5,6 +5,7 @@ import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
 import type { ParsedArgs } from "../cli/args.js";
 import { plain, type Snapshot, snapshot } from "../commands/monitor.js";
+import { claudeConfigDir } from "../core/checkpoint_transcript_locate.js";
 import { claudeUsage } from "../core/claude_usage.js";
 import { codexUsage } from "../core/codex_usage.js";
 import { folder } from "../core/monitor_events.js";
@@ -75,10 +76,15 @@ export async function runMonitor({ flags }: ParsedArgs) {
 	const root = fs.realpathSync(String(flags["project-root"] ?? process.cwd()));
 	const cache = new Map();
 	const usage = flags["codex-usage"] === true ? codexUsage() : undefined;
-	const claude = flags["claude-usage"] === true ? claudeUsage() : undefined;
 	const input = process.stdin,
 		out = process.stdout;
-	if (flags.once || !input.isTTY || !out.isTTY) {
+	const once = !!flags.once || !input.isTTY || !out.isTTY;
+	const claude =
+		flags["no-claude-usage"] !== true &&
+		fs.existsSync(path.join(claudeConfigDir(process.env), "projects"))
+			? claudeUsage(undefined, undefined, !once)
+			: undefined;
+	if (once) {
 		console.log(plain(await snapshot(root, cache, usage, undefined, claude)));
 		return 0;
 	}

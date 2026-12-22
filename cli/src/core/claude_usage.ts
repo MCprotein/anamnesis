@@ -1,15 +1,18 @@
 import fs from "node:fs";
 import path from "node:path";
 import { setImmediate as yieldLoop } from "node:timers/promises";
+import { stripVTControlCharacters } from "node:util";
 import { claudeConfigDir } from "./checkpoint_transcript_locate.js";
 import { activityTime } from "./monitor_events.js";
 
 const minute = 60000;
 const hour = 60 * minute;
+// Idle teammates and long shells of a running session stay visible this long.
+const sessionWindow = 6 * hour;
 const working = 90000;
 const chunkBytes = 4 * 1024 * 1024;
 const headBytes = 256 * 1024;
-const safeLabel = /^[\w.-]{1,48}$/;
+
 const notification =
 	/<task-notification>\s*<task-id>([\w-]+)<\/task-id>([\s\S]*?)<\/task-notification>/g;
 
@@ -31,8 +34,49 @@ type Cursor = {
 	cwd?: string;
 	start?: number;
 };
-type Shell = { file: string; cwd: string; start: number; end?: number };
-type Source = { file: string; stat: fs.Stats; sub: boolean };
+type End = { end: number; status: string };
+type Shell = {
+	file: string;
+	session: string;
+	cwd: string;
+	start: number;
+	label: string;
+	finish?: End;
+	timeout?: number;
+	endsWithOwner: boolean;
+	// A fork copies the lines of its session, and the process can move to the
+	// fork. So keep every session that has the start, the original first.
+	holders: { file: string; session: string }[];
+};
+type Row = {
+	start?: number;
+	seen: number;
+	label: string;
+	model?: string;
+	description?: string;
+	waiting?: boolean;
+	// How the last turn of a waiting teammate ended, when it was not normal.
+	outcome?: string;
+	finish?: End;
+	tool?: string;
+	session?: SessionState;
+};
+// "none" means that this Claude version or profile keeps no session registry.
+type SessionState = "live" | "ended" | "unknown" | "none";
+type AgentRow = Row & {
+	cwd?: string;
+	file: string;
+	owner: string;
+	teammate: string;
+	last: number;
+	turnEnd?: number;
+};
+type Source = {
+	file: string;
+	stat: fs.Stats;
+	sub: boolean;
+	session: string;
+};
 export type ClaudeTotals = { total: number; net: number; subagent: number };
 export type ClaudeWindow = { project: ClaudeTotals; local: ClaudeTotals };
 export interface ClaudeUsage {
@@ -45,8 +89,10 @@ export interface ClaudeUsage {
 	shells: ClaudeActivity;
 }
 export type ClaudeActivity = {
-	running: string[];
-	unknown: string[];
+	live: string[];
+	waiting: number;
+	unknown: number;
+	total: number;
 	ended: string[];
 };
 
@@ -55,6 +101,19 @@ function object(value: unknown): Json | undefined {
 		? (value as Json)
 		: undefined;
 }
+const estimated = "종료 추정";
+// A command can hold a secret, so a plain report names only the program.
+const program = (command: unknown) =>
+	typeof command === "string"
+		? (command
+				.match(/^\s*(?:\w+=[^\s"'$`\\(]*\s+)*([\w./+-]+)(?=\s|$)/)?.[1]
+				?.split("/")
+				.at(-1) ?? "")
+		: "";
+const folderOf = (text: string): string | undefined => {
+	const cwd = text.match(/[^\\]"cwd"\s*:\s*("(?:[^"\\]|\\.)*")/)?.[1];
+	return cwd && JSON.parse(cwd);
+};
 const count = (value: unknown) =>
 	typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
 
@@ -77,12 +136,58 @@ function notices(r: Json): string {
 		: "";
 }
 
+// Only the process ID, start time and session ID are used. The .key files next to them are secrets.
+function sessionStates(folders: string[], known: Map<string, number>) {
+	const states = new Map<string, SessionState>();
+	const starts = new Map<string, number>();
+	for (const folder of new Set(folders)) {
+		let names: string[] = [];
+		try {
+			names = fs.readdirSync(folder);
+		} catch {}
+		for (const name of names) {
+			if (!name.endsWith(".json")) continue;
+			try {
+				const file = path.join(folder, name);
+				const stat = fs.lstatSync(file);
+				if (!stat.isFile() || stat.size > headBytes) continue;
+				const r = object(JSON.parse(fs.readFileSync(file, "utf8")));
+				if (typeof r?.sessionId !== "string") continue;
+				if (!Number.isInteger(r.pid) || Number(r.pid) <= 0) continue;
+				let live = true;
+				try {
+					process.kill(Number(r.pid), 0);
+				} catch (error) {
+					live = (error as NodeJS.ErrnoException).code === "EPERM";
+				}
+				if (live || !states.has(r.sessionId))
+					states.set(r.sessionId, live ? "live" : "ended");
+				if (live)
+					starts.set(
+						r.sessionId,
+						Math.min(starts.get(r.sessionId) ?? Infinity, count(r.startedAt)),
+					);
+			} catch {}
+		}
+	}
+	for (const [session, start] of starts) known.set(session, start);
+	return {
+		state: (session: string): SessionState =>
+			states.get(session) ?? (states.size ? "unknown" : "none"),
+		// A resumed session keeps its ID, but the work of the old process is gone.
+		// It stays gone after the new process ends and removes its entry.
+		started: (session: string) => known.get(session) ?? 0,
+	};
+}
+
 function* transcripts(
 	projects: string,
-	since: number,
+	roots: string[],
+	since: (session: string) => number,
 	unreadable: () => void,
 ): Generator<Source> {
-	function* walk(dir: string, sub: boolean): Generator<Source> {
+	function* walk(dir: string, owner?: string): Generator<Source> {
+		const sub = owner !== undefined;
 		let entries: fs.Dirent[];
 		try {
 			entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -93,7 +198,10 @@ function* transcripts(
 		for (const entry of entries) {
 			const file = path.join(dir, entry.name);
 			if (entry.isDirectory()) {
-				yield* walk(sub ? file : path.join(file, "subagents"), true);
+				yield* walk(
+					sub ? file : path.join(file, "subagents"),
+					owner ?? entry.name,
+				);
 			} else if (
 				entry.isFile() &&
 				entry.name.endsWith(".jsonl") &&
@@ -106,62 +214,134 @@ function* transcripts(
 					// A folder can be listed but not entered.
 					unreadable();
 				}
-				if (stat?.isFile() && stat.mtimeMs > since) yield { file, stat, sub };
+				const session = owner ?? path.basename(file, ".jsonl");
+				if (stat?.isFile() && stat.mtimeMs > since(session))
+					yield { file, stat, sub, session };
 			}
 		}
 	}
-	for (const entry of fs.readdirSync(projects, { withFileTypes: true }))
-		if (entry.isDirectory())
-			yield* walk(path.join(projects, entry.name), false);
+	const folders = roots.map((root) => root.replace(/[^a-zA-Z0-9]/g, "-"));
+	const rank = (name: string) =>
+		folders.includes(name)
+			? 0
+			: folders.some((f) => name.startsWith(f + "-"))
+				? 1
+				: 2;
+	for (const entry of fs
+		.readdirSync(projects, { withFileTypes: true })
+		.sort((a, b) => rank(a.name) - rank(b.name)))
+		if (entry.isDirectory()) yield* walk(path.join(projects, entry.name));
 }
 
-function activity(
-	rows: { start?: number; end?: number; seen: number; text: string[] }[],
-	now: number,
-): ClaudeActivity {
-	const line = (r: (typeof rows)[number], open: string, state: string) =>
-		[activityTime(r.start, r.end, open, now), r.text[0], state, r.text[1]].join(
-			" · ",
-		);
-	const result: ClaudeActivity = { running: [], unknown: [], ended: [] };
-	for (const r of rows.sort(
-		(a, b) => (b.end ?? b.start ?? b.seen) - (a.end ?? a.start ?? a.seen),
+function clean(value: unknown, limit = 48) {
+	if (typeof value !== "string") return "";
+	return Array.from(
+		stripVTControlCharacters(value)
+			.replace(/[\p{Cc}\p{Cf}\s]+/gu, " ")
+			.trim(),
+	)
+		.slice(0, limit)
+		.join("");
+}
+function duration(ms: number) {
+	const seconds = Math.max(0, Math.floor(ms / 1000));
+	return (
+		(seconds >= 60 ? Math.floor(seconds / 60) + "m" : "") + (seconds % 60) + "s"
+	);
+}
+function activity(rows: Row[], now: number): ClaudeActivity {
+	const result: ClaudeActivity = {
+		live: [],
+		waiting: 0,
+		unknown: 0,
+		total: rows.length,
+		ended: [],
+	};
+	for (const r of rows.sort((a, b) =>
+		a.finish
+			? b.finish
+				? b.finish.end - a.finish.end
+				: 1
+			: b.finish
+				? -1
+				: (a.start ?? a.seen) - (b.start ?? b.seen),
 	)) {
-		if (r.end !== undefined) {
-			if (result.ended.length < 5) result.ended.push(line(r, "", "종료"));
-		} else if (now - r.seen < working)
-			result.running.push(line(r, "진행 추정", "작업 중 추정"));
-		else result.unknown.push(line(r, "미확인", "종료 미확인"));
+		const end = r.finish?.end;
+		if (r.finish && result.ended.length >= 5) continue;
+		const quiet = !r.finish && now - r.seen >= working;
+		const unknown = quiet && r.session === "unknown";
+		const tool = r.session === "live" && !r.waiting ? r.tool : undefined;
+		const stale = quiet && !r.waiting && !tool;
+		const state =
+			r.finish?.status ??
+			(unknown
+				? "세션 미확인"
+				: r.waiting
+					? "대기"
+					: stale
+						? "작업중 추정"
+						: "작업중");
+		if (unknown) result.unknown++;
+		else if (r.waiting && !r.finish) result.waiting++;
+		const time =
+			activityTime(r.start, end, r.waiting ? "대기" : "진행", now) +
+			(r.start === undefined
+				? ""
+				: " (" + duration((end ?? now) - r.start) + ")");
+		(r.finish ? result.ended : result.live).push(
+			[
+				"[" + state + "] " + r.label,
+				r.model,
+				time,
+				r.waiting && !r.finish && r.outcome ? "마지막 턴 " + r.outcome : "",
+				quiet && tool ? tool + " 실행 " + duration(now - r.seen) : "",
+				// A shell writes no heartbeat: its last sign is the start, already shown.
+				stale && r.seen !== r.start
+					? "마지막 기록 " + duration(now - r.seen) + " 전"
+					: "",
+				r.description,
+			]
+				.filter(Boolean)
+				.join(" · "),
+		);
 	}
 	return result;
 }
 
-/**
- * Reads local Claude Code transcripts of the current profile. Message text, commands,
- * descriptions and names are never kept: only counters, times, folders and identifiers.
- */
 export function claudeUsage(
 	home = claudeConfigDir(process.env),
 	maxBytes = 256 * 1024 * 1024,
+	commands = false,
 ) {
 	const buf = Buffer.allocUnsafe(chunkBytes);
 	const cursors = new Map<string, Cursor>();
 	const messages = new Map<string, Message>();
 	const shells = new Map<string, Shell>();
 	// Files are not read in time order, so an end can come before its start.
-	const ends = new Map<string, number>();
+	const ends = new Map<string, End>();
+	const calls = new Map<
+		string,
+		{ label: string; monitor: boolean; target: string; at: number }
+	>();
+	const processStarts = new Map<string, number>();
+	// A teammate is stopped by name, and its transcript does not record the stop.
+	const stops: { session: string; name: string; at: number }[] = [];
 	let budget = 0;
-
-	function finish(id: string, at: number) {
+	function finish(id: string, end: number, status: string) {
 		const shell = shells.get(id);
-		if (shell) shell.end ??= at;
-		else if (!ends.has(id)) ends.set(id, at);
+		if (shell && (!shell.finish || shell.finish.status === estimated))
+			shell.finish = { end, status };
+		// An agent can be resumed and end again, so keep the latest end. A shell
+		// needs it too: its start can be read again after the row was removed.
+		if (!(ends.get(id)?.end! >= end)) ends.set(id, { end, status });
 	}
 
 	function consume(source: Source, c: Cursor, line: Buffer, since: number) {
 		const usage = line.includes('"usage"') && line.includes('"assistant"');
 		if (
 			!usage &&
+			!line.includes('"tool_use"') &&
+			!line.includes('"taskId"') &&
 			!line.includes('"backgroundTaskId"') &&
 			!line.includes("<task-notification>") &&
 			!line.includes('"task_id"')
@@ -174,6 +354,26 @@ export function claudeUsage(
 		const cwd = c.cwd ?? "";
 		if (r.type === "assistant") {
 			const m = object(r.message);
+			if (Array.isArray(m?.content))
+				for (const block of m.content) {
+					const input = object(block?.input);
+					if (
+						block?.type === "tool_use" &&
+						typeof block.id === "string" &&
+						Number.isFinite(at) &&
+						(!block.name ||
+							["Bash", "Monitor", "TaskStop"].includes(block.name))
+					)
+						calls.set(block.id, {
+							label:
+								clean(input?.description, 120) ||
+								clean(commands ? input?.command : program(input?.command), 120),
+							monitor: block.name === "Monitor",
+							target:
+								block.name === "TaskStop" ? clean(input?.task_id, 200) : "",
+							at,
+						});
+				}
 			const u = object(m?.usage);
 			if (!u || typeof m?.id !== "string" || !(at > since)) return;
 			const next: Message = {
@@ -188,8 +388,7 @@ export function claudeUsage(
 			const old = messages.get(m.id);
 			if (old) {
 				// A resumed or forked session copies lines. The choice must not depend on file order.
-				const keep =
-					old.sub !== next.sub ? !old.sub : old.cwd <= next.cwd;
+				const keep = old.sub !== next.sub ? !old.sub : old.cwd <= next.cwd;
 				next.cwd = keep ? old.cwd : next.cwd;
 				next.sub &&= old.sub;
 				next.at = Math.min(old.at, next.at);
@@ -201,17 +400,76 @@ export function claudeUsage(
 		}
 		const result = object(r.toolUseResult);
 		if (r.type === "user" && Number.isFinite(at)) {
-			const id = result?.backgroundTaskId;
-			if (typeof id === "string" && !shells.has(id))
-				shells.set(id, { file: source.file, cwd, start: at, end: ends.get(id) });
-			if (result?.task_type === "local_bash") finish(String(result.task_id), at);
+			const content = object(r.message)?.content;
+			const call = Array.isArray(content)
+				? content.map((b) => calls.get(b?.tool_use_id)).find(Boolean)
+				: undefined;
+			const id =
+				result?.backgroundTaskId ??
+				(call?.monitor ? result?.taskId : undefined);
+			const parent = object(r.forkedFrom)?.sessionId;
+			const copied = typeof parent === "string";
+			const { file, session } = source;
+			const old = typeof id === "string" ? shells.get(id) : undefined;
+			if (old && !old.holders.some((h) => h.file === file)) {
+				if (copied) old.holders.push({ file, session });
+				else {
+					old.holders.unshift({ file, session });
+					old.cwd = cwd;
+				}
+			}
+			if (typeof id === "string" && !old)
+				shells.set(id, {
+					holders: copied
+						? [
+								{ file, session: parent },
+								{ file, session },
+							]
+						: [{ file, session }],
+					file,
+					session,
+					cwd,
+					start: at,
+					finish: ends.get(id),
+					timeout:
+						call?.monitor && result?.persistent !== true
+							? count(result?.timeoutMs) || undefined
+							: undefined,
+					endsWithOwner: result?.backgroundEndsWithFinalResponse === true,
+					label:
+						call?.label ||
+						(call?.monitor ? "Monitor " : "셸 ") + clean(id.slice(-6)),
+				});
+			if (
+				result?.task_type === "local_bash" ||
+				result?.task_type === "local_agent"
+			)
+				finish(String(result.task_id), at, "중지");
+			else if (result?.task_type === "in_process_teammate" && call?.target)
+				stops.push({
+					session: source.session,
+					name: call.target.split("@", 1)[0]!,
+					at,
+				});
 		}
 		// The result part can quote another notification.
 		const text = notices(r).replace(/<result>[\s\S]*?<\/result>/g, "");
 		for (const [, id, body] of text.matchAll(notification)) {
 			const status = body!.match(/<status>(\w+)<\/status>/)?.[1];
-			if (status && status !== "running" && Number.isFinite(at))
-				finish(id!, at);
+			if (
+				Number.isFinite(at) &&
+				status &&
+				["completed", "failed", "killed", "stopped"].includes(status)
+			)
+				finish(
+					id!,
+					at,
+					status === "completed"
+						? "완료"
+						: status === "failed"
+							? "실패"
+							: "중지",
+				);
 		}
 	}
 
@@ -253,14 +511,175 @@ export function claudeUsage(
 		const n = fs.readSync(fd, buf, 0, headBytes, 0);
 		const text = buf.toString("utf8", 0, n).split("\n", 1)[0]!;
 		const at = Date.parse(
-			text.match(/[^\\]"timestamp":"([^"\\]+)"/)?.[1] ?? "",
+			text.match(/[^\\]"timestamp"\s*:\s*"([^"\\]+)"/)?.[1] ?? "",
 		);
 		if (Number.isFinite(at)) c.start = at;
-		const cwd = text.match(/[^\\]"cwd":("(?:[^"\\]|\\.)*")/)?.[1];
-		if (cwd) c.cwd = JSON.parse(cwd);
+		c.cwd = folderOf(text);
 	}
 
-	async function read(source: Source, since: number, now: number) {
+	const tails = new Map<
+		string,
+		{
+			ino: number;
+			size: number;
+			cwd?: string;
+			start?: number;
+			model: string;
+			last?: number;
+			turnEnd?: number;
+			outcome: string;
+			tool?: string;
+		}
+	>();
+	const metas = new Map<string, { key: string; data: Json }>();
+	function agent({ file, stat, session }: Source): AgentRow {
+		let tail = tails.get(file);
+		if (!tail || tail.ino !== stat.ino || tail.size !== stat.size) {
+			const fd = fs.openSync(
+				file,
+				fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW,
+			);
+			try {
+				const c: Cursor = { ino: stat.ino, offset: 0, skipping: false };
+				head(fd, c);
+				tail = {
+					ino: stat.ino,
+					size: stat.size,
+					start: c.start,
+					cwd: c.cwd,
+					model: "",
+					outcome: "완료",
+				};
+				const pending = new Map<string, string>();
+				let beforeResults: number | undefined;
+				const pos = Math.max(0, stat.size - headBytes);
+				const n = fs.readSync(fd, buf, 0, headBytes, pos);
+				const lines = buf.toString("utf8", 0, n).split("\n");
+				// The first line can be longer than the head, with its folder at the end.
+				if (pos) tail.cwd ??= folderOf(lines.shift()!);
+				for (const line of lines) {
+					try {
+						const r = JSON.parse(line);
+						if (typeof r.cwd === "string" && path.isAbsolute(r.cwd))
+							tail.cwd ??= r.cwd;
+						if (r.type !== "assistant" && r.type !== "user") continue;
+						const content = r.message?.content;
+						const blocks = Array.isArray(content) ? content : [];
+						const synthetic = r.message?.model === "<synthetic>";
+						if (!synthetic) tail.model = clean(r.message?.model) || tail.model;
+						for (const b of blocks) {
+							if (b?.type === "tool_use") pending.set(b.id, clean(b.name));
+							if (b?.type === "tool_result") pending.delete(b.tool_use_id);
+						}
+						const first =
+							typeof content === "string" ? content : blocks[0]?.text;
+						const interrupted =
+							r.type === "user" &&
+							typeof first === "string" &&
+							first.startsWith("[Request interrupted");
+						const failed =
+							r.type === "assistant" &&
+							synthetic &&
+							r.message.stop_reason === "stop_sequence";
+						const at =
+							typeof r.timestamp === "string" ? Date.parse(r.timestamp) : NaN;
+						// A stop can write this line late, after the results of the cancelled
+						// tools. They are not a sign of new work.
+						if (interrupted) tail.last = beforeResults ?? tail.last;
+						else if (Number.isFinite(at)) {
+							if (blocks[0]?.type !== "tool_result") beforeResults = undefined;
+							else beforeResults ??= tail.last;
+							tail.last = at;
+						}
+						// The text of a message follows its thinking block as another line.
+						const ended =
+							interrupted ||
+							failed ||
+							(r.type === "assistant" &&
+								r.message?.stop_reason === "end_turn" &&
+								blocks.at(-1)?.type !== "thinking");
+						tail.turnEnd = ended && Number.isFinite(at) ? at : undefined;
+						tail.outcome = interrupted ? "중지" : failed ? "실패" : "완료";
+						if (ended) pending.clear();
+					} catch {}
+				}
+				tail.tool = [...pending.values()].at(-1);
+				tails.set(file, tail);
+			} finally {
+				fs.closeSync(fd);
+			}
+		}
+		let meta: Json = {},
+			done = 0;
+		try {
+			const name = file.replace(/\.jsonl$/, ".meta.json");
+			const st = fs.lstatSync(name);
+			if (st.isFile() && st.size <= headBytes) {
+				const key = [st.ino, st.size, st.mtimeMs].join("-");
+				if (metas.get(file)?.key !== key) {
+					const raw = object(JSON.parse(fs.readFileSync(name, "utf8")));
+					metas.set(file, {
+						key,
+						data: {
+							name: clean(raw?.name),
+							agentType: clean(raw?.agentType),
+							spawnedAgentType: clean(raw?.spawnedAgentType),
+							model: clean(raw?.model),
+							description: clean(raw?.description, 120),
+							finished: raw?.finished === true,
+							taskKind: clean(raw?.taskKind),
+							isFork: raw?.isFork === true,
+						},
+					});
+				}
+				meta = metas.get(file)!.data;
+				done = st.mtimeMs;
+			}
+		} catch {}
+		const finished = meta.finished === true && stat.mtimeMs <= done + 2000;
+		const teammate = meta.taskKind === "in_process_teammate";
+		const waiting = !finished && tail.turnEnd !== undefined && teammate;
+		const end = finished ? done : waiting ? undefined : tail.turnEnd;
+		const last = tail.last ?? stat.mtimeMs;
+		// The parent transcript records how an agent ended. A later line means a resume.
+		const notice = teammate
+			? undefined
+			: ends.get(path.basename(file, ".jsonl").slice("agent-".length));
+		const type = meta.spawnedAgentType || meta.agentType;
+		return {
+			cwd: tail.cwd,
+			file,
+			owner: session,
+			teammate: teammate ? String(meta.name) : "",
+			last,
+			turnEnd: tail.turnEnd,
+			outcome: tail.outcome === "완료" ? undefined : tail.outcome,
+			// A fork copies the first lines of its parent.
+			start: meta.isFork && stat.birthtimeMs ? stat.birthtimeMs : tail.start,
+			seen: stat.mtimeMs,
+			waiting,
+			tool: tail.tool,
+			finish:
+				notice && notice.end >= last
+					? notice
+					: end === undefined
+						? undefined
+						: { end, status: tail.outcome },
+			label:
+				[meta.name, type !== meta.name ? type : ""]
+					.filter(Boolean)
+					.join(" · ") ||
+				"agent " + clean(path.basename(file, ".jsonl").slice(-6)),
+			description: clean(meta.description, 120),
+			model: (tail.model || clean(meta.model)).replace(/^claude-/, ""),
+		};
+	}
+	async function read(
+		source: Source,
+		since: number,
+		now: number,
+		from: number,
+	) {
 		const { file, stat } = source;
 		let c = cursors.get(file);
 		if (c && c.ino === stat.ino && c.offset === stat.size) return c;
@@ -272,8 +691,8 @@ export function claudeUsage(
 			if (fs.fstatSync(fd).ino !== stat.ino) throw new Error("file changed");
 			if (!c || c.ino !== stat.ino || c.offset > stat.size) {
 				const fresh: Cursor = { ino: stat.ino, offset: 0, skipping: false };
-				if (source.sub) head(fd, fresh);
-				const found = await locate(fd, stat.size, since);
+				if (source.sub) fresh.cwd = tails.get(file)?.cwd;
+				const found = await locate(fd, stat.size, from);
 				fresh.offset = found.offset;
 				if (found.cut) {
 					// The offset can be inside a line, so drop bytes up to the next newline.
@@ -295,7 +714,11 @@ export function claudeUsage(
 				budget -= n;
 				const chunk = buf.subarray(0, n);
 				let start = 0;
-				for (let i = chunk.indexOf(10); i !== -1; i = chunk.indexOf(10, start)) {
+				for (
+					let i = chunk.indexOf(10);
+					i !== -1;
+					i = chunk.indexOf(10, start)
+				) {
 					if (!c.skipping) {
 						try {
 							consume(source, c, chunk.subarray(start, i), since);
@@ -327,55 +750,46 @@ export function claudeUsage(
 			!!cwd &&
 			roots.some((root) => cwd === root || cwd.startsWith(root + path.sep));
 		const seen = new Map<string, number>();
-		const agents: Parameters<typeof activity>[0] = [];
+		const sources: Source[] = [];
+		let state = (_session: string): SessionState => "none";
+		let started = (_session: string) => 0;
+		const from = (session: string) =>
+			state(session) === "live" ? now - sessionWindow : since;
 		let partial = false,
 			available = true;
 		budget = maxBytes;
 		try {
 			// Profiles can share one projects folder through a link. Links below it are ignored.
 			const projects = fs.realpathSync(path.join(home, "projects"));
-			for (const source of transcripts(projects, since, () => {
+			({ state, started } = sessionStates(
+				[
+					path.join(home, "sessions"),
+					path.join(path.dirname(projects), "sessions"),
+				],
+				processStarts,
+			));
+			for (const source of transcripts(projects, roots, from, () => {
 				partial = true;
 			})) {
 				const { file, stat, sub } = source;
 				seen.set(file, stat.mtimeMs);
 				try {
-					if (budget <= 0 && cursors.get(file)?.offset !== stat.size) {
+					if (sub) {
+						sources.push(source);
+						agent(source);
+					}
+					if (
+						budget <= 0 &&
+						(cursors.get(file)?.ino !== stat.ino ||
+							cursors.get(file)?.offset !== stat.size)
+					) {
 						partial = true;
 						continue;
 					}
-					const c = await read(source, since, now);
+					const c = await read(source, since, now, from(source.session));
 					partial ||=
 						(c.offset < stat.size && budget <= 0) ||
 						(c.skippedAt !== undefined && c.skippedAt > since);
-					if (!sub || !inside(c.cwd)) continue;
-					const metaFile = file.replace(/\.jsonl$/, ".meta.json");
-					let label = "agent",
-						end: number | undefined;
-					try {
-						const meta = JSON.parse(fs.readFileSync(metaFile, "utf8"));
-						// A teammate can have its own name as the type.
-						const type =
-							typeof meta.name === "string" && meta.agentType === meta.name
-								? (meta.spawnedAgentType ?? "teammate")
-								: meta.agentType;
-						if (
-							typeof type === "string" &&
-							type !== meta.name &&
-							safeLabel.test(type)
-						)
-							label = type;
-						const done = fs.statSync(metaFile).mtimeMs;
-						// A later transcript write means that the agent was resumed.
-						if (meta.finished === true && stat.mtimeMs <= done + 2000)
-							end = done;
-					} catch {}
-					agents.push({
-						start: c.start,
-						end,
-						seen: stat.mtimeMs,
-						text: ["Claude " + label, path.basename(file, ".jsonl").slice(-6)],
-					});
 				} catch {
 					partial = true;
 				}
@@ -384,11 +798,98 @@ export function claudeUsage(
 			available = false;
 			partial = true;
 		}
-		for (const file of cursors.keys()) if (!seen.has(file)) cursors.delete(file);
-		for (const [id, m] of messages) if (m.at <= since) messages.delete(id);
-		for (const [id, at] of ends) if (at <= since) ends.delete(id);
+		// The rows need the stops and ends of every file, so build them after the read.
+		const team: AgentRow[] = [];
+		for (const source of sources)
+			try {
+				team.push(agent(source));
+			} catch {
+				partial = true;
+			}
+		for (const stop of stops) {
+			const row = team
+				.filter(
+					(r) =>
+						r.owner === stop.session &&
+						r.teammate === stop.name &&
+						(r.start ?? r.last) <= stop.at,
+				)
+				.sort((a, b) => b.last - a.last)[0];
+			// A line after the stop means that the teammate works again.
+			if (row && row.last <= stop.at)
+				row.finish = { end: stop.at, status: "중지" };
+		}
+		function settle<T extends Row>(row: T, session: string): T {
+			row.session = state(session);
+			if (!row.finish && row.session === "ended")
+				row.finish = { end: row.seen, status: "세션 종료" };
+			return row;
+		}
+		const recent = (r: Row) => !r.finish || r.finish.end > since;
+		for (const row of team) {
+			if (!row.finish && row.last < started(row.owner))
+				row.finish = { end: row.last, status: "세션 종료" };
+			settle(row, row.owner);
+		}
+		const owners = new Map(team.map((r) => [r.file, r]));
+		// The first read looks back this far, so later reads must not show more.
 		for (const [id, s] of shells)
-			if (!seen.has(s.file) || (s.end ?? now) <= since) shells.delete(id);
+			if (s.start <= now - sessionWindow) shells.delete(id);
+			else
+				Object.assign(
+					s,
+					s.holders.find(
+						(h) => state(h.session) === "live" && started(h.session) <= s.start,
+					) ?? s.holders[0],
+				);
+		for (const [id, s] of shells) {
+			const owner = s.endsWithOwner ? owners.get(s.file) : undefined;
+			const end = owner?.finish?.end ?? owner?.turnEnd;
+			// The owner can be resumed, so keep the end that was seen.
+			if (!s.finish && end !== undefined && end >= s.start)
+				finish(id, end, estimated);
+		}
+		const shellRows = [...shells.values()]
+			.filter((s) => inside(s.cwd))
+			.map((s) => {
+				const row: Row = {
+					...s,
+					seen: s.start,
+					tool: undefined,
+					session: state(s.session),
+				};
+				const limit = s.timeout === undefined ? now : s.start + s.timeout;
+				if (!row.finish && limit < now)
+					row.finish = { end: limit, status: estimated };
+				if (!row.finish && s.start < started(s.session))
+					row.finish = { end: started(s.session), status: "세션 종료" };
+				// A running session reports the end of a shell. A dead one cannot.
+				if (row.session === "live") row.seen = now;
+				if (row.session === "ended")
+					row.seen = Math.max(s.start, seen.get(s.file) ?? 0);
+				return settle(row, s.session);
+			});
+		for (const file of cursors.keys())
+			if (!seen.has(file)) cursors.delete(file);
+		for (const [id, m] of messages) if (m.at <= since) messages.delete(id);
+		for (const file of tails.keys())
+			if (!seen.has(file)) {
+				tails.delete(file);
+				metas.delete(file);
+			}
+		for (const [id, call] of calls)
+			if (call.at <= now - sessionWindow) calls.delete(id);
+		for (const [id, { end: at }] of ends)
+			if (at <= now - sessionWindow) ends.delete(id);
+		for (let i = stops.length; i--; )
+			if (stops[i]!.at <= now - sessionWindow) stops.splice(i, 1);
+		for (const [id, s] of shells)
+			if (
+				(!s.holders.some((h) => seen.has(h.file)) &&
+					state(s.session) !== "live") ||
+				(s.finish?.end ?? now) <= since
+			)
+				shells.delete(id);
 		const sum = (minutes: number): ClaudeWindow => {
 			const zero = () => ({ total: 0, net: 0, subagent: 0 });
 			const window = { project: zero(), local: zero() };
@@ -411,19 +912,11 @@ export function claudeUsage(
 			five: sum(5),
 			fifteen: sum(15),
 			sixty: sum(60),
-			agents: activity(agents, now),
-			shells: activity(
-				[...shells]
-					.filter(([, s]) => inside(s.cwd))
-					.map(([id, s]) => ({
-						start: s.start,
-						end: s.end,
-						// A shell writes no heartbeat, so only a recent start suggests activity.
-						seen: s.start,
-						text: ["Claude 백그라운드 셸", id.slice(-6)],
-					})),
+			agents: activity(
+				team.filter((r) => inside(r.cwd) && recent(r)),
 				now,
 			),
+			shells: activity(shellRows.filter(recent), now),
 		};
 	};
 }
