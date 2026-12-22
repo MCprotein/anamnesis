@@ -12,6 +12,8 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+## [1.39.1] — 2026-12-22
+
 ### Changed
 
 - The README starts with setup and daily use and gives a short table of measured results for Claude Opus 5.6, Claude Sonnet 5.6 and GPT-5.6 Luna. It states that `gpt-6.3-astra` has no token benchmark. Results for every model are in `docs/BENCHMARKS.md`, and the checkpoint measurements moved to `docs/benchmark-evidence/checkpoint/README.md`.
