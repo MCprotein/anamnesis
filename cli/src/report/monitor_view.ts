@@ -1,3 +1,4 @@
+import { stripVTControlCharacters } from "node:util";
 import {
 	autopilotDetails,
 	autopilotLabel,
@@ -205,6 +206,20 @@ function moreGauges(w: number, u: Unit) {
 }
 function arrow(open: boolean, selected: boolean): Span {
 	return [selected ? cyan : white, open ? "[ ▾ ] " : "[ ▸ ] ", true];
+}
+// A Work title fills its line, so it does not look like a row inside the Work.
+function band(w: number, selected: boolean, ...parts: Span[]) {
+	const back = "\x1b[48;5;" + (selected ? 24 : 238) + "m";
+	const text = row(w, ...parts);
+	// A clipped title can end one column early, before a wide character.
+	const rest = Math.max(0, w - size(stripVTControlCharacters(text)));
+	const line = text + paint(white, " ".repeat(rest));
+	return back + line.replaceAll("\x1b[0m", "\x1b[0m" + back) + "\x1b[0m";
+}
+// The line at the left runs from the title to the end of an open Work.
+const rail: Span = [blue, "  │ "];
+function twist(open: boolean, selected: boolean): Span {
+	return [selected ? cyan : muted, open ? "▾ " : "▸ ", selected];
 }
 export function initial() {
 	return {
@@ -531,16 +546,16 @@ function card(w: number, u: Unit, selected: boolean) {
 	return [...lines, ...gauges(w, u)];
 }
 function workSummary(w: number, u: Unit, selected: boolean, open: boolean) {
-	const edge = selected ? cyan : muted;
+	const edge = open ? blue : muted;
 	const lines = open
 		? wrap(Math.max(2, w - 6), u.title).map((part, i) =>
-				row(w, i ? [white, "      "] : arrow(open, selected), [
-					selected ? cyan : white,
+				band(w, selected, i ? [white, "      "] : arrow(open, false), [
+					white,
 					part,
 					true,
 				]),
 			)
-		: [row(w, arrow(open, selected), [selected ? cyan : white, u.title, true])];
+		: [band(w, selected, arrow(open, false), [white, u.title, true])];
 	if (u.lifecycle === "error")
 		return [
 			...lines,
@@ -1038,6 +1053,7 @@ export function render(
 		if (!list.length) body.push(row(w, [muted, " 진행 중인 Work 없음"]));
 		const starts = new Map<string, number>();
 		for (const entry of list) {
+			if (starts.size) body.push("");
 			starts.set(entry.id, body.length);
 			const open = v.opened.has(entry.id),
 				current = entry === u;
@@ -1051,7 +1067,11 @@ export function render(
 				body.push(line);
 			}
 			if (!open || entry.lifecycle === "error") continue;
-			body.push(...gauges(w, entry), ...moreGauges(w, entry));
+			body.push(
+				...[...gauges(w - 4, entry), ...moreGauges(w - 4, entry)].map(
+					(line) => row(4, rail) + line,
+				),
+			);
 			const chosen = (id: string) => {
 				const hit = current && v.task === id;
 				if (hit) selected = body.length;
@@ -1059,10 +1079,10 @@ export function render(
 				return hit;
 			};
 			const block = (name: string, values: string[]) => [
-				row(w, [blue, "  │    │  " + name, true]),
+				row(w, rail, [blue, "      " + name, true]),
 				...values.flatMap((t) =>
 					wrap(Math.max(2, w - 10), t).map((l) =>
-						row(w, [blue, "  │    │  "], [white, l]),
+						row(w, rail, [250, "      " + l]),
 					),
 				),
 			];
@@ -1073,13 +1093,17 @@ export function render(
 				body.push(
 					row(
 						w,
-						arrow(expanded, focused),
-						[white, item.id + " ", true],
-						[color, "[" + name + "] ", true],
+						rail,
+						[white, "  "],
+						twist(expanded, focused),
+						[focused ? cyan : muted, item.id + " "],
+						[color, name + "  "],
 						[
-							item.status === "verified" || item.status === "waived"
-								? muted
-								: white,
+							focused
+								? cyan
+								: item.status === "verified" || item.status === "waived"
+									? muted
+									: 250,
 							(entry.ids.includes(item.id) ? "★ " : "") + item.summary,
 							focused,
 						],
@@ -1091,7 +1115,7 @@ export function render(
 					.filter((i) => i.superseded_by === item.id)
 					.map((i) => i.id);
 				body.push(
-					row(w, [muted, "  │    │  갱신  " + clock(item.updated_at)]),
+					row(w, rail, [muted, "      갱신  " + clock(item.updated_at)]),
 					...block("요구사항", [item.summary]),
 					...(item.superseded_by ? block("대체됨", [item.superseded_by]) : []),
 					...(replaced.length ? block("대체함", [replaced.join(", ")]) : []),
@@ -1104,14 +1128,15 @@ export function render(
 					...block("출처 이벤트", item.source_event_ids),
 				);
 				target("task", entry.id, item.id);
-				body.push(row(w, [blue, "  │    ╰── 접기"]));
+				body.push(row(w, rail, [muted, "      접기"]));
 			};
 			const contractOpen = v.details.has(taskKey(entry.id, contractRow));
 			const contract = entry.contract || "미등록";
 			body.push(
 				row(
 					w,
-					arrow(contractOpen, chosen(contractRow)),
+					rail,
+					twist(contractOpen, chosen(contractRow)),
 					[blue, "완료 조건  ", true],
 					[white, contractOpen ? "" : contract],
 				),
@@ -1132,7 +1157,8 @@ export function render(
 				body.push(
 					row(
 						w,
-						arrow(goalsOpen, chosen(goalsRow)),
+						rail,
+						twist(goalsOpen, chosen(goalsRow)),
 						[cyan, "★ 큰 목표 " + big.length, true],
 						...states,
 					),

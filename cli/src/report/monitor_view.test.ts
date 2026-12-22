@@ -188,7 +188,7 @@ it("maps 1/2/3 and reports all six counts on a folded Work independently of goal
 	])
 		expect(show()).toContain(text);
 	navigate(v, sample, "return", 30);
-	expect(show()).toMatch(/하위 작업[\s\S]*\[ ▸ \] 2 \[막힘\] 막힌 작업/);
+	expect(show()).toMatch(/하위 작업[\s\S]*│ {3}▸ 2 막힘 {2}막힌 작업/);
 	navigate(v, sample, "3", 30);
 	expect(show()).toContain("터미널  /");
 	navigate(v, sample, "1", 30);
@@ -718,15 +718,15 @@ it("shows blocked share, contract, goals, hidden and replaced items in a Work", 
 	expect(text()).not.toContain("요약 goal");
 	tap("★ 큰 목표 1");
 	expect(text()).toContain("★ 요약 goal");
-	expect(text()).toMatch(/\[ ▸ \] 완료 조건 {2}완료 조건 본문/);
+	expect(text()).toMatch(/│ ▸ 완료 조건 {2}완료 조건 본문/);
 	tap("완료 조건 본문");
-	expect(text()).toMatch(/\[ ▾ \] 완료 조건[\s\S]*│ {3}완료 조건 본문/);
+	expect(text()).toMatch(/│ ▾ 완료 조건[\s\S]*│ {3}완료 조건 본문/);
 	tap("숨김");
 	expect(text()).toContain("요약 d → b");
 	tap("요약 d");
-	expect(text()).toMatch(/대체됨\n.*│ {2}b/);
+	expect(text()).toMatch(/대체됨\n.*│ {7}b/);
 	tap("요약 b");
-	expect(text()).toMatch(/대체함\n.*│ {2}d/);
+	expect(text()).toMatch(/대체함\n.*│ {7}d/);
 	navigate(v, sample, "g", 60);
 	expect(text()).toContain("★ 요약 goal");
 	expect(text()).not.toContain("요약 a");
@@ -877,6 +877,83 @@ it("keeps every count of a narrow activity panel", () => {
 	}
 });
 
+it("sets a Work title apart from the rows inside the Work", () => {
+	const item = (id: string, status: string) =>
+		({ ...unit.items[0]!, id, status }) as Unit["items"][number];
+	const items = [item("r1", "blocked"), item("goal", "pending")];
+	const done = [item("r2", "verified")];
+	const make = (key: string): Unit[] =>
+		["a", "b"].map((id) => ({
+			...unit,
+			id,
+			title: "제목 " + id,
+			ids: ["goal"],
+			items: key === "u" ? [...items, ...done] : items,
+		}));
+	const cases = [42, 92].flatMap((w) =>
+		(["u", "v"] as const).map((key) => [w, key] as const),
+	);
+	for (const [w, key] of cases) {
+		const units = make(key);
+		const v = initial();
+		v.page = 1;
+		v.unit = "a";
+		render({ ...data, units }, v, "P", w, 90, "now");
+		navigate(v, { ...data, units }, key, 90);
+		v.opened.clear();
+		for (const u of units) v.opened.add(u.id);
+		// Expand the contract, the goals and one requirement too.
+		for (const id of ["#contract", "#goals", "r1"])
+			v.details.add(JSON.stringify(["a", id]));
+		const raw = render({ ...data, units }, v, "P", w, 90, "now");
+		const lines = raw.map(strip);
+		const at = units.map((u) => lines.findIndex((l) => l.includes(u.title)));
+		const text = lines.join("\n");
+		expect(text).toContain("★ 큰 목표 1");
+		expect(text).toContain(key === "u" ? "숨김" : "해당 항목 없음");
+		for (const [n, i] of at.entries()) {
+			// The selected title has its own color, and each reset restores it.
+			const back = "\x1b[48;5;" + (n ? 238 : 24) + "m";
+			expect(raw[i]!.startsWith(back)).toBe(true);
+			expect(raw[i]!.endsWith("\x1b[0m" + back + "\x1b[0m")).toBe(true);
+			for (const part of raw[i]!.split("\x1b[0m").slice(1, -1))
+				expect(part.startsWith(back)).toBe(true);
+			expect(fit(lines[i]!, w - 1)).toBe(lines[i]);
+			expect(fit(lines[i]!, w - 2)).not.toBe(lines[i]);
+		}
+		const [first, second] = at as [number, number];
+		expect(lines[second - 1]).toBe("");
+		expect(lines[second - 2]).toMatch(/^ {2}╰── Work 접기/);
+		for (const i of lines.keys()) {
+			if (i <= first || i >= second - 2) continue;
+			expect(lines[i]).toMatch(/^ {2}│/);
+			expect(raw[i]).not.toContain("\x1b[48;5;");
+		}
+	}
+});
+
+it("fills the line of a clipped Work title", () => {
+	const title = "가나다 a".repeat(30);
+	for (let w = 20; w < 60; w++) {
+		const v = initial();
+		v.page = 1;
+		v.shown.add(unit.id);
+		const line = render(
+			{ ...data, units: [{ ...unit, title }] },
+			v,
+			"P",
+			w,
+			40,
+			"now",
+		)
+			.map(strip)
+			.find((l) => l.startsWith("[ ▸ ] 가"))!;
+		expect(line).toContain("…");
+		expect(fit(line, w - 1)).toBe(line);
+		expect(fit(line, w - 2)).not.toBe(line);
+	}
+});
+
 it("does not move the view when Work outside of it changes", () => {
 	const make = (id: string, n: number) =>
 		({
@@ -892,7 +969,7 @@ it("does not move the view when Work outside of it changes", () => {
 	const draw = (units: Unit[]) =>
 		render({ ...data, units }, v, "P", 92, 24, "now")
 			.map(strip)
-			.filter((l) => /\] [ab]\d+ /.test(l));
+			.filter((l) => /▸ [ab]\d+ /.test(l));
 	const v = initial();
 	v.page = 1;
 	v.opened.add("b");
@@ -901,13 +978,13 @@ it("does not move the view when Work outside of it changes", () => {
 	v.unit = "b";
 	v.treeScroll = 20;
 	const above = draw([make("a", 60), make("b", 60)]);
-	expect(above[0]).toContain("] a");
+	expect(above[0]).toContain("▸ a");
 	expect(draw([make("a", 63), make("b", 60)])).toEqual(above);
 	// The selected Work is above the view.
 	v.unit = "a";
 	v.treeScroll = 90;
 	const below = draw([make("a", 63), make("b", 60)]);
-	expect(below[0]).toContain("] b");
+	expect(below[0]).toContain("▸ b");
 	expect(draw([make("a", 66), make("b", 60)])).toEqual(below);
 });
 
