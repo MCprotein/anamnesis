@@ -407,8 +407,13 @@ function judge(now: number, last?: Turn, job?: Job, own = true): Status {
 	if (seen === undefined || (!turn?.open && !process)) return unknown;
 	if (quiet < working)
 		return { name: process === false ? "작업중 추정" : "작업중" };
-	// The parent job ended and its subagent wrote nothing after that.
-	const left = !own && ended !== undefined && seen <= ended + slack;
+	// The job of this subagent ended, or a later job resumed the thread. The
+	// process of the later job says nothing about it.
+	const left =
+		!own &&
+		(running(job)
+			? seen < (job!.start ?? 0)
+			: ended !== undefined && seen <= ended + slack);
 	if (process === false || left || (!process && !turn?.tool)) return unknown;
 	// A stopped process also leaves an open tool. A long tool looks the same.
 	if (!process && quiet >= guess) return { ...unknown, keep: threadWindow };

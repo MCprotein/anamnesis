@@ -421,6 +421,44 @@ it.skipIf(!sqlite)(
 	},
 );
 
+it.skipIf(!sqlite)("does not revive a subagent of an earlier job", async () => {
+	const tool = (seconds: number) => [
+		event("task_started", seconds + 60),
+		call(seconds),
+	];
+	db([
+		{ id: "again", cwd: "/work/other", seen: 5, lines: tool(5) },
+		{ id: "kid1", parent: "again", name: "cut", seen: 1200, lines: tool(1200) },
+		{ id: "kid2", parent: "again", name: "new", seen: 100, lines: tool(100) },
+	]);
+	job("task-first0", {
+		threadId: "again",
+		pid: null,
+		status: "cancelled",
+		startedAt: ago(1500),
+		completedAt: ago(1200),
+	});
+	const records = await codexRecords(claude, home, now);
+	// The process of the tests is too young to be the process of this job.
+	records.jobs.push({
+		id: "task-second",
+		session: "mine",
+		thread: "again",
+		status: "running",
+		review: false,
+		pid: process.pid,
+		start: now - 120000,
+		cwd: "/work/other",
+	});
+	const a = codexActivity(records, [root], ["mine"], now);
+	expect(names(a.groups)).toEqual([
+		"[작업중] Codex · 플러그인 작업 second",
+		"└ [작업중] Codex · new",
+		"└ [상태 미확인] Codex · cut",
+	]);
+	expect(a).toMatchObject({ live: 3, unknown: 1 });
+});
+
 it.skipIf(!sqlite)("reads a database of an older Codex release", async () => {
 	db([{ id: "aaaaaa", lines: [event("task_started", 5)] }]);
 	const file = path.join(home, "shared db", "state_5.sqlite");
