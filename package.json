@@ -41,6 +41,7 @@
     "fragments",
     "capabilities",
     "docs",
+    "!docs/references",
     "rulebook.md",
     "README.md",
     "LICENSE",

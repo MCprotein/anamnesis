@@ -36,6 +36,9 @@ Thumbs.db
 **/.anamnesis/work-inputs/
 **/.anamnesis/work-prompt-stage/
 
+# Local-only reference material (not cleared for redistribution)
+docs/references/
+
 # Lock files - prefer npm for v0.1
 yarn.lock
 pnpm-lock.yaml

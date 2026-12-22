@@ -12,6 +12,10 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+### Fixed
+
+- Exclude local-only reference material under `docs/references/` from the npm package and git.
+
 ## [1.36.1] — 2026-12-21
 
 ### Changed
