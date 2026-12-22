@@ -340,7 +340,9 @@ function activity(rows: Row[], now: number, split: boolean): ClaudeActivity {
 
 export function claudeUsage(
 	home = claudeConfigDir(process.env),
-	maxBytes = 256 * 1024 * 1024,
+	// The part before a cut is never read again, and it can hold the end of a
+	// teammate. So the first read must reach the whole window.
+	maxBytes = 4 * 1024 ** 3,
 	commands = false,
 ) {
 	const buf = Buffer.allocUnsafe(chunkBytes);

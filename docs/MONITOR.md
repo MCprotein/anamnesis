@@ -69,8 +69,8 @@ The monitor reads transcripts changed in the last hour under
 subagent transcripts. For a session that is still running, the limit is six
 hours, so idle teammates and long shells stay visible. A shell that started
 more than six hours ago is not shown, even if it still runs. The first read
-starts near the end of each file, then only new complete lines are read, up
-to 256 MiB per refresh. A partial
+goes back to the start of that window, then only new complete lines are read,
+up to 4 GiB per refresh. The search for the start of the window counts too. A partial
 indicator flags unfinished or unreadable input. Profiles that link to the
 same `projects` folder share one total.
 
@@ -85,8 +85,8 @@ Each response is counted once, even when a resumed or forked session copies
 it. The numbers do not predict subscription charges, and Claude quota is not
 shown.
 
-The monitor prioritizes project folders for the 256 MiB scan. `--once` reads
-one time only, so its limit is 4 GiB. Only the
+The monitor reads the project folders first. The part before a cut is not read
+later, so a scan over the limit can miss the end of a teammate. Only the
 transcript working directory determines project membership. Agent rows use
 a separate bounded read of the first and last 256 KiB and the metadata file.
 Unchanged transcripts are cached by inode and size. Each section lists all
