@@ -78,11 +78,25 @@ const litDot = paint(lit, dot);
 export function blinks(line: string) {
 	return line.includes(litDot);
 }
+export type Pulse = "lit" | "dim" | "late";
+// Three missed updates. After that a blink would show work that nobody checked.
+const lateAfter = 15000;
+export function pulse(state: Pulse, age: number, available = true): Pulse {
+	if (age > lateAfter || !available) return "late";
+	return state === "lit" ? "dim" : "lit";
+}
 // Late data is no proof of work, so the dot stays amber.
-export function phase(line: string, state: "lit" | "dim" | "late") {
+export function phase(line: string, state: Pulse) {
 	return state === "lit"
 		? line
 		: line.replaceAll(litDot, paint(state === "dim" ? dim : amber, dot));
+}
+export function blinkRows(lines: string[], state: Pulse) {
+	return lines
+		.map((s, i) =>
+			blinks(s) ? `\x1b[${i + 1};1H` + phase(s, state) + "\x1b[K" : "",
+		)
+		.join("");
 }
 type Span = [number, string, boolean?];
 function row(w: number, ...parts: Span[]) {
@@ -453,7 +467,7 @@ function group(
 					: /idle|관측 없음/.test(raw)
 						? amber
 						: /live|busy|시작 관측|작업 중 추정|running|진행 중/.test(raw)
-							? green
+							? blue
 							: muted);
 		const mark =
 			c === muted && /^\[세션 미확인\]|→ 미확인|(종료|상태) 미확인/.test(raw)

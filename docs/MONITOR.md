@@ -85,11 +85,12 @@ Each response is counted once, even when a resumed or forked session copies
 it. The numbers do not predict subscription charges, and Claude quota is not
 shown.
 
-The monitor prioritizes project folders for the 256 MiB scan. Only the
+The monitor prioritizes project folders for the 256 MiB scan. `--once` reads
+one time only, so its limit is 4 GiB. Only the
 transcript working directory determines project membership. Agent rows use
 a separate bounded read of the first and last 256 KiB and the metadata file.
 Unchanged transcripts are cached by inode and size. Each section lists all
-live rows by start time, then the five latest endings. Counts include hidden
+working rows before waiting ones, each by start time, then the five latest endings. Counts include hidden
 endings. Times are KST with elapsed duration. The overview shortens long
 rows. The activity tab (3) wraps them, so the whole text is visible.
 
@@ -105,7 +106,8 @@ A green dot that blinks marks a row that works now: `작업중`, or an Orca agen
 with the state `working`. A completed row has a gray dot. A hollow
 gray dot means that the state or the end is not known. The dots of working
 rows turn amber and stop when no update succeeded for 15 seconds or when the
-Claude Code records cannot be read. The blink shows the recorded state. It does
+Claude Code records cannot be read. A blue dot means that something started or
+is connected, without proof that it works now. The blink shows the recorded state. It does
 not measure the output of a process.
 
 | State | Meaning |

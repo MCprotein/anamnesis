@@ -3,12 +3,14 @@ import { expect, it } from "vitest";
 import { plain, type Snapshot, type Unit } from "../commands/monitor.js";
 import { terminalInput } from "../dispatch/monitor.js";
 import {
+	blinkRows,
 	blinks,
 	click,
 	fit,
 	initial,
 	navigate,
 	phase,
+	pulse,
 	render,
 } from "./monitor_view.js";
 
@@ -907,4 +909,18 @@ it("does not move the view when Work outside of it changes", () => {
 	const below = draw([make("a", 63), make("b", 60)]);
 	expect(below[0]).toContain("] b");
 	expect(draw([make("a", 66), make("b", 60)])).toEqual(below);
+});
+
+it("alternates the pulse and stops it when the data is late", () => {
+	expect(pulse("lit", 0)).toBe("dim");
+	expect(pulse("dim", 15000)).toBe("lit");
+	expect(pulse("lit", 15001)).toBe("late");
+	expect(pulse("late", 15001)).toBe("late");
+	expect(pulse("late", 0)).toBe("lit");
+	expect(pulse("lit", 0, false)).toBe("late");
+	const lit = "\x1b[38;5;46m● \x1b[0mbusy";
+	expect(blinkRows(["title", lit, "old"], "dim")).toBe(
+		"\x1b[2;1H\x1b[38;5;22m● \x1b[0mbusy\x1b[K",
+	);
+	expect(blinkRows(["title"], "dim")).toBe("");
 });

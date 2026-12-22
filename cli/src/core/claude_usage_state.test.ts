@@ -496,6 +496,19 @@ it("ends the shells of a teammate that was stopped or left", async () => {
 	// The stop ends the first shell. The teammate then starts another one.
 	owner("a2", "again", [shellLine("again-1", 40), shellLine("again-2", 5)], 5);
 	owner("a3", "left", [shellLine("left-1", 40), leave], 20);
+	const message = line(8, { content: "go on" }, { type: "user" });
+	const refused = line(
+		19,
+		{ content: [{ type: "tool_result", tool_use_id: "bye", is_error: true }] },
+		{ type: "user" },
+	);
+	owner(
+		"a6",
+		"back",
+		[shellLine("back-1", 40), leave, message, shellLine("back-2", 5)],
+		5,
+	);
+	owner("a7", "refused", [shellLine("deny-1", 40), leave, refused], 19);
 	owner("a4", "idle", [shellLine("idle-1", 40), line(30, done)], 30);
 	put(
 		"s1.jsonl",
@@ -506,11 +519,14 @@ it("ends the shells of a teammate that was stopped or left", async () => {
 	agent("dead/subagents/agent-a5", [shellLine("dead-1", 40)], mate("dead"), 30);
 	const { shells } = await read();
 	expect(states(shells.live)).toEqual([
+		"[작업중] 셸 back-2",
+		"[작업중] 셸 deny-1",
 		"[작업중] 셸 gain-2",
 		"[작업중] 셸 idle-1",
 	]);
 	expect(states(shells.ended)).toEqual([
 		"[세션 종료] 셸 dead-1",
+		"[종료 추정] 셸 back-1",
 		"[종료 추정] 셸 gain-1",
 		"[종료 추정] 셸 left-1",
 		"[종료 추정] 셸 pped-1",

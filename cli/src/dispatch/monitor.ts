@@ -10,11 +10,13 @@ import { claudeUsage } from "../core/claude_usage.js";
 import { codexUsage } from "../core/codex_usage.js";
 import { folder } from "../core/monitor_events.js";
 import {
-	blinks,
+	blinkRows,
 	click,
 	initial,
 	navigate,
+	type Pulse,
 	phase,
+	pulse,
 	render,
 } from "../report/monitor_view.js";
 
@@ -77,8 +79,6 @@ export function terminalInput(
 }
 // A plain report reads once, so it cannot continue a cut read later.
 const onceBytes = 4 * 1024 ** 3;
-// Three missed updates. After that a blink would show work that nobody checked.
-const lateAfter = 15000;
 export async function runMonitor({ flags }: ParsedArgs) {
 	if (flags["codex-hooks"]) {
 		console.log(JSON.stringify(hookConfig(), null, 2));
@@ -108,14 +108,14 @@ export async function runMonitor({ flags }: ParsedArgs) {
 		updated = 0,
 		drawn: string[] = [],
 		size = "",
-		state: "lit" | "dim" | "late" = "lit";
-	const late = () =>
-		Date.now() - updated > lateAfter || data?.claude?.available === false;
+		state: Pulse = "lit";
+	const next = (from: Pulse) =>
+		pulse(from, Date.now() - updated, data?.claude?.available);
 	const screen = () => out.columns + "x" + out.rows;
 	function draw() {
 		if (closed) return;
-		if (late()) state = "late";
-		else if (state === "late") state = "lit";
+		// Keep the phase, unless the data became late or fresh again.
+		if (next(state) === "late" || state === "late") state = next("dim");
 		drawn = data
 			? render(data, view, path.basename(root), out.columns, out.rows, time)
 			: [time];
@@ -129,14 +129,10 @@ export async function runMonitor({ flags }: ParsedArgs) {
 	// Write only the rows with a running dot. A resize draws all rows itself.
 	function blink() {
 		if (closed || out.writableNeedDrain || size !== screen()) return;
-		const next = late() ? "late" : state === "lit" ? "dim" : "lit";
-		if (next === state) return;
-		state = next;
-		const text = drawn
-			.map((s, i) =>
-				blinks(s) ? `\x1b[${i + 1};1H` + phase(s, state) + "\x1b[K" : "",
-			)
-			.join("");
+		const to = next(state);
+		if (to === state) return;
+		state = to;
+		const text = blinkRows(drawn, state);
 		if (text) out.write(text);
 	}
 	const watched = new Set<string>();
