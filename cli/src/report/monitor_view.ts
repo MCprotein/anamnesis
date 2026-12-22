@@ -18,7 +18,12 @@ const cyan = 80,
 	blue = 75,
 	yellow = 3,
 	muted = 249,
-	white = 254;
+	white = 254,
+	// Only a running row uses these. The dot changes between them.
+	lit = 46,
+	dim = 22,
+	// The dot of a completed row. Its text stays white.
+	done = 245;
 const labels: Record<string, [string, number]> = {
 	verified: ["검증됨", green],
 	implemented_unverified: ["검증 대기", 6],
@@ -64,6 +69,34 @@ export function fit(s: string, w: number) {
 }
 function paint(n: number, s: string, bold = false) {
 	return "\x1b[" + (bold ? "1;" : "") + "38;5;" + n + "m" + s + "\x1b[0m";
+}
+const dot = "● ";
+// The state or the end is not known. A row with another known state keeps its dot.
+const hollow = "○ ";
+const litDot = paint(lit, dot);
+// The screen changes only the rows with a running dot, so a blink costs little.
+export function blinks(line: string) {
+	return line.includes(litDot);
+}
+export type Pulse = "lit" | "dim" | "late";
+// Three missed updates. After that a blink would show work that nobody checked.
+const lateAfter = 15000;
+export function pulse(state: Pulse, age: number, available = true): Pulse {
+	if (age > lateAfter || !available) return "late";
+	return state === "lit" ? "dim" : "lit";
+}
+// Late data is no proof of work, so the dot stays amber.
+export function phase(line: string, state: Pulse) {
+	return state === "lit"
+		? line
+		: line.replaceAll(litDot, paint(state === "dim" ? dim : amber, dot));
+}
+export function blinkRows(lines: string[], state: Pulse) {
+	return lines
+		.map((s, i) =>
+			blinks(s) ? `\x1b[${i + 1};1H` + phase(s, state) + "\x1b[K" : "",
+		)
+		.join("");
 }
 type Span = [number, string, boolean?];
 function row(w: number, ...parts: Span[]) {
@@ -380,13 +413,13 @@ export function click(
 	} else navigate(v, data, hit.key, h);
 }
 const stateColors = new Map([
-	["[작업중]", yellow],
+	["[작업중]", lit],
 	["[작업중 추정]", yellow],
 	["[대기]", cyan],
-	["[완료]", green],
+	["[완료]", done],
 	["[실패]", red],
 	["[중지]", amber],
-	["[세션 미확인]", amber],
+	["[세션 미확인]", muted],
 	["[세션 종료]", amber],
 	["[종료 추정]", amber],
 ]);
@@ -429,11 +462,17 @@ function group(
 			stateColors.get(raw.match(/^\[[^\]]+\]/)?.[0] ?? "") ??
 			(/오류|불가|failed/.test(raw)
 				? red
-				: /종료 미확인|상태 미확인|idle|관측 없음/.test(raw)
-					? amber
-					: /live|busy|시작 관측|작업 중 추정|running|진행 중/.test(raw)
-						? green
-						: muted);
+				: / → 진행 중 · [^·]+ · [^·]+ · working( ·|$)/.test(raw)
+					? lit
+					: /idle|관측 없음/.test(raw)
+						? amber
+						: /live|busy|시작 관측|작업 중 추정|running|진행 중/.test(raw)
+							? blue
+							: muted);
+		const mark =
+			c === muted && /^\[세션 미확인\]|→ 미확인|(종료|상태) 미확인/.test(raw)
+				? hollow
+				: dot;
 		const space = Math.max(0, w - 6);
 		const [name = "", detail, command] = raw.split("\n");
 		if (limit !== Infinity || !space) {
@@ -445,7 +484,7 @@ function group(
 			const part = size(text) > space ? fit(text, space - 1) + "…" : text;
 			add(
 				[
-					[c, "● "],
+					[c, mark],
 					[c === muted ? muted : white, part],
 				],
 				size(part) + 2,
@@ -455,7 +494,7 @@ function group(
 		for (const [i, part] of wrap(space, name).entries())
 			add(
 				[
-					[c, i ? "  " : "● "],
+					[c, i ? "  " : mark],
 					[c === muted ? muted : white, part, !!detail],
 				],
 				size(part) + 2,

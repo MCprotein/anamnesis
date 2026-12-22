@@ -9,7 +9,16 @@ import { claudeConfigDir } from "../core/checkpoint_transcript_locate.js";
 import { claudeUsage } from "../core/claude_usage.js";
 import { codexUsage } from "../core/codex_usage.js";
 import { folder } from "../core/monitor_events.js";
-import { click, initial, navigate, render } from "../report/monitor_view.js";
+import {
+	blinkRows,
+	click,
+	initial,
+	navigate,
+	type Pulse,
+	phase,
+	pulse,
+	render,
+} from "../report/monitor_view.js";
 
 export { fit } from "../report/monitor_view.js";
 export function hookConfig() {
@@ -68,6 +77,8 @@ export function terminalInput(
 		},
 	};
 }
+// A plain report reads once, so it cannot continue a cut read later.
+const onceBytes = 4 * 1024 ** 3;
 export async function runMonitor({ flags }: ParsedArgs) {
 	if (flags["codex-hooks"]) {
 		console.log(JSON.stringify(hookConfig(), null, 2));
@@ -82,7 +93,7 @@ export async function runMonitor({ flags }: ParsedArgs) {
 	const claude =
 		flags["no-claude-usage"] !== true &&
 		fs.existsSync(path.join(claudeConfigDir(process.env), "projects"))
-			? claudeUsage(undefined, undefined, !once)
+			? claudeUsage(undefined, once ? onceBytes : undefined, !once)
 			: undefined;
 	if (once) {
 		console.log(plain(await snapshot(root, cache, usage, undefined, claude)));
@@ -93,13 +104,36 @@ export async function runMonitor({ flags }: ParsedArgs) {
 		busy = false,
 		pending = false;
 	let data: Snapshot | undefined,
-		time = "불러오는 중…";
+		time = "불러오는 중…",
+		updated = 0,
+		drawn: string[] = [],
+		size = "",
+		state: Pulse = "lit";
+	const next = (from: Pulse) =>
+		pulse(from, Date.now() - updated, data?.claude?.available);
+	const screen = () => out.columns + "x" + out.rows;
 	function draw() {
 		if (closed) return;
-		const rows = data
+		// Keep the phase, unless the data became late or fresh again.
+		if (next(state) === "late" || state === "late") state = next("dim");
+		drawn = data
 			? render(data, view, path.basename(root), out.columns, out.rows, time)
 			: [time];
-		out.write("\x1b[H" + rows.map((s) => s + "\x1b[K").join("\r\n") + "\x1b[J");
+		size = screen();
+		out.write(
+			"\x1b[H" +
+				drawn.map((s) => phase(s, state) + "\x1b[K").join("\r\n") +
+				"\x1b[J",
+		);
+	}
+	// Write only the rows with a running dot. A resize draws all rows itself.
+	function blink() {
+		if (closed || out.writableNeedDrain || size !== screen()) return;
+		const to = next(state);
+		if (to === state) return;
+		state = to;
+		const text = blinkRows(drawn, state);
+		if (text) out.write(text);
 	}
 	const watched = new Set<string>();
 	const changed = () => {
@@ -128,6 +162,7 @@ export async function runMonitor({ flags }: ParsedArgs) {
 		try {
 			data = await snapshot(root, cache, usage, watchRoots, claude);
 			time = new Date().toTimeString().slice(0, 8);
+			updated = Date.now();
 		} catch {
 			time = "갱신 실패";
 		}
@@ -140,11 +175,13 @@ export async function runMonitor({ flags }: ParsedArgs) {
 	}
 	return new Promise<number>((resolve) => {
 		const timer = setInterval(() => void update(), 5000);
+		const blinking = setInterval(blink, 500);
 		function finish() {
 			watchRoots([]);
 			if (closed) return;
 			closed = true;
 			clearInterval(timer);
+			clearInterval(blinking);
 			input.setRawMode(false);
 			input.pause();
 			input.off("data", parser.feed);

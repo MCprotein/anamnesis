@@ -285,7 +285,9 @@ function activity(rows: Row[], now: number, split: boolean): ClaudeActivity {
 				: 1
 			: b.finish
 				? -1
-				: (a.start ?? a.seen) - (b.start ?? b.seen),
+				: // The overview has few rows, so show the working ones first.
+					Number(!!a.waiting) - Number(!!b.waiting) ||
+					(a.start ?? a.seen) - (b.start ?? b.seen),
 	)) {
 		const end = r.finish?.end;
 		if (r.finish && result.ended.length >= 5) continue;
@@ -363,6 +365,9 @@ export function claudeUsage(
 	const processStarts = new Map<string, number>();
 	// A teammate is stopped by name, and its transcript does not record the stop.
 	const stops: { session: string; name: string; at: number }[] = [];
+	// When a teammate last accepted a shutdown. A later message can resume it,
+	// but the shells of its earlier process stay ended.
+	const accepted = new Map<string, { call: string; at: number }>();
 	let budget = 0;
 	function finish(id: string, end: number, status: string) {
 		const shell = shells.get(id);
@@ -382,7 +387,8 @@ export function claudeUsage(
 			!line.includes('"backgroundTaskId"') &&
 			!line.includes("<task-notification>") &&
 			!line.includes('"task_id"') &&
-			!line.includes('"async_launched"')
+			!line.includes('"async_launched"') &&
+			!(accepted.has(source.file) && line.includes('"is_error":true'))
 		)
 			return;
 		const r = object(JSON.parse(line.toString("utf8")));
@@ -396,6 +402,12 @@ export function claudeUsage(
 				for (const block of m.content) {
 					const input = object(block?.input);
 					const command = input?.command ?? object(input?.ws)?.url;
+					if (
+						block?.name === "SendMessage" &&
+						Number.isFinite(at) &&
+						acceptsShutdown(input?.message)
+					)
+						accepted.set(source.file, { call: block.id, at });
 					if (
 						block?.type === "tool_use" &&
 						typeof block.id === "string" &&
@@ -447,6 +459,12 @@ export function claudeUsage(
 			background.add(result.agentId);
 		if (r.type === "user" && Number.isFinite(at)) {
 			const content = object(r.message)?.content;
+			const reply = accepted.get(source.file)?.call;
+			if (
+				Array.isArray(content) &&
+				content.some((b) => b?.tool_use_id === reply && b?.is_error === true)
+			)
+				accepted.delete(source.file);
 			const call = Array.isArray(content)
 				? content.map((b) => calls.get(b?.tool_use_id)).find(Boolean)
 				: undefined;
@@ -883,6 +901,7 @@ export function claudeUsage(
 			} catch {
 				partial = true;
 			}
+		const stopped = new Map<string, number>();
 		for (const stop of stops) {
 			const row = team
 				.filter(
@@ -892,6 +911,8 @@ export function claudeUsage(
 						(r.start ?? r.last) <= stop.at,
 				)
 				.sort((a, b) => b.last - a.last)[0];
+			if (row)
+				stopped.set(row.file, Math.max(stop.at, stopped.get(row.file) ?? 0));
 			// A line after the stop means that the teammate works again.
 			if (row && row.last <= stop.at)
 				row.finish = { end: stop.at, status: "중지" };
@@ -940,6 +961,14 @@ export function claudeUsage(
 					row.finish = { end: limit, status: estimated };
 				if (!row.finish && s.start < started(s.session))
 					row.finish = { end: started(s.session), status: "세션 종료" };
+				// The shells of a teammate end with it, and no line records that. It
+				// can be resumed, so do not keep this end as a recorded one.
+				const gone = Math.max(
+					stopped.get(s.file) ?? 0,
+					accepted.get(s.file)?.at ?? 0,
+				);
+				if (!row.finish && gone >= s.start)
+					row.finish = { end: gone, status: estimated };
 				// A running session reports the end of a shell. A dead one cannot.
 				if (row.session === "live") row.seen = now;
 				if (row.session === "ended")
@@ -949,6 +978,8 @@ export function claudeUsage(
 		for (const file of cursors.keys())
 			if (!seen.has(file)) cursors.delete(file);
 		for (const [id, m] of messages) if (m.at <= since) messages.delete(id);
+		for (const file of accepted.keys())
+			if (!seen.has(file)) accepted.delete(file);
 		for (const file of tails.keys())
 			if (!seen.has(file)) {
 				tails.delete(file);

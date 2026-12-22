@@ -85,11 +85,12 @@ Each response is counted once, even when a resumed or forked session copies
 it. The numbers do not predict subscription charges, and Claude quota is not
 shown.
 
-The monitor prioritizes project folders for the 256 MiB scan. Only the
+The monitor prioritizes project folders for the 256 MiB scan. `--once` reads
+one time only, so its limit is 4 GiB. Only the
 transcript working directory determines project membership. Agent rows use
 a separate bounded read of the first and last 256 KiB and the metadata file.
 Unchanged transcripts are cached by inode and size. Each section lists all
-live rows by start time, then the five latest endings. Counts include hidden
+working rows before waiting ones, each by start time, then the five latest endings. Counts include hidden
 endings. Times are KST with elapsed duration. The overview shortens long
 rows. The activity tab (3) wraps them, so the whole text is visible.
 
@@ -101,13 +102,21 @@ assistant `end_turn` means waiting for a teammate and completed for other
 agents. A teammate that accepted a shutdown request is completed. A later
 message starts another turn.
 
+A green dot that blinks marks a row that works now: `작업중`, or an Orca agent
+with the state `working`. A completed row has a gray dot. A hollow
+gray dot means that the state or the end is not known. The dots of working
+rows turn amber and stop when no update succeeded for 15 seconds or when the
+Claude Code records cannot be read. A blue dot means that something started or
+is connected, without proof that it works now. The blink shows the recorded state. It does
+not measure the output of a process.
+
 | State | Meaning |
 | --- | --- |
 | `작업중` | Written to within 90 seconds, or a tool call is still open in a running session. The row then shows the tool and its duration. |
 | `작업중 추정` | No write for 90 seconds and no other sign. The row shows the age of the last write. |
 | `대기` | A teammate finished its turn and waits for a message. `마지막 턴 실패` or `마지막 턴 중지` shows that an API error or an interruption ended that turn. |
 | `완료`, `실패`, `중지` | A recorded end. An API error counts as a failure, an interruption or `TaskStop` as a stop. |
-| `종료 추정` | A Monitor passed its timeout, or the agent that owned the shell ended its turn. |
+| `종료 추정` | A Monitor passed its timeout, the agent that owned the shell ended its turn, or the teammate that started the shell was stopped or left. |
 | `세션 종료` | The process of the session is gone and no end was recorded. This includes work from before a session was resumed in a new process. Its shells then end at the start of the new process. If the monitor starts after that process also ended and left the registry, such work can show another state, such as `세션 미확인`. |
 | `세션 미확인` | No write for 90 seconds, and the session is not in the registry of this profile. |
 
