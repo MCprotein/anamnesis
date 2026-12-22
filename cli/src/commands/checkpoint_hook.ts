@@ -40,7 +40,7 @@ import {
 	type WorkStateRoot,
 } from "../core/work_storage.js";
 import { sha256 } from "../util/hash.js";
-import { checkpointStatsBlock, overBudget } from "./checkpoint_stats_block.js";
+import { checkpointStatsBlock } from "./checkpoint_stats_block.js";
 import { workLocations } from "./work_command_input.js";
 import {
 	deriveWorkHookCursorId,
@@ -78,7 +78,6 @@ export type CheckpointStopDecision =
 
 export const CheckpointStopReason = {
 	Blocked: "blocked",
-	InputBudget: "input_budget",
 	InvalidPayload: "invalid_payload",
 	StopHookActive: "stop_hook_active",
 	EndsWithQuestion: "ends_with_question",
@@ -205,7 +204,7 @@ function evaluateBatchCheckpoint(
 			});
 			return { status: CheckpointBatchStatus.NotDue, context: null };
 		}
-		const measured = statsBlock(input, session, payload, now);
+		const stats = statsBlock(input, session, payload, now);
 		const next = recordCheckpoint(current, {
 			now,
 			prompt_hash: sha256(policy.prompt),
@@ -216,8 +215,6 @@ function evaluateBatchCheckpoint(
 			next_probe_at: addMs(now, intervalMs),
 		});
 		prunePending(session, now, intervalMs);
-		if (measured.limited)
-			return { status: CheckpointBatchStatus.Injected, context: measured.text };
 		if (turn && policy.stop_continue) {
 			try {
 				writeBriefingPending(session.state.state_root, session.key, {
@@ -234,7 +231,7 @@ function evaluateBatchCheckpoint(
 		}
 		return {
 			status: CheckpointBatchStatus.Injected,
-			context: renderCheckpointContext(policy, measured.text),
+			context: renderCheckpointContext(policy, stats),
 		};
 	} catch {
 		return unavailable;
@@ -287,8 +284,7 @@ export function handleCheckpointStop(
 			return allow(CheckpointStopReason.AlreadyBlockedThisTurn);
 		}
 		if (reportHold) {
-			const measured = statsBlock(input, session, payload, now);
-			if (measured.limited) return allow(CheckpointStopReason.InputBudget);
+			const stats = statsBlock(input, session, payload, now);
 			writeState(session, {
 				...current,
 				last_block_turn: turnKey,
@@ -301,8 +297,8 @@ export function handleCheckpointStop(
 				reason: reportHold,
 				block_reason:
 					reportHold === CheckpointStopReason.BriefingMissing
-						? renderBriefingReason(policy, sessionId, measured.text)
-						: renderEvidenceReason(policy, sessionId, measured.text),
+						? renderBriefingReason(policy, sessionId, stats)
+						: renderEvidenceReason(policy, sessionId, stats),
 			};
 		}
 		const ledgerHead = projection?.ledger_head ?? null;
@@ -332,8 +328,7 @@ export function handleCheckpointStop(
 					: CheckpointStopReason.WithinInterval,
 			);
 		}
-		const measured = statsBlock(input, session, payload, now, !rearm);
-		if (measured.limited) return allow(CheckpointStopReason.InputBudget);
+		const stats = rearm ? null : statsBlock(input, session, payload, now);
 		const next = recordStopBlock(current, {
 			now,
 			progress,
@@ -359,7 +354,7 @@ export function handleCheckpointStop(
 				: CheckpointStopReason.Blocked,
 			block_reason: rearm
 				? renderRearmReason(sessionId)
-				: renderStopReason(policy, sessionId, measured.text),
+				: renderStopReason(policy, sessionId, stats),
 		};
 	} catch {
 		return allow(CheckpointStopReason.Unavailable);
@@ -382,15 +377,9 @@ function statsBlock(
 	session: SessionContext,
 	payload: Record<string, unknown> | null,
 	now: string,
-	persist = true,
-) {
+): string {
 	const env = input.env ?? process.env;
-	let limited = false;
-	const text = checkpointStatsBlock({
-		persist,
-		onStats: (stats) => {
-			limited = overBudget(stats);
-		},
+	return checkpointStatsBlock({
 		state_root: session.state.state_root,
 		key: session.key,
 		session_id: session.sessionId,
@@ -406,7 +395,6 @@ function statsBlock(
 					},
 				}),
 	});
-	return { limited, text };
 }
 
 function markToolUse(session: SessionContext, turn: string): void {
@@ -523,21 +511,24 @@ export function renderStopReason(
 	stats: string | null = null,
 ): string {
 	return [
-		"anamnesis checkpoint (Stop): this stop is held once so you can check the work before you stop.",
+		"anamnesis checkpoint (Stop): this stop is held once so you can check the work and continue it.",
 		CHECKPOINT_RECHECK_LINE,
 		policy.prompt.trimEnd(),
 		...statsLines(stats),
 		CHECKPOINT_ITEMS_LINE,
 		CHECKPOINT_EVIDENCE_LINE,
 		CHECKPOINT_SCOPE_LINE,
-		`Write the report in your final reply to the user. ${BRIEFING_TAG_LINE}`,
-		"If you need the user's answer, leave the question and stop.",
+		`Write the report as visible text to the user. ${BRIEFING_TAG_LINE}`,
+		CHECKPOINT_CONTINUE_LINE,
 		...waitLine(policy, sessionId),
 	].join("\n");
 }
 
+export const CHECKPOINT_CONTINUE_LINE =
+	"Then continue the task if work that you can do now remains. Stop only when you need the user's answer, wait for other work, or have nothing left to do.";
+
 export const CHECKPOINT_REPORT_TOOLS_LINE =
-	"Use tools only to re-check the items of this check. Do not start other new work for this report. If you need the user's answer, put the question at the end.";
+	`Re-check the items with tools and write the report first. ${CHECKPOINT_CONTINUE_LINE} If you need the user's answer, put the question at the end.`;
 
 export function renderBriefingReason(
 	policy: CheckpointPolicy,
@@ -546,7 +537,7 @@ export function renderBriefingReason(
 ): string {
 	return [
 		"anamnesis checkpoint (Stop): your final reply has no checkpoint report for the user.",
-		`Write the report now as your final reply. ${BRIEFING_TAG_LINE}`,
+		`Write the report now as visible text to the user. ${BRIEFING_TAG_LINE}`,
 		CHECKPOINT_RECHECK_LINE,
 		policy.prompt.trimEnd(),
 		...statsLines(stats),
@@ -565,7 +556,7 @@ export function renderEvidenceReason(
 ): string {
 	return [
 		"anamnesis checkpoint (Stop): you wrote the checkpoint report without any tool call after the checkpoint text.",
-		`Re-check each item with tools in this check now, then write the report again as your final reply. ${BRIEFING_TAG_LINE}`,
+		`Re-check each item with tools in this check now, then write the report again as visible text to the user. ${BRIEFING_TAG_LINE}`,
 		CHECKPOINT_RECHECK_LINE,
 		CHECKPOINT_EVIDENCE_LINE,
 		policy.prompt.trimEnd(),
@@ -592,6 +583,7 @@ export function renderRearmReason(sessionId: string | null): string {
 	return [
 		"anamnesis checkpoint (Stop): no wake timer is running.",
 		CHECKPOINT_RECHECK_LINE,
+		"If work that you can do now remains, continue it.",
 		`If you are waiting for other work, run \`${checkpointWaitCommand(sessionId)}\` in the background and stop.`,
 	].join(" ");
 }

@@ -3,7 +3,8 @@
 This page explains the measurements of the opt-in Claude Code checkpoint. The
 [generated report](checkpoint.md) has every table and assumption. These numbers
 were recorded with 1.27.1 to 1.28.5. The simulated sessions do not include the
-[input budget](../../HOOKS.md#checkpoint-input-budget) that 1.29.0 added.
+[input budget](../../HOOKS.md#checkpoint-input-counts) that 1.29.0 added and a later
+release removed.
 
 ## Hook cost and simulated sessions
 
@@ -77,7 +78,7 @@ Limits: real model compliance is not measured in the simulation above (see
 the report evidence check below); whether Claude Code gives a
 wake turn a new `prompt_id` is not confirmed (if not, fewer Stops are held);
 all times come from one machine; the baseline is one private session; the simulated sessions do not include
-the [input budget](../../HOOKS.md#checkpoint-input-budget).
+the [input budget](../../HOOKS.md#checkpoint-input-counts).
 Codex and Cursor are not measured.
 
 Reproduce with `npm run benchmark:checkpoint` (builds the CLI, then runs

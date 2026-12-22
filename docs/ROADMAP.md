@@ -695,7 +695,7 @@ Releases after v1.24 do not have their own roadmap sections. The
 
 | Release | Addition | Guide |
 | --- | --- | --- |
-| 1.29 | Terminal monitor and checkpoint input budget | [Monitor](MONITOR.md), [hooks](HOOKS.md#checkpoint-input-budget) |
+| 1.29 | Terminal monitor and checkpoint input budget | [Monitor](MONITOR.md), [hooks](HOOKS.md#checkpoint-input-counts) |
 | 1.30 | Private user guidance for Claude Code and Codex | [User guide](USER-GUIDE.md#personal-instructions) |
 | 1.32 to 1.35 | Codex Autopilot, Watch and scoped waits | [Autopilot](AUTOPILOT.md) |
 | 1.37 | Claude Code usage in the monitor, Work restore after Claude Code compaction | [Monitor](MONITOR.md), [hooks](HOOKS.md) |
