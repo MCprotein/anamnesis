@@ -279,6 +279,8 @@ describe("foreground Work UserPromptSubmit hook", () => {
 			`${note}\nfix the README`,
 			`${note}\nfix the README\n${note}`,
 			"<task-notification>fix the README</task-notification>",
+			"<task-notification>\n<task-id>a1</task-id>\nfix the README\n</task-notification>",
+			"<task-notification>\nfix <task-id> and <status> parsing\n</task-notification>",
 		];
 		for (const [index, prompt] of classified.entries()) {
 			expect(
@@ -295,6 +297,15 @@ describe("foreground Work UserPromptSubmit hook", () => {
 			status: "not_due",
 			context: null,
 		});
+		// A notification never triggers the hourly refresh of unchanged Work.
+		expect(
+			handleWorkUserPromptSubmit({
+				project_root: root,
+				client: "claude-code",
+				payload: claudePayload("notice", "p4", note),
+				now: "2026-08-14T05:00:00.000Z",
+			}),
+		).toMatchObject({ status: "not_due", context: null });
 	});
 
 	it("preserves every same-turn Codex delivery without treating capture identity as Work authority", () => {
@@ -523,7 +534,7 @@ describe("foreground Work UserPromptSubmit hook", () => {
 		).toMatchObject({ status: "not_due", reason: "policy_off", context: null });
 	});
 
-	it("briefs first resume, dedupes retries, and never repeats unchanged content", () => {
+	it("briefs first resume, dedupes retries, and refreshes unchanged content only hourly", () => {
 		const root = projectRoot();
 		const cursorId = seed(root, "codex", "session-a");
 		const first = handleWorkUserPromptSubmit({
@@ -559,6 +570,17 @@ describe("foreground Work UserPromptSubmit hook", () => {
 				now: "2026-08-13T00:05:00.000Z",
 			}),
 		).toMatchObject({ status: "not_due", context: null });
+		const later = (id: string, now: string) =>
+			handleWorkUserPromptSubmit({
+				project_root: root,
+				client: "codex",
+				payload: codexPayload("session-a", id),
+				now,
+			}).status;
+		// A failed compaction recovery is repaired by one refresh per hour.
+		expect(later("turn-4", "2026-08-13T00:59:59.999Z")).toBe("not_due");
+		expect(later("turn-5", "2026-08-13T01:00:00.000Z")).toBe("briefing_due");
+		expect(later("turn-6", "2026-08-13T01:30:00.000Z")).toBe("not_due");
 		const cursor = readWorkCursor(
 			resolveWorkStateRoot(root).state_root,
 			cursorId,

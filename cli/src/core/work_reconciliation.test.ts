@@ -414,6 +414,32 @@ describe("reconciliation due evaluation", () => {
 		).toMatchObject({ due: false, reasons: [] });
 	});
 
+	it("refreshes unchanged Work only when allowed, open, and old enough", () => {
+		const fingerprint = sha256("same");
+		const input = {
+			policy: frequent,
+			lifecycle: "open" as const,
+			safe_boundary: true,
+			trigger: null,
+			now: "2026-08-13T01:00:00.000Z",
+			last_confirmed_at: "2026-08-13T00:00:00.000Z",
+			meaningful_actions_since_confirmed: 0,
+			current_fingerprint: fingerprint,
+			confirmed_fingerprint: fingerprint,
+			refresh_unchanged_after_ms: 3_600_000,
+		};
+		const due = (extra: Partial<Parameters<typeof evaluateReconciliationDue>[0]>) =>
+			evaluateReconciliationDue({ ...input, ...extra }).due;
+		expect(evaluateReconciliationDue(input)).toMatchObject({
+			due: true,
+			reasons: ["max_silence"],
+		});
+		expect(due({ now: "2026-08-13T00:59:59.999Z" })).toBe(false);
+		expect(due({ refresh_unchanged_after_ms: null })).toBe(false);
+		expect(due({ last_confirmed_at: null })).toBe(false);
+		expect(due({ lifecycle: "completed" })).toBe(false);
+	});
+
 	it("is clock-rollback safe, off is silent, and terminal Works never auto-continue", () => {
 		expect(
 			evaluateReconciliationDue({

@@ -187,19 +187,25 @@ export function renderWorkExecutionPacket(
 }
 
 /**
+ * Compaction recovery is fail-open and may not be installed. A user prompt
+ * therefore restores unchanged Work context after this long without one.
+ */
+const UNCHANGED_BRIEFING_REFRESH_MS = 60 * 60 * 1000;
+
+/**
  * Claude Code submits background task completions through UserPromptSubmit.
  * They carry no user requirement, so there is nothing to classify. Any text
- * outside the single envelope keeps the normal path.
+ * outside the single envelope, or an envelope without the harness layout, keeps
+ * the normal path. The payload has no origin field, so a pasted exact copy of a
+ * notification is also skipped.
  */
 function isClaudeTaskNotification(prompt: string): boolean {
 	const text = prompt.trim();
-	const open = "<task-notification>";
 	const close = "</task-notification>";
 	return (
-		text.startsWith(open) &&
-		text.indexOf(close) === text.length - close.length &&
-		text.includes("<task-id>") &&
-		(text.includes("<status>") || text.includes("<summary>"))
+		/^<task-notification>\n<task-id>[\w-]+<\/task-id>\n/.test(text) &&
+		/\n<(status|summary)>[^\n]+<\/\1>\n/.test(text) &&
+		text.indexOf(close) === text.length - close.length
 	);
 }
 
@@ -374,6 +380,9 @@ export function handleWorkUserPromptSubmit(
 				last_observed_fingerprint:
 					effectiveObservation?.delivery.fingerprint ??
 					reconciliation.confirmed_delivery_fingerprint,
+				refresh_unchanged_after_ms: isNotification
+					? null
+					: UNCHANGED_BRIEFING_REFRESH_MS,
 			});
 			if (!decision.due) {
 				return withCapture(

@@ -350,8 +350,8 @@
       "path": ".anamnesis/codex-native-hooks/work-user-prompt.mjs",
       "fragment_id": "base",
       "fragment_version": 38,
-      "last_applied_hash": "sha256:bcb55c912e1837cc0b387e8d874a6e930bf5213c6d2bdaf372d83833b7a80d1a",
-      "current_user_hash": "sha256:bcb55c912e1837cc0b387e8d874a6e930bf5213c6d2bdaf372d83833b7a80d1a"
+      "last_applied_hash": "sha256:f9e1fdb7b4a0a71b21e4c195066126fdb748b5043afce902e7b18ca2b16cc822",
+      "current_user_hash": "sha256:f9e1fdb7b4a0a71b21e4c195066126fdb748b5043afce902e7b18ca2b16cc822"
     },
     {
       "path": ".claude/hooks/work-post-tool-batch.mjs",
@@ -364,8 +364,8 @@
       "path": ".anamnesis/codex-native-hooks/work-post-tool-use.mjs",
       "fragment_id": "base",
       "fragment_version": 38,
-      "last_applied_hash": "sha256:5d0aa69c94561581d08151a4c04637823e5729249e84459274049a6b9d83391d",
-      "current_user_hash": "sha256:5d0aa69c94561581d08151a4c04637823e5729249e84459274049a6b9d83391d"
+      "last_applied_hash": "sha256:cd09e68d6e7980df46ca03c29eac7215da9e73f5762de8de4432e7b2f54c81fe",
+      "current_user_hash": "sha256:cd09e68d6e7980df46ca03c29eac7215da9e73f5762de8de4432e7b2f54c81fe"
     },
     {
       "path": ".anamnesis/codex-instructions/file-AGENTS.md/codex-hook-inject-ontology.md",
@@ -406,8 +406,8 @@
       "path": ".anamnesis/codex-instructions/file-AGENTS.md/codex-hook-work-post-tool-use.md",
       "fragment_id": "base",
       "fragment_version": 38,
-      "last_applied_hash": "sha256:ec8b065c9849ad1cf446b025400f899441e60e87ff661cb621b7adda3a5d627a",
-      "current_user_hash": "sha256:ec8b065c9849ad1cf446b025400f899441e60e87ff661cb621b7adda3a5d627a"
+      "last_applied_hash": "sha256:4f23552103ca828f4d68eaae4ea345f126cf0823bc6820dab8ff7040f7704082",
+      "current_user_hash": "sha256:4f23552103ca828f4d68eaae4ea345f126cf0823bc6820dab8ff7040f7704082"
     },
     {
       "path": ".anamnesis/codex-instructions/file-AGENTS.md/codex-cmd-handoff-prepare.md",
