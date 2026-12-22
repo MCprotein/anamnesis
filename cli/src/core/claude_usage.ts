@@ -126,6 +126,17 @@ const folderOf = (text: string): string | undefined => {
 	const cwd = text.match(/[^\\]"cwd"\s*:\s*("(?:[^"\\]|\\.)*")/)?.[1];
 	return cwd && JSON.parse(cwd);
 };
+const encode = (folder: string) => folder.replace(/[^a-zA-Z0-9]/g, "-");
+// Claude Code names the transcript folder of a main session after its first
+// folder. The name does not tell "-" from "/", so take the folder from a line.
+const homeOf = (text: string, name: string): string | undefined => {
+	for (const m of text.matchAll(/[^\\]"cwd"\s*:\s*("(?:[^"\\]|\\.)*")/g))
+		try {
+			const cwd = JSON.parse(m[1]!);
+			if (encode(cwd) === name) return cwd;
+		} catch {}
+	return undefined;
+};
 const count = (value: unknown) =>
 	typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
 
@@ -154,6 +165,7 @@ function sessionStates(folders: string[], known: Map<string, number>) {
 	const states = new Map<string, SessionState>();
 	const starts = new Map<string, number>();
 	const running = new Map<string, { cwd?: string; status?: unknown }>();
+	const folderNames = new Map<string, string>();
 	for (const folder of new Set(folders)) {
 		let names: string[] = [];
 		try {
@@ -176,6 +188,11 @@ function sessionStates(folders: string[], known: Map<string, number>) {
 				}
 				if (live || !states.has(r.sessionId))
 					states.set(r.sessionId, live ? "live" : "ended");
+				if (
+					typeof r.cwd === "string" &&
+					(live || !folderNames.has(r.sessionId))
+				)
+					folderNames.set(r.sessionId, r.cwd);
 				if (live) {
 					starts.set(
 						r.sessionId,
@@ -197,6 +214,7 @@ function sessionStates(folders: string[], known: Map<string, number>) {
 		// It stays gone after the new process ends and removes its entry.
 		started: (session: string) => known.get(session) ?? 0,
 		running,
+		registered: (session: string) => folderNames.get(session),
 	};
 }
 
@@ -240,7 +258,7 @@ function* transcripts(
 			}
 		}
 	}
-	const folders = roots.map((root) => root.replace(/[^a-zA-Z0-9]/g, "-"));
+	const folders = roots.map(encode);
 	const rank = (name: string) =>
 		folders.includes(name)
 			? 0
@@ -594,6 +612,7 @@ export function claudeUsage(
 		);
 		if (Number.isFinite(at)) c.start = at;
 		c.cwd = folderOf(text);
+		return n;
 	}
 
 	const tails = new Map<
@@ -613,7 +632,7 @@ export function claudeUsage(
 		}
 	>();
 	const metas = new Map<string, { key: string; data: Json }>();
-	function agent({ file, stat, session }: Source): AgentRow {
+	function agent({ file, stat, session, sub }: Source): AgentRow {
 		let tail = tails.get(file);
 		if (!tail || tail.ino !== stat.ino || tail.size !== stat.size) {
 			const fd = fs.openSync(
@@ -622,7 +641,10 @@ export function claudeUsage(
 			);
 			try {
 				const c: Cursor = { ino: stat.ino, offset: 0, skipping: false };
-				head(fd, c);
+				const size = head(fd, c);
+				const folder = path.basename(path.dirname(file));
+				if (!sub)
+					c.cwd = homeOf(buf.toString("utf8", 0, size), folder) ?? c.cwd;
 				tail = {
 					ino: stat.ino,
 					size: stat.size,
@@ -863,6 +885,7 @@ export function claudeUsage(
 		let running: ReturnType<typeof sessionStates>["running"] = new Map();
 		let state = (_session: string): SessionState => "none";
 		let started = (_session: string) => 0;
+		let registered = (_session: string): string | undefined => undefined;
 		const from = (session: string) =>
 			state(session) === "live" ? now - sessionWindow : since;
 		let partial = false,
@@ -871,7 +894,7 @@ export function claudeUsage(
 		try {
 			// Profiles can share one projects folder through a link. Links below it are ignored.
 			const projects = fs.realpathSync(path.join(home, "projects"));
-			({ state, started, running } = sessionStates(
+			({ state, started, running, registered } = sessionStates(
 				[
 					path.join(home, "sessions"),
 					path.join(path.dirname(projects), "sessions"),
@@ -958,7 +981,7 @@ export function claudeUsage(
 			} catch {
 				partial = true;
 			}
-			if (!inside(info?.cwd ?? last?.cwd)) continue;
+			if (!inside(info?.cwd ?? registered(id) ?? last?.cwd)) continue;
 			sessionIds.push(id);
 			const row: Row = {
 				label: "본 세션 " + clean(id.slice(0, 6)),

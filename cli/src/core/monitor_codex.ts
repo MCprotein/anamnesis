@@ -86,14 +86,15 @@ export type CodexRecords = {
 	jobs: Job[];
 };
 // One root thread and its subagents. The lines stay together on the screen.
-export type CodexGroup = { lines: string[]; end?: number };
+// The IDs are those of the hook rows of the same subagents.
+export type CodexGroup = { lines: string[]; ids: string[]; end?: number };
 export type CodexActivity = {
 	available: boolean;
 	groups: CodexGroup[];
 	live: number;
 	unknown: number;
 	total: number;
-	// The hook collector can see the same subagents.
+	// The hook collector can see the same subagents. Only those with a row count.
 	observed: Set<string>;
 };
 
@@ -321,8 +322,6 @@ function lastTurn(file: string): Turn | undefined {
 		const calls = new Map<string, string>();
 		const lines = buf.toString("utf8", 0, n).split("\n");
 		if (buf.length < st.size) lines.shift();
-		// One line can be longer than the tail. It was written during a turn.
-		if (buf.length < st.size && lines.length < 2) turn.open = true;
 		for (const line of lines) {
 			try {
 				const r = JSON.parse(line);
@@ -345,10 +344,14 @@ function lastTurn(file: string): Turn | undefined {
 					turn.open ??= true;
 					if (/_call$/.test(kind) && typeof id === "string")
 						calls.set(id, clean(r.payload.name) || "도구");
-					if (/_call_output$/.test(kind)) calls.delete(id);
+					// A tool_search_call ends with a tool_search_output.
+					if (/_output$/.test(kind)) calls.delete(id);
 				}
 			} catch {}
 		}
+		// Codex writes little between turns. So a tail without a start or an end is
+		// from the middle of a long turn.
+		if (buf.length < st.size) turn.open ??= true;
 		turn.tool = [...calls.values()].at(-1);
 		turns.set(file, { key, turn });
 		return turn;
@@ -384,12 +387,12 @@ function judge(now: number, last?: Turn, job?: Job, own = true): Status {
 	)
 		turn = { aborted: false, seen: Math.max(turn.seen, job!.start!) };
 	const ended = job && !running(job) ? job.end : undefined;
-	// The start of a long turn can be missing from the tail.
+	// The user can continue the thread. A cancelled or failed job can also leave
+	// its turn at work, because the plugin does not wait for the end of the turn.
 	const newer =
 		ended !== undefined &&
-		(turn?.started !== undefined
-			? turn.started > ended
-			: !!turn?.open && turn.seen > ended + slack);
+		((turn?.started ?? 0) > ended ||
+			(!!turn?.open && turn.seen > ended + slack));
 	if (own && job && !running(job) && !newer) {
 		const name =
 			{ completed: "완료", failed: "실패", cancelled: "중지" }[job.status] ??
@@ -508,9 +511,6 @@ export function codexActivity(
 		if (t.source.startsWith('{"subagent')) continue;
 		if (!inside(t.cwd) && !linked(job)) continue;
 		if (job) used.add(job.id);
-		for (const child of children.get(t.id) ?? [])
-			for (const parent of [child.parent!, t.id])
-				result.observed.add(agentId(parent, child.id));
 		const turn = lastTurn(t.rollout);
 		const own = judge(now, turn, job);
 		const kids = (children.get(t.id) ?? [])
@@ -543,6 +543,7 @@ export function codexActivity(
 							: "앱 세션 ") + clean(t.id.slice(-6));
 		const ends = [own.end, ...kids.map((k) => k.status.end)];
 		const lines = [line(own, kind, job?.start ?? t.created * 1000, t.cwd, t)];
+		const ids: string[] = [];
 		let ended = 0;
 		for (const { child, status } of kids) {
 			const name =
@@ -552,10 +553,13 @@ export function codexActivity(
 			// The folder of the parent is one line above.
 			const folder = child.cwd === t.cwd ? "" : child.cwd;
 			const row = line(status, name, child.created * 1000, folder, child);
-			if (status.end === undefined || ended++ < shown) lines.push("└ " + row);
+			if (status.end !== undefined && ended++ >= shown) continue;
+			lines.push("└ " + row);
+			ids.push(agentId(child.parent!, child.id), agentId(t.id, child.id));
 		}
 		result.groups.push({
 			lines,
+			ids,
 			end: ends.includes(undefined)
 				? undefined
 				: Math.max(...ends.map((e) => e ?? 0)),
@@ -571,9 +575,19 @@ export function codexActivity(
 			lines: [
 				line(status, label + clean(job.id.slice(-6)), job.start, job.cwd),
 			],
+			ids: [],
 			end: status.end,
 		});
 	}
+	result.groups = [
+		...result.groups.filter((g) => g.end === undefined),
+		...result.groups
+			.filter((g) => g.end !== undefined)
+			.sort((a, b) => b.end! - a.end!)
+			.slice(0, shown),
+	];
+	// The hooks can know a subagent that has no row here. Its hook row must stay.
+	result.observed = new Set(result.groups.flatMap((g) => g.ids));
 	const files = new Set(records.threads.map((t) => t.rollout));
 	for (const file of turns.keys()) if (!files.has(file)) turns.delete(file);
 	return result;

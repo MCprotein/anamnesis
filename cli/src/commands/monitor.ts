@@ -250,8 +250,6 @@ function agentRows(
 	});
 	const ended = codex.groups
 		.filter((g) => g.end !== undefined)
-		.sort((a, b) => b.end! - a.end!)
-		.slice(0, 5)
 		.flatMap((g) => g.lines);
 	const total = sum("total") + codex.total;
 	const unknown = sum("unknown") + codex.unknown;

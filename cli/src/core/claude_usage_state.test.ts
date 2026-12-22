@@ -581,23 +581,64 @@ it("shows the sessions of the project and trusts their own state", async () => {
 	register("away01", process.pid, { status: "busy", cwd: "/work/other" });
 	put("gone01.jsonl", [line(10, done)], 10);
 	put("gone02.jsonl", [line(10, open)], 10);
+	// The turn ended, but a background shell of the session still runs.
+	register("shell1", process.pid, { status: "shell" });
+	put("shell1.jsonl", [line(10, done)], 10);
+	register("shell2", process.pid, { status: "shell" });
+	put("shell2.jsonl", [line(1, open)], 1);
 	const u = await read();
 	expect(states(u.sessions.live)).toEqual([
 		"[대기] 본 세션 idle01",
 		"[대기] 본 세션 old002",
+		"[대기] 본 세션 shell1",
 		"[세션 미확인] 본 세션 gone02",
 		"[작업중] 본 세션 busy01",
 		"[작업중] 본 세션 busy02",
 		"[작업중] 본 세션 old001",
+		"[작업중] 본 세션 shell2",
 	]);
 	expect(states(u.sessions.ended)).toEqual([
 		"[세션 종료] 본 세션 dead01",
 		"[완료] 본 세션 gone01",
 	]);
-	expect(u.sessions).toMatchObject({ waiting: 2, unknown: 1, total: 8 });
+	expect(u.sessions).toMatchObject({ waiting: 3, unknown: 1, total: 10 });
 	expect(u.sessions.live.join("\n")).toContain("busy01 · opus-5-6 · 10:00:00");
 	expect(u.sessionIds).toContain("idle01");
 	expect(u.sessionIds).not.toContain("away01");
 	expect(JSON.stringify(u)).not.toContain("SECRET");
 	expect(u.agents.total).toBe(0);
+});
+
+it("links an ended session to the folder where it started", async () => {
+	const at = (minutes: number, cwd: string, text = "") =>
+		line(
+			minutes,
+			{ ...done, content: [{ type: "text", text: text.padEnd(9, "y") }] },
+			{ cwd },
+		);
+	const long = "y".repeat(300 * 1024);
+	// The first line has no folder, and the end of the file is from another one.
+	put(
+		"moved1.jsonl",
+		[
+			{ type: "mode" },
+			at(9, root),
+			at(8, "/work/other", long),
+			at(7, "/work/other"),
+		],
+		7,
+	);
+	// A session of another repository visited this project.
+	put(
+		"../-work-other/visit1.jsonl",
+		[{ type: "mode" }, at(9, "/work/other"), at(8, root, long), at(7, root)],
+		7,
+	);
+	// The registry of the ended process is more exact than the transcript.
+	put("regist.jsonl", [at(7, root)], 7);
+	fs.writeFileSync(
+		path.join(home, "sessions", "regist.json"),
+		JSON.stringify({ sessionId: "regist", pid: deadPid, cwd: "/work/other" }),
+	);
+	expect((await read()).sessionIds).toEqual(["moved1"]);
 });

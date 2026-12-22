@@ -354,6 +354,9 @@ it.skipIf(!sqlite)(
 					call(4),
 				],
 			},
+			// The plugin recorded an end, but the same turn still works.
+			{ id: "alive1", ...other, seen: 4, lines: [...tool(700), call(4)] },
+			{ id: "alive2", ...other, seen: 300, lines: tool(300) },
 			// The last lines of a job can be later than its end.
 			{ id: "late", ...other, seen: 26, lines: [call(26)] },
 			{ id: "killed", seen: 3000, lines: tool(3000) },
@@ -387,6 +390,16 @@ it.skipIf(!sqlite)(
 			status: "completed",
 			completedAt: ago(2400),
 		});
+		for (const [id, status] of [
+			["alive1", "cancelled"],
+			["alive2", "failed"],
+		])
+			job("task-" + id, {
+				threadId: id,
+				...end,
+				status,
+				completedAt: ago(600),
+			});
 		job("task-late00", {
 			threadId: "late",
 			...end,
@@ -410,6 +423,8 @@ it.skipIf(!sqlite)(
 			[
 				"[작업중] Codex · 플러그인 작업 resume",
 				"[작업중] Codex · 플러그인 작업 manual",
+				"[작업중] Codex · 플러그인 작업 alive1",
+				"[작업중 추정] Codex · 플러그인 작업 alive2",
 				"[완료] Codex · 플러그인 작업 late00",
 				"[상태 미확인] Codex · CLI 세션 killed",
 				"[상태 미확인] Codex · 플러그인 작업 reused",
@@ -507,4 +522,74 @@ it.skipIf(!sqlite)("reads a database of an older Codex release", async () => {
 	expect(names(a.groups)).toEqual(["[작업중] Codex · CLI 세션 aaaaaa"]);
 	change("ALTER TABLE threads DROP COLUMN source;");
 	expect((await read()).available).toBe(false);
+});
+
+it.skipIf(!sqlite)("reads the middle of a long turn", async () => {
+	const other = (seconds: number, size = 90 * 1024) => ({
+		...event("item_completed", seconds),
+		text: "x".repeat(size),
+	});
+	const many = [other(8), other(7), other(6), other(5)];
+	const item = (type: string, seconds: number) => ({
+		timestamp: ago(seconds),
+		type: "response_item",
+		payload: { type, call_id: "s" },
+	});
+	db([
+		{ id: "events", seen: 5, lines: [event("task_started", 60), ...many] },
+		{
+			id: "ended0",
+			seen: 5,
+			lines: [event("task_started", 60), ...many, event("task_complete", 5)],
+		},
+		// The whole log is known, and it has no turn.
+		{ id: "noturn", seen: 5, lines: [other(5, 9)] },
+		{
+			id: "search",
+			seen: 200,
+			lines: [
+				event("task_started", 700),
+				item("tool_search_call", 600),
+				item("tool_search_output", 599),
+			],
+		},
+	]);
+	expect(names((await read()).groups).sort()).toEqual([
+		"[상태 미확인] Codex · CLI 세션 noturn",
+		"[상태 미확인] Codex · CLI 세션 search",
+		"[완료] Codex · CLI 세션 ended0",
+		"[작업중] Codex · CLI 세션 events",
+	]);
+});
+
+it.skipIf(!sqlite)("keeps the hook row of an agent without a row", async () => {
+	const end = (seconds: number) => ({
+		seen: seconds,
+		lines: [event("task_complete", seconds)],
+	});
+	db([
+		{ id: "top", lines: [event("task_started", 5)] },
+		...[1, 2, 3, 4, 5, 6].map((n) => ({
+			id: "kid" + n,
+			parent: "top",
+			...end(n * 10),
+		})),
+		{ id: "old", parent: "top", ...end(4000) },
+		// Only the five latest ended threads have rows.
+		...[1, 2, 3, 4, 5, 6].flatMap((n) => [
+			{ id: "end" + n, ...end(n * 10) },
+			{ id: "sub" + n, parent: "end" + n, ...end(n * 10) },
+		]),
+	]);
+	const { observed, groups } = await read();
+	expect(groups).toHaveLength(6);
+	const seen = (parent: string, id: string) =>
+		observed.has(agentId(parent, id));
+	expect(["kid1", "kid5", "kid6", "old"].map((id) => seen("top", id))).toEqual([
+		true,
+		true,
+		false,
+		false,
+	]);
+	expect([seen("end5", "sub5"), seen("end6", "sub6")]).toEqual([true, false]);
 });

@@ -166,6 +166,11 @@ A plugin job is shown when a Claude Code session of this project started it,
 even if it runs in another repository. The session ID in the job record makes
 this link. `폴더` then names the other folder. A job that several profiles list
 is counted once. A job record that did not change for six hours is not read.
+At its start, a job does not know its thread yet. If the thread is in this
+project, both have a row until the plugin records the thread ID, because no
+other record links them for certain.
+An ended Claude Code session belongs to the folder in the session registry, or
+else to the folder where its transcript is, not to the last folder it used.
 The reverse is not supported: no record was found that links a Codex thread to
 a Claude Code session that it started in another repository, so the monitor
 does not show such a session.
@@ -182,7 +187,7 @@ shell panel.
 | --- | --- |
 | `작업중` | A turn is open and Codex wrote to its log within 90 seconds, or the process of the plugin job is alive while a tool call is open for less than an hour. |
 | `작업중 추정` | A turn is open, but only one sign is left: the job process is alive, a tool call has no result for less than 30 minutes, or the last write is recent although the job process is gone. |
-| `완료`, `중지`, `실패` | Codex recorded the end of the turn, or the plugin recorded the end of the job. A session that is open but has no turn is `완료`. |
+| `완료`, `중지`, `실패` | Codex recorded the end of the turn, or the plugin recorded the end of the job. A session that is open but has no turn is `완료`. If the turn still writes a minute after the recorded end of the job, for example after a cancel that did not stop it, the turn counts and not the job. |
 | `상태 미확인` | No end was recorded and nothing shows that the work continues. A job record that says `running` is not enough. |
 
 The monitor opens `state_5.sqlite` read-only through the `sqlite3` CLI, with
@@ -216,8 +221,9 @@ A stop event does not establish resource release. Unpaired agent starts
 remain visible, including missed stops. Paired records are hidden after a day and
 pruned periodically. The monitor cannot stop agents or terminals.
 
-A subagent that the Codex database also lists is shown once, with the state
-from the database.
+A subagent that has a row from the Codex database is shown once, with the state
+from the database. If it has no such row, for example because it is not among
+the latest endings, its hook row stays.
 
 Agent and shell rows show start and end times in KST, including the date
 for earlier days. The monitor checks the project hook directory every half
