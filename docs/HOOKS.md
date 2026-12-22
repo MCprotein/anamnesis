@@ -562,7 +562,8 @@ are below the thresholds.
 The budget limits only turns that the checkpoint causes. It does not cancel a
 running `checkpoint wait`, compact the session, stop other agents or limit
 normal turns. Lines without a timestamp do not count toward the 60-minute sum.
-State written before 1.29.0 can also make the sum too low.
+State written before 1.29.0 can also make the sum too low for up to an hour
+after the update.
 While the transcript is only partly read, the latest request is unknown and the
 sum can be too low. Without a readable transcript, the budget does not apply.
 `anamnesis checkpoint stats --session <id>` shows both counts from a full read.

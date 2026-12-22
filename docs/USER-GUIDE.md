@@ -186,7 +186,7 @@ The recommended preset also turns on the
 Code every 20 minutes. A `reconciliation`, `review` or `delegation` section in an
 Agentfile replaces the whole user section, but it cannot lower a `required`
 review. Checkpoint fields merge one by one. A project cannot turn on a checkpoint
-or a Stop hold that you turned off. An Agentfile that omits `work_policy` uses
+that you turned off, or a Stop hold that you did not turn on. An Agentfile that omits `work_policy` uses
 the user policy, and with no user policy the Work features stay off. When a user
 policy exists, `init` does not write `work_policy` to the Agentfile. Add
 `--project-policy` to keep a copy in the project.
