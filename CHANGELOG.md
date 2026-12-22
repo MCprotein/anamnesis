@@ -12,6 +12,8 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+## [1.40.0] — 2026-12-22
+
 ### Added
 
 - `anamnesis monitor` shows the work of Claude Code and Codex in one agent list, whichever tool you use. New rows are the main Claude Code sessions of the project, the Codex threads that you started directly, and the jobs that Claude Code gave to its Codex plugin, also when they run in another repository. Codex subagents are below the thread that started them. Before, Codex activity appeared only for some subagents, and main sessions did not appear.
