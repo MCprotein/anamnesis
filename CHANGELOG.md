@@ -12,6 +12,8 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+## [1.38.2] — 2026-12-22
+
 ### Fixed
 
 - `anamnesis monitor` reads all recent Claude Code transcripts when it starts. In a project with large transcripts, the first read stopped at 256 MiB, and stopped teammates stayed `작업중` or `대기`, even after a restart of the monitor. Release 1.38.1 fixed this only for `--once`.
