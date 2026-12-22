@@ -4,7 +4,11 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { lastSpeedCheck } from "../core/checkpoint_speed.js";
 import type { ClaudeActivity, ClaudeUsage } from "../core/claude_usage.js";
-import { codexRows } from "../core/monitor_codex.js";
+import {
+	type CodexActivity,
+	codexActivity,
+	codexRecords,
+} from "../core/monitor_codex.js";
 import {
 	activityTime,
 	hadError,
@@ -209,6 +213,69 @@ export async function orcaRows(roots: string[], args: string[], field: string) {
 		return ["Orca 조회 불가"];
 	}
 }
+// The overview has room for a few rows. So the rows that work come first, and
+// the two tools take turns, or one tool could hide the other.
+function agentRows(
+	claude: ClaudeUsage | undefined,
+	codex: CodexActivity,
+	hooks: string[],
+) {
+	// You already see the main session, so its subagents come first.
+	const parts = claude ? [claude.agents, claude.sessions] : [];
+	const sum = (key: "waiting" | "unknown" | "total") =>
+		parts.reduce((n, p) => n + p[key], 0);
+	const rank = (line: string) =>
+		line.startsWith("[작업중]")
+			? 0
+			: line.startsWith("[작업중 추정]")
+				? 1
+				: line.startsWith("[대기]")
+					? 2
+					: 3;
+	const own = parts
+		.flatMap((p) => p.live)
+		.map((line) => [line.replace("] ", "] Claude · ")]);
+	const others = codex.groups.filter((g) => g.end === undefined);
+	const live = [0, 1, 2, 3].flatMap((n) => {
+		const of = (groups: string[][]) =>
+			groups.filter(
+				(lines) =>
+					Math.min(...lines.map((l) => rank(l.replace("└ ", "")))) === n,
+			);
+		const [a, b] = [of(own), of(others.map((g) => g.lines))];
+		return Array.from({ length: Math.max(a.length, b.length) }, (_, i) => [
+			...(a[i] ?? []),
+			...(b[i] ?? []),
+		]).flat();
+	});
+	const ended = codex.groups
+		.filter((g) => g.end !== undefined)
+		.flatMap((g) => g.lines);
+	const total = sum("total") + codex.total;
+	const unknown = sum("unknown") + codex.unknown;
+	const active =
+		parts.reduce((n, p) => n + p.live.length, 0) +
+		codex.live -
+		sum("waiting") -
+		unknown;
+	return [
+		...(total
+			? [
+					`에이전트  작업중 ${active} / 대기 ${sum("waiting")}` +
+						(unknown ? " / 미확인 " + unknown : "") +
+						" / 전체 " +
+						total,
+				]
+			: []),
+		...(codex.available ? [] : ["Codex 기록 조회 불가"]),
+		...live,
+		...parts
+			.flatMap((p) => p.ended)
+			.map((line) => line.replace("] ", "] Claude · ")),
+		...ended,
+		...hooks,
+	];
+}
 export async function snapshot(
 	root: string,
 	cache: Map<string, Unit>,
@@ -217,6 +284,7 @@ export async function snapshot(
 	) => Promise<import("../core/codex_usage.js").Usage>,
 	onRoots?: (paths: string[]) => void,
 	claudeReader?: (roots: string[]) => Promise<ClaudeUsage>,
+	claudeHome?: string,
 ) {
 	let roots = [root];
 	try {
@@ -232,19 +300,23 @@ export async function snapshot(
 		if (paths.includes(root)) roots = paths.filter((v) => fs.existsSync(v));
 	} catch {}
 	onRoots?.(roots);
-	const [usage, claude, agents, workers, terms] = await Promise.all([
+	const [usage, claude, records, agents, workers, terms] = await Promise.all([
 		usageReader?.(roots),
 		claudeReader?.(roots),
+		codexRecords(claudeHome),
 		orcaRows(roots, ["agent", "list"], "agents"),
 		orcaRows(roots, ["orchestration", "worker-list"], "workers"),
 		orcaRows(roots, ["terminal", "list"], "terminals"),
 	]);
-	const events = roots.flatMap((p) => observations(p));
-	const fallback = events.some(
-		(r) => r.kind === "agent" && !r.ended && Date.now() - r.started < 90000,
-	)
-		? []
-		: await codexRows(roots);
+	const codex = codexActivity(records, roots, claude?.sessionIds);
+	const events = roots
+		.flatMap((p) => observations(p))
+		.filter(
+			(r) =>
+				!codex.observed.has(r.id) &&
+				// The hook missed the end. A later start is a new run.
+				(r.ended !== undefined || !(codex.ended.get(r.id)! >= r.started)),
+		);
 	function activity(kind: string, extra?: ClaudeActivity) {
 		let done = 0;
 		const rows = events
@@ -270,16 +342,17 @@ export async function snapshot(
 					r.id.slice(-6),
 				].join(" · ");
 			});
-		if (kind === "agent") rows.unshift(...fallback);
-		if (!rows.length && !extra?.total) rows.push("관측 없음 · 훅 연결 미확인");
+		if (
+			!rows.length &&
+			!extra?.total &&
+			!(kind === "agent" && (codex.total || claude?.sessions.total))
+		)
+			rows.push("관측 없음 · 훅 연결 미확인");
 		if (roots.some(hadError)) rows.unshift("최근 10분 수집 오류");
+		if (kind === "agent") return agentRows(claude, codex, rows);
 		if (extra?.total) {
-			const header =
-				kind === "agent"
-					? `Claude 서브에이전트  작업중 ${extra.live.length - extra.waiting - extra.unknown} / 대기 ${extra.waiting}`
-					: `Claude 셸·모니터  실행중 ${extra.live.length - extra.unknown}`;
 			return [
-				header +
+				`Claude 셸·모니터  실행중 ${extra.live.length - extra.unknown}` +
 					(extra.unknown ? " / 세션 미확인 " + extra.unknown : "") +
 					" / 전체 " +
 					extra.total,
@@ -592,7 +665,7 @@ export function plain(s: Snapshot) {
 			];
 		}),
 		"Agents (KST)",
-		...s.sub,
+		...s.sub.map((line) => line.replace("\n", " · ")),
 		"─ Orca",
 		...s.agents,
 		"─ Workers",

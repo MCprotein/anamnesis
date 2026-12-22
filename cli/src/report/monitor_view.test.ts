@@ -515,6 +515,8 @@ it("shows Claude usage without Codex usage and merges its activity rows", () => 
 			five: window,
 			fifteen: window,
 			sixty: window,
+			sessions: { live: [], waiting: 0, total: 0, ended: [] },
+			sessionIds: [],
 			agents: { live: [], waiting: 0, total: 0, ended: [] },
 			shells: { live: [], waiting: 0, total: 0, ended: [] },
 		},
@@ -580,7 +582,7 @@ it("keeps live workers above five released workers and colors Claude states", ()
 	const sample = {
 		...data,
 		sub: [
-			"Claude 서브에이전트  작업중 1 / 대기 1 / 전체 3",
+			"에이전트  작업중 1 / 대기 1 / 전체 3",
 			"[작업중] failed",
 			"[대기] mate",
 			"[완료] check",
@@ -756,7 +758,7 @@ it("splits a row into name, time and command only in the activity tab", () => {
 	const sample = {
 		...data,
 		sub: [
-			"Claude 서브에이전트  작업중 1 / 대기 0 / 전체 1",
+			"에이전트  작업중 1 / 대기 0 / 전체 1",
 			"[작업중] dev · general-purpose · opus-5-6 · high (bg)\n10:00:00 → 진행 (3m2s) · 하는 일",
 		],
 		shell: ["[작업중] 빌드\n10:00:00 → 진행 (5s)\nnpm run SECRET"],
@@ -1000,4 +1002,63 @@ it("alternates the pulse and stops it when the data is late", () => {
 		"\x1b[2;1H\x1b[38;5;22m● \x1b[0mbusy\x1b[K",
 	);
 	expect(blinkRows(["title"], "dim")).toBe("");
+});
+
+it("indents a Codex subagent below its parent and keeps the panel aligned", () => {
+	const sample = {
+		...data,
+		sub: [
+			"에이전트  작업중 1 / 대기 0 / 미확인 1 / 전체 2",
+			"[상태 미확인] Codex · 플러그인 작업 a1b2c3 · gpt-6.3-astra · low\n10:00:00 → 미확인",
+			"└ [작업중] Codex · " +
+				"reviewer ".repeat(12) +
+				"\n10:00:00 → 진행 (3m2s)",
+		],
+	};
+	for (const page of [0, 2])
+		for (const w of [34, 80, 130]) {
+			const v = initial();
+			v.page = page;
+			const lines = render(sample, v, "P", w, 40, "now");
+			const text = lines.map(strip);
+			const parent = text.findIndex((l) => l.includes("[상태 미확인]"));
+			expect(text[parent]).toMatch(/^│ ○ \[상태 미확인\] Codex/);
+			const child = text.findIndex((l) => l.includes("└ ● "));
+			expect(text[child]).toMatch(/^│ └ ● \[작업중\] Codex/);
+			expect(blinks(lines[child]!)).toBe(true);
+			expect(blinks(lines[parent]!)).toBe(false);
+			// The wide view shows two panels side by side.
+			const edge = w === 130 ? 63 : w - 1;
+			for (const l of [text[parent]!, text[child]!, text[child + 1]!])
+				expect(fit(l, edge).at(-1)).toMatch(/[│╯]/);
+		}
+});
+
+it("keeps ended subagents out of the overview and breaks a name at a space", () => {
+	const sample = {
+		...data,
+		sub: [
+			"에이전트  작업중 2 / 대기 0 / 전체 4",
+			"[작업중] Codex · job\n10:00:00 → 진행 (3m2s)",
+			"└ [완료] Codex · first\n10:00:00 → 10:01:00 (1m0s)",
+			"└ [실패] Codex · second\n10:00:00 → 10:01:00 (1m0s)",
+			"[작업중] Codex · other\n10:00:00 → 진행 (3m2s)",
+			"└ [작업중] Codex · third\n10:00:00 → 진행 (3m2s)",
+			"└ [작업중] Codex · fourth\n10:00:00 → 진행 (3m2s)",
+			"[작업중] Claude · long-reviewer · general-purpose · opus-5-6 · medium (bg)\n10:00:00 → 진행 (3m2s)",
+		],
+		agents: [],
+		workers: [],
+	};
+	const v = initial();
+	const draw = () => render(sample, v, "P", 80, 40, "now").map(strip);
+	const overview = draw().join("\n");
+	expect(overview).toContain("long-reviewer");
+	expect(overview).toContain("third");
+	expect(overview).not.toMatch(/first|second|fourth/);
+	expect(overview).toContain("+3건");
+	v.page = 2;
+	const tab = draw();
+	expect(tab.join("\n")).toMatch(/└ ● \[완료\] Codex · first/);
+	expect(tab.some((l) => /^│ {3}\(bg\) +│$/.test(l))).toBe(true);
 });
