@@ -12,6 +12,8 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+## [1.39.0] — 2026-12-22
+
 ### Changed
 
 - In the Work tab of `anamnesis monitor`, a Work title is easy to tell from the rows inside the Work. The title has a background color, the rows are indented along one line at the left, and an empty line separates two units. The rows started in the same column and with the same `[ ▸ ]` as the title before.
