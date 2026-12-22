@@ -41,6 +41,9 @@ type Shell = {
 	cwd: string;
 	start: number;
 	label: string;
+	// Kept only for the interactive screen, because a command can hold a secret.
+	command?: string;
+	monitor: boolean;
 	finish?: End;
 	timeout?: number;
 	endsWithOwner: boolean;
@@ -53,6 +56,10 @@ type Row = {
 	seen: number;
 	label: string;
 	model?: string;
+	effort?: string;
+	background?: boolean;
+	monitor?: boolean;
+	command?: string;
 	description?: string;
 	waiting?: boolean;
 	// How the last turn of a waiting teammate ended, when it was not normal.
@@ -88,6 +95,8 @@ export interface ClaudeUsage {
 	agents: ClaudeActivity;
 	shells: ClaudeActivity;
 }
+// In the interactive screen a row has parts split by a newline: the name, the
+// time and task, and the command of a shell. A plain report has one line.
 export type ClaudeActivity = {
 	live: string[];
 	waiting: number;
@@ -102,7 +111,7 @@ function object(value: unknown): Json | undefined {
 		: undefined;
 }
 const estimated = "종료 추정";
-// A command can hold a secret, so a plain report names only the program.
+// A command can hold a secret, so the name of a shell is only its program.
 const program = (command: unknown) =>
 	typeof command === "string"
 		? (command
@@ -233,6 +242,14 @@ function* transcripts(
 		if (entry.isDirectory()) yield* walk(path.join(projects, entry.name));
 }
 
+function acceptsShutdown(message: unknown) {
+	let reply = object(message);
+	if (typeof message === "string" && message.includes("shutdown_response"))
+		try {
+			reply = object(JSON.parse(message));
+		} catch {}
+	return reply?.type === "shutdown_response" && reply.approve === true;
+}
 function clean(value: unknown, limit = 48) {
 	if (typeof value !== "string") return "";
 	return Array.from(
@@ -245,11 +262,15 @@ function clean(value: unknown, limit = 48) {
 }
 function duration(ms: number) {
 	const seconds = Math.max(0, Math.floor(ms / 1000));
+	if (seconds >= 3600)
+		return (
+			Math.floor(seconds / 3600) + "h" + (Math.floor(seconds / 60) % 60) + "m"
+		);
 	return (
 		(seconds >= 60 ? Math.floor(seconds / 60) + "m" : "") + (seconds % 60) + "s"
 	);
 }
-function activity(rows: Row[], now: number): ClaudeActivity {
+function activity(rows: Row[], now: number, split: boolean): ClaudeActivity {
 	const result: ClaudeActivity = {
 		live: [],
 		waiting: 0,
@@ -288,21 +309,28 @@ function activity(rows: Row[], now: number): ClaudeActivity {
 			(r.start === undefined
 				? ""
 				: " (" + duration((end ?? now) - r.start) + ")");
-		(r.finish ? result.ended : result.live).push(
-			[
-				"[" + state + "] " + r.label,
-				r.model,
-				time,
-				r.waiting && !r.finish && r.outcome ? "마지막 턴 " + r.outcome : "",
-				quiet && tool ? tool + " 실행 " + duration(now - r.seen) : "",
-				// A shell writes no heartbeat: its last sign is the start, already shown.
-				stale && r.seen !== r.start
-					? "마지막 기록 " + duration(now - r.seen) + " 전"
-					: "",
-				r.description,
-			]
+		const name =
+			["[" + state + "] " + r.label, r.model, r.effort]
 				.filter(Boolean)
-				.join(" · "),
+				.join(" · ") +
+			(r.background ? " (bg)" : "") +
+			(r.monitor ? " (monitor)" : "");
+		(r.finish ? result.ended : result.live).push(
+			name +
+				(split ? "\n" : " · ") +
+				[
+					time,
+					r.waiting && !r.finish && r.outcome ? "마지막 턴 " + r.outcome : "",
+					quiet && tool ? tool + " 실행 " + duration(now - r.seen) : "",
+					// A shell writes no heartbeat: its last sign is the start, already shown.
+					stale && r.seen !== r.start
+						? "마지막 기록 " + duration(now - r.seen) + " 전"
+						: "",
+					r.description,
+				]
+					.filter(Boolean)
+					.join(" · ") +
+				(r.command ? "\n" + r.command : ""),
 		);
 	}
 	return result;
@@ -321,8 +349,17 @@ export function claudeUsage(
 	const ends = new Map<string, End>();
 	const calls = new Map<
 		string,
-		{ label: string; monitor: boolean; target: string; at: number }
+		{
+			label: string;
+			command?: string;
+			monitor: boolean;
+			target: string;
+			at: number;
+		}
 	>();
+	// The result of the Agent tool tells which agents run in the background. The
+	// input does not: a foreground agent can have run_in_background too.
+	const background = new Set<string>();
 	const processStarts = new Map<string, number>();
 	// A teammate is stopped by name, and its transcript does not record the stop.
 	const stops: { session: string; name: string; at: number }[] = [];
@@ -344,7 +381,8 @@ export function claudeUsage(
 			!line.includes('"taskId"') &&
 			!line.includes('"backgroundTaskId"') &&
 			!line.includes("<task-notification>") &&
-			!line.includes('"task_id"')
+			!line.includes('"task_id"') &&
+			!line.includes('"async_launched"')
 		)
 			return;
 		const r = object(JSON.parse(line.toString("utf8")));
@@ -357,6 +395,7 @@ export function claudeUsage(
 			if (Array.isArray(m?.content))
 				for (const block of m.content) {
 					const input = object(block?.input);
+					const command = input?.command ?? object(input?.ws)?.url;
 					if (
 						block?.type === "tool_use" &&
 						typeof block.id === "string" &&
@@ -367,7 +406,8 @@ export function claudeUsage(
 						calls.set(block.id, {
 							label:
 								clean(input?.description, 120) ||
-								clean(commands ? input?.command : program(input?.command), 120),
+								clean(program(input?.command), 120),
+							command: commands ? clean(command, 300) : undefined,
 							monitor: block.name === "Monitor",
 							target:
 								block.name === "TaskStop" ? clean(input?.task_id, 200) : "",
@@ -399,6 +439,12 @@ export function claudeUsage(
 			return;
 		}
 		const result = object(r.toolUseResult);
+		if (
+			r.type === "user" &&
+			result?.status === "async_launched" &&
+			typeof result.agentId === "string"
+		)
+			background.add(result.agentId);
 		if (r.type === "user" && Number.isFinite(at)) {
 			const content = object(r.message)?.content;
 			const call = Array.isArray(content)
@@ -436,6 +482,8 @@ export function claudeUsage(
 							? count(result?.timeoutMs) || undefined
 							: undefined,
 					endsWithOwner: result?.backgroundEndsWithFinalResponse === true,
+					command: call?.command,
+					monitor: call?.monitor === true,
 					label:
 						call?.label ||
 						(call?.monitor ? "Monitor " : "셸 ") + clean(id.slice(-6)),
@@ -525,6 +573,8 @@ export function claudeUsage(
 			cwd?: string;
 			start?: number;
 			model: string;
+			effort: string;
+			left?: number;
 			last?: number;
 			turnEnd?: number;
 			outcome: string;
@@ -548,10 +598,12 @@ export function claudeUsage(
 					start: c.start,
 					cwd: c.cwd,
 					model: "",
+					effort: "",
 					outcome: "완료",
 				};
 				const pending = new Map<string, string>();
 				let beforeResults: number | undefined;
+				let leaving: string | undefined;
 				const pos = Math.max(0, stat.size - headBytes);
 				const n = fs.readSync(fd, buf, 0, headBytes, pos);
 				const lines = buf.toString("utf8", 0, n).split("\n");
@@ -566,7 +618,10 @@ export function claudeUsage(
 						const content = r.message?.content;
 						const blocks = Array.isArray(content) ? content : [];
 						const synthetic = r.message?.model === "<synthetic>";
-						if (!synthetic) tail.model = clean(r.message?.model) || tail.model;
+						if (!synthetic) {
+							tail.model = clean(r.message?.model) || tail.model;
+							tail.effort = clean(r.effort) || tail.effort;
+						}
 						for (const b of blocks) {
 							if (b?.type === "tool_use") pending.set(b.id, clean(b.name));
 							if (b?.type === "tool_result") pending.delete(b.tool_use_id);
@@ -601,6 +656,23 @@ export function claudeUsage(
 						tail.turnEnd = ended && Number.isFinite(at) ? at : undefined;
 						tail.outcome = interrupted ? "중지" : failed ? "실패" : "완료";
 						if (ended) pending.clear();
+						// A teammate that accepts a shutdown leaves. Results and a last
+						// text can follow, but new work needs a new message to it.
+						const call = blocks.find((b) => b?.name === "SendMessage");
+						if (acceptsShutdown(object(call?.input)?.message)) {
+							leaving = call.id;
+							tail.left = at;
+						} else if (
+							r.type === "user" &&
+							!interrupted &&
+							(!blocks.length ||
+								blocks.some(
+									(b) =>
+										b?.type !== "tool_result" ||
+										(b.tool_use_id === leaving && b.is_error === true),
+								))
+						)
+							tail.left = undefined;
 					} catch {}
 				}
 				tail.tool = [...pending.values()].at(-1);
@@ -638,13 +710,16 @@ export function claudeUsage(
 		} catch {}
 		const finished = meta.finished === true && stat.mtimeMs <= done + 2000;
 		const teammate = meta.taskKind === "in_process_teammate";
-		const waiting = !finished && tail.turnEnd !== undefined && teammate;
-		const end = finished ? done : waiting ? undefined : tail.turnEnd;
+		const left = teammate ? tail.left : undefined;
+		const waiting =
+			!finished && left === undefined && tail.turnEnd !== undefined && teammate;
+		const end = finished
+			? done
+			: (left ?? (waiting ? undefined : tail.turnEnd));
 		const last = tail.last ?? stat.mtimeMs;
 		// The parent transcript records how an agent ended. A later line means a resume.
-		const notice = teammate
-			? undefined
-			: ends.get(path.basename(file, ".jsonl").slice("agent-".length));
+		const id = path.basename(file, ".jsonl").slice("agent-".length);
+		const notice = teammate ? undefined : ends.get(id);
 		const type = meta.spawnedAgentType || meta.agentType;
 		return {
 			cwd: tail.cwd,
@@ -672,6 +747,8 @@ export function claudeUsage(
 				"agent " + clean(path.basename(file, ".jsonl").slice(-6)),
 			description: clean(meta.description, 120),
 			model: (tail.model || clean(meta.model)).replace(/^claude-/, ""),
+			effort: tail.effort,
+			background: teammate || background.has(id),
 		};
 	}
 	async function read(
@@ -915,8 +992,9 @@ export function claudeUsage(
 			agents: activity(
 				team.filter((r) => inside(r.cwd) && recent(r)),
 				now,
+				commands,
 			),
-			shells: activity(shellRows.filter(recent), now),
+			shells: activity(shellRows.filter(recent), now, commands),
 		};
 	};
 }

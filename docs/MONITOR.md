@@ -16,14 +16,19 @@ the full breakdown.
 
 ## Navigate Work
 
-Overview (1) and Work (2/w) show open units. In Work, click a title or
+Overview (1) and Work (2/w) show open units by creation time, newest first.
+The Work view opens the newest unit once. In Work, click a title or
 press Enter to expand or fold its rows in place. Multiple units and evidence
 sections can stay open. Use ↑/↓ or j/k to select rows and n/p to jump between
 units. Esc folds the focused detail or moves up to its parent.
 Each unit starts with unfinished rows. Click its filter directly or use t (all),
 u (unfinished), b (blocked), v (awaiting verification) or g (goals). The six
-status counts include waived tasks and show goals separately.
-Use 3/a/s for the combined agent and shell view, Tab to
+status counts include waived tasks and show goals separately. The completion
+contract and the goals have their own rows, which you can expand. A line
+below the rows counts the verified and waived tasks that the filter hides.
+Task details show which requirement replaced another.
+Use 3/a/s for the combined agent and shell view. In that view, press a or s,
+or click a title, to fold the agent or shell panel. Use Tab to
 switch views, Page Up/Down to move faster, r to refresh and q to exit.
 In terminals supporting SGR mouse reports, click tabs, work cards or
 requirement rows and use the wheel to navigate. Enter or Space toggles
@@ -88,11 +93,13 @@ live rows by start time, then the five latest endings. Counts include hidden
 endings. Times are KST with elapsed duration. The overview shortens long
 rows. The activity tab (3) wraps them, so the whole text is visible.
 
-Agent rows show name, type, model and description. The end recorded by the
+Agent rows show name, type, model, reasoning effort and description. In the
+activity tab, `(bg)` marks an agent that runs in the background. The end recorded by the
 parent session wins if the agent wrote nothing later, then a current
 finished mark. Otherwise a final
 assistant `end_turn` means waiting for a teammate and completed for other
-agents. A later message starts another turn.
+agents. A teammate that accepted a shutdown request is completed. A later
+message starts another turn.
 
 | State | Meaning |
 | --- | --- |
@@ -112,10 +119,12 @@ running. `TaskStop` records only the name of a teammate, so with
 equal names the one that wrote last before the stop is marked. A turn or
 model outside the tail can be missed.
 
-Background shells and Monitor tasks show their description. Without one, the
-interactive screen shows up to 120 characters of the command, which can
-contain sensitive arguments. `--once` and redirected output show only the
-program name.
+Background shells and Monitor tasks show their description, and `(monitor)`
+marks a Monitor task. The activity tab adds up to 300 characters of the
+command, which can contain sensitive arguments. Without a description, the
+program name is the title, or the task ID if no program is found. The overview, `--once` and redirected output never
+show the command. The monitor cannot stop an agent
+or a shell. Stop it in the Claude Code session that owns it.
 Notifications distinguish completion, failure and stops. Without an end, a
 shell of a running session counts as running. Without a running session it
 is estimated after 90 seconds. A start before the scan window can be missed.

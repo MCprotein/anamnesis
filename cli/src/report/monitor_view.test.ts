@@ -62,8 +62,9 @@ it("expands sibling Work in place and applies explicit filters independently", (
 	const before = tap("두번째 Work");
 	expect(draw()[before - 1]).toContain("두번째 Work");
 	expect(draw().join("")).not.toContain("완료 항목");
-	tap("진행 작업 이름");
 	expect(draw().filter((l) => l.includes("막힌 작업"))).toHaveLength(2);
+	tap("진행 작업 이름");
+	expect(draw().filter((l) => l.includes("막힌 작업"))).toHaveLength(1);
 	const all = v.hits.find(
 		(t) => t.key === "filter" && t.id === "second" && t.filter === 0,
 	)!;
@@ -76,7 +77,7 @@ it("expands sibling Work in place and applies explicit filters independently", (
 	expect(draw().join("")).toContain("완료 항목");
 	tap("완료 항목");
 	expect(draw().join("")).toMatch(
-		/2026-12-21 08:00:00 KST[\s\S]*완료 조건 본문[\s\S]*문서 \[2J[\s\S]*sourceA/,
+		/완료 조건 본문[\s\S]*2026-12-21 08:00:00 KST[\s\S]*문서 \[2J[\s\S]*sourceA/,
 	);
 	expect(render(data, v, "P", 92, 48, "now").join("")).not.toContain("sourceA");
 });
@@ -125,7 +126,10 @@ it("opens and folds evidence inline and switches to combined activity with SGR c
 	const work = screen();
 	expect(work.join("\n")).not.toContain("보관된 기록");
 	const unitRow = work.findIndex((l) => l.includes("진행 작업 이름")) + 1;
-	feed("\x1b[<0;4;" + unitRow + "M");
+	const fold = "\x1b[<0;4;" + unitRow + "M";
+	feed(fold);
+	expect(screen().join("\n")).not.toContain("막힌 작업");
+	feed(fold);
 	const y = screen().findIndex((l) => l.includes("막힌 작업")) + 1;
 	expect(y).toBeGreaterThan(0);
 	const tap = "\x1b[<0;4;" + y + "M";
@@ -159,6 +163,8 @@ it("maps 1/2/3 and reports all six counts on a folded Work independently of goal
 	const show = () =>
 		render(sample, v, "P", 43, 30, "now").map(strip).join("\n");
 	navigate(v, sample, "2", 30);
+	show();
+	navigate(v, sample, "return", 30);
 	expect(show()).not.toContain("막힌 작업");
 	for (const text of [
 		"총 6건",
@@ -256,8 +262,9 @@ it("keeps usage rows bounded and Work click targets aligned in compact terminals
 			for (const line of lines) expect(fit(line, columns - 1)).toBe(line);
 			const target = v.hits.find((h) => h.key === "unit")!;
 			expect(lines[target.y - 1]).toContain("진행 작업");
-			click(v, sample, target.left, target.y, height);
 			expect(v.opened.has(unit.id)).toBe(true);
+			click(v, sample, target.left, target.y, height);
+			expect(v.opened.has(unit.id)).toBe(false);
 			expect(v.hits.some((h) => h.y === 3)).toBe(false);
 		}
 	}
@@ -550,9 +557,9 @@ it("shortens long rows in the overview and wraps them in the tab", () => {
 	v.page = 2;
 	const lines = text();
 	expect(lines.join("\n")).toContain("끝");
-	expect(lines.filter((l) => l.includes("●") && l.includes("dev"))).toHaveLength(
-		1,
-	);
+	expect(
+		lines.filter((l) => l.includes("●") && l.includes("dev")),
+	).toHaveLength(1);
 	const box = lines.filter((l) => l.startsWith("│"));
 	expect(new Set(box.map((l) => fit(l, 200).trimEnd().at(-1)))).toEqual(
 		new Set(["│"]),
@@ -593,4 +600,246 @@ it("keeps live workers above five released workers and colors Claude states", ()
 		expect(lines.find((l) => l.includes("[" + state + "]"))).toContain(
 			"38;5;" + color + "m●",
 		);
+});
+
+it("opens the newest Work once and keeps a later fold across refreshes", () => {
+	const v = initial();
+	v.page = 1;
+	const newer = { ...unit, id: "newer", title: "새 Work" };
+	const draw = (sample: Snapshot) =>
+		render(sample, v, "P", 92, 40, "now").map(strip).join("\n");
+	const error = { ...unit, id: "bad", lifecycle: "error", error: "줄 3 손상" };
+	const broken = { ...data, units: [error, unit] };
+	expect(draw(broken)).toContain("막힌 작업");
+	expect(draw(broken)).toContain("조회 실패 1");
+	expect(draw(broken)).toContain("줄 3 손상");
+	v.unit = unit.id;
+	navigate(v, broken, "return", 40);
+	expect(draw(broken)).not.toContain("막힌 작업");
+	expect(draw(broken)).not.toContain("막힌 작업");
+	draw({ ...data, units: [newer, unit] });
+	expect([...v.opened]).toEqual(["newer"]);
+});
+
+it("shows blocked share, contract, goals, hidden and replaced items in a Work", () => {
+	const make = (id: string, status: string, extra = {}) =>
+		({
+			...unit.items[0]!,
+			id,
+			status,
+			summary: "요약 " + id,
+			...extra,
+		}) as Unit["items"][number];
+	const items = [
+		make("a", "blocked"),
+		make("b", "pending"),
+		make("c", "verified"),
+		make("d", "waived", { superseded_by: "b" }),
+		make("goal", "in_progress"),
+	];
+	const sample = { ...data, units: [{ ...unit, items, ids: ["goal"] }] };
+	const v = initial();
+	v.page = 1;
+	const draw = () => render(sample, v, "P", 92, 60, "now").map(strip);
+	const tap = (name: string) =>
+		click(v, sample, 3, draw().findIndex((l) => l.includes(name)) + 1, 60);
+	const text = () => draw().join("\n");
+	expect(text()).toMatch(/█+░+ 막힘 1 \/ 3/);
+	expect(text()).toContain("남은 작업 2 / 3 · 큰 목표 1 · 큰 목표 포함 검증");
+	expect(text()).toContain("검증됨 1 · 면제 1 숨김");
+	expect(text()).toContain("★ 큰 목표 1  진행 중 1");
+	expect(text()).not.toContain("요약 goal");
+	tap("★ 큰 목표 1");
+	expect(text()).toContain("★ 요약 goal");
+	expect(text()).toMatch(/\[ ▸ \] 완료 조건 {2}완료 조건 본문/);
+	tap("완료 조건 본문");
+	expect(text()).toMatch(/\[ ▾ \] 완료 조건[\s\S]*│ {3}완료 조건 본문/);
+	tap("숨김");
+	expect(text()).toContain("요약 d → b");
+	tap("요약 d");
+	expect(text()).toMatch(/대체됨\n.*│ {2}b/);
+	tap("요약 b");
+	expect(text()).toMatch(/대체함\n.*│ {2}d/);
+	navigate(v, sample, "g", 60);
+	expect(text()).toContain("★ 요약 goal");
+	expect(text()).not.toContain("요약 a");
+	// The keyboard reaches every row that a click can fold.
+	navigate(v, sample, "u", 60);
+	for (const task of ["#contract", "#goals", "goal", "a", "b"]) {
+		navigate(v, sample, "down", 60);
+		draw();
+		expect(v.task).toBe(task);
+	}
+});
+
+it("keeps the bars of a folded Work on one line", () => {
+	const v = initial();
+	v.page = 1;
+	render(data, v, "P", 80, 30, "now");
+	v.opened.clear();
+	for (const w of [34, 48, 80, 130]) {
+		const lines = render(data, v, "P", w, 30, "now").map(strip);
+		const line = lines.find((l) => l.includes("검증 ") && l.includes("추정 "))!;
+		expect(line).toContain("막힘");
+		if (w >= 80) expect(line).toContain("░".repeat(10));
+	}
+});
+
+it("splits a row into name, time and command only in the activity tab", () => {
+	const sample = {
+		...data,
+		sub: [
+			"Claude 서브에이전트  작업중 1 / 대기 0 / 전체 1",
+			"[작업중] dev · general-purpose · opus-5-6 · high (bg)\n10:00:00 → 진행 (3m2s) · 하는 일",
+		],
+		shell: ["[작업중] 빌드\n10:00:00 → 진행 (5s)\nnpm run SECRET"],
+	};
+	for (const w of [80, 170]) {
+		const v = initial();
+		const draw = () => render(sample, v, "P", w, 30, "now").map(strip);
+		const overview = draw().join("\n");
+		expect(overview).toContain("작업중 1 / 대기 0 / 전체 1 ─");
+		expect(overview).toContain(
+			"dev · opus-5-6 · high · 10:00:00 → 진행 (3m2s)",
+		);
+		expect(overview).not.toContain("SECRET");
+		v.page = 2;
+		const tab = draw();
+		const name = tab.findIndex((l) => l.includes("high (bg)"));
+		expect(tab[name + 1]).toContain("    10:00:00 → 진행 (3m2s) · 하는 일");
+		expect(tab.join("\n")).toContain("10:00:00 → 진행 (5s) · npm run SECRET");
+		for (const [title, body] of [
+			["에이전트  /", "하는 일"],
+			["셸 · 터미널  /", "SECRET"],
+		] as const) {
+			const y = tab.findIndex((l) => l.includes(title));
+			const x = tab[y]!.indexOf(title);
+			const tap = () => {
+				const line = draw().findIndex((l) => l.includes(title));
+				// Korean letters use two cells, so a click near the title is enough.
+				click(v, sample, w === 170 && x > 60 ? 100 : 5, line + 1, 30);
+			};
+			tap();
+			expect(draw().join("\n")).not.toContain(body);
+			expect(draw().join("\n")).toContain("[ ▸ ] " + title);
+			tap();
+			expect(draw().join("\n")).toContain(body);
+		}
+		navigate(v, sample, "a", 30);
+		expect(draw().join("\n")).not.toContain("하는 일");
+		v.page = 0;
+		expect(draw().join("\n")).toContain("하는 일");
+	}
+});
+
+it("moves the fold targets of the activity tab with the scroll", () => {
+	const sample = {
+		...data,
+		sub: Array.from({ length: 30 }, (_, i) => "[작업중] dev" + i),
+	};
+	const v = initial();
+	v.page = 2;
+	const draw = () => render(sample, v, "P", 80, 24, "now").map(strip);
+	draw();
+	for (let i = 0; i < 40; i++) navigate(v, sample, "down", 24);
+	const y = draw().findIndex((l) => l.includes("셸 · 터미널  /")) + 1;
+	expect(v.scroll).toBeGreaterThan(0);
+	expect(v.hits.some((t) => t.key === "a")).toBe(false);
+	click(v, sample, 5, y, 24);
+	expect([...v.folded]).toEqual(["s"]);
+});
+
+it("keeps Work folded after the newest one ends", () => {
+	const v = initial();
+	v.page = 1;
+	const newer = { ...unit, id: "newer", title: "새 Work" };
+	const both = { ...data, units: [newer, unit] };
+	const draw = (sample: Snapshot) => render(sample, v, "P", 92, 40, "now");
+	draw(both);
+	v.unit = unit.id;
+	navigate(v, both, "return", 40);
+	draw(both);
+	navigate(v, both, "return", 40);
+	draw(both);
+	expect(v.opened.has(unit.id)).toBe(false);
+	draw({ ...data, units: [{ ...newer, lifecycle: "completed" }, unit] });
+	expect(v.opened.has(unit.id)).toBe(false);
+});
+
+it("keeps the scrolled rows still when a new Work appears above", () => {
+	const items = Array.from({ length: 60 }, (_, i) => ({
+		...unit.items[0]!,
+		id: "r" + i,
+		status: "pending",
+	})) as Unit["items"];
+	const old = { ...unit, items, ids: [] };
+	const newer = { ...old, id: "newer", title: "새 Work" };
+	const v = initial();
+	v.page = 1;
+	const draw = (units: Unit[]) =>
+		render({ ...data, units }, v, "P", 92, 24, "now").map(strip);
+	draw([old]);
+	for (let i = 0; i < 30; i++) {
+		navigate(v, { ...data, units: [old] }, "down", 24);
+		draw([old]);
+	}
+	const before = draw([old]);
+	expect(v.treeScroll).toBeGreaterThan(0);
+	expect(draw([newer, old])).toEqual(before);
+	expect(v.opened.has("newer")).toBe(true);
+	expect(draw([old])).toEqual(before);
+});
+
+it("keeps every count of a narrow activity panel", () => {
+	const counts = "작업중 12 / 대기 10 / 세션 미확인 3 / 전체 30";
+	const sample = {
+		...data,
+		sub: ["Claude 서브에이전트  " + counts],
+		shell: [],
+	};
+	for (const w of [40, 80, 113, 120, 170]) {
+		const v = initial();
+		v.page = 2;
+		const lines = render(sample, v, "P", w, 40, "now").map(strip);
+		const text = lines.join("\n");
+		// A narrow panel can wrap in the middle of a word.
+		const plain = text.replace(/[│╭╮╰╯─\s]/g, "");
+		for (const part of ["작업중12", "대기10", "전체30"])
+			expect(plain).toContain(part);
+		expect(lines.find((l) => l.includes("에이전트  /"))).toContain("╮");
+	}
+});
+
+it("does not move the view when Work outside of it changes", () => {
+	const make = (id: string, n: number) =>
+		({
+			...unit,
+			id,
+			ids: [],
+			items: Array.from({ length: n }, (_, i) => ({
+				...unit.items[0]!,
+				id: id + i,
+				status: "pending",
+			})),
+		}) as Unit;
+	const draw = (units: Unit[]) =>
+		render({ ...data, units }, v, "P", 92, 24, "now")
+			.map(strip)
+			.filter((l) => /\] [ab]\d+ /.test(l));
+	const v = initial();
+	v.page = 1;
+	v.opened.add("b");
+	draw([make("a", 60), make("b", 60)]);
+	// The selected Work is below the view.
+	v.unit = "b";
+	v.treeScroll = 20;
+	const above = draw([make("a", 60), make("b", 60)]);
+	expect(above[0]).toContain("] a");
+	expect(draw([make("a", 63), make("b", 60)])).toEqual(above);
+	// The selected Work is above the view.
+	v.unit = "a";
+	v.treeScroll = 90;
+	const below = draw([make("a", 63), make("b", 60)]);
+	expect(below[0]).toContain("] b");
+	expect(draw([make("a", 66), make("b", 60)])).toEqual(below);
 });

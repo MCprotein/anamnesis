@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { observe } from "../core/monitor_events.js";
 import { fit } from "../dispatch/monitor.js";
-import { clean, metrics } from "./monitor.js";
+import { clean, metrics, snapshot } from "./monitor.js";
 
 it("matches Work estimates without goals, blocks and waivers", () => {
 	const items = [
@@ -126,4 +126,32 @@ it("shows KST start and end across midnight and leaves missing times explicit", 
 	);
 	expect(activityTime(undefined, t, undefined, t)).toBe("미확인 → 00:00:01");
 	expect(activityTime(t, undefined, "진행 중", t)).toBe("00:00:01 → 진행 중");
+});
+
+it("orders Work by creation, not by the last change, and tells why one failed", async () => {
+	const root = fs.mkdtempSync(path.join(os.tmpdir(), "monitor-order-"));
+	const orca = process.env.ORCA_CLI_COMMAND;
+	process.env.ORCA_CLI_COMMAND = path.join(root, "missing");
+	try {
+		const write = (id: string, line: string, changed: number) => {
+			const dir = path.join(root, ".anamnesis", "work-units", id);
+			fs.mkdirSync(dir, { recursive: true });
+			const file = path.join(dir, "ledger.jsonl");
+			fs.writeFileSync(file, line + "\n");
+			fs.utimesSync(file, changed, changed);
+		};
+		const at = (day: string) => JSON.stringify({ occurred_at: day });
+		write("old", at("2026-12-01T00:00:00Z"), 300);
+		write("new", at("2026-12-03T00:00:00Z"), 100);
+		write("mid", at("2026-12-02T00:00:00Z"), 200);
+		write("broken", "{", 400);
+		const { units } = await snapshot(root, new Map());
+		expect(units.map((u) => u.id)).toEqual(["new", "mid", "old", "broken"]);
+		expect(units[0]).toMatchObject({ lifecycle: "error" });
+		expect(units[0]!.error).toBeTruthy();
+	} finally {
+		if (orca === undefined) delete process.env.ORCA_CLI_COMMAND;
+		else process.env.ORCA_CLI_COMMAND = orca;
+		fs.rmSync(root, { recursive: true, force: true });
+	}
 });

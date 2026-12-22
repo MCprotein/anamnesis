@@ -63,7 +63,24 @@ export type Unit = {
 	lifecycle: string;
 	contract: string | null;
 	ids: string[];
+	created?: number;
+	error?: string;
 };
+// The projection has no creation time. The first ledger line does.
+function createdAt(file: string) {
+	const buf = Buffer.allocUnsafe(256 * 1024);
+	const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+	try {
+		const n = fs.readSync(fd, buf, 0, buf.length, 0);
+		const line = buf.toString("utf8", 0, n).split("\n", 1)[0]!;
+		const at = Date.parse(JSON.parse(line).occurred_at);
+		return Number.isFinite(at) ? at : undefined;
+	} catch {
+		return undefined;
+	} finally {
+		fs.closeSync(fd);
+	}
+}
 function works(root: string, cache: Map<string, Unit>) {
 	const dir = path.join(
 		resolveStateRootFor({ project_root: root }).state_root,
@@ -83,9 +100,9 @@ function works(root: string, cache: Map<string, Unit>) {
 				size: stat?.size,
 			};
 		})
-		.filter((e) => e.time)
-		.sort((a, b) => b.time - a.time);
+		.filter((e) => e.time);
 	for (const { id, time, size } of units) {
+		const file = path.join(dir, id, "ledger.jsonl");
 		try {
 			const stamp = time + ":" + size;
 			let unit = cache.get(id);
@@ -100,6 +117,7 @@ function works(root: string, cache: Map<string, Unit>) {
 					lifecycle: p.lifecycle,
 					contract: p.completion_contract,
 					ids: [],
+					created: createdAt(file),
 				};
 				cache.set(id, unit);
 			}
@@ -112,8 +130,17 @@ function works(root: string, cache: Map<string, Unit>) {
 					ids = data.goal_ids.filter((v: unknown) => typeof v === "string");
 			} catch {}
 			unitsData.push({ ...unit, ids });
-		} catch {
+		} catch (error) {
+			let created: number | undefined;
+			try {
+				created = createdAt(file);
+			} catch {}
 			unitsData.push({
+				created,
+				error: clean(error instanceof Error ? error.message : error).slice(
+					0,
+					300,
+				),
 				id,
 				stamp: "",
 				title: id,
@@ -124,7 +151,12 @@ function works(root: string, cache: Map<string, Unit>) {
 			});
 		}
 	}
-	return unitsData;
+	// The newest Work comes first and stays in place while others change.
+	return unitsData.sort(
+		(a, b) =>
+			(b.created ?? -Infinity) - (a.created ?? -Infinity) ||
+			a.id.localeCompare(b.id),
+	);
 }
 const exec = promisify(execFile);
 export async function orcaRows(roots: string[], args: string[], field: string) {
@@ -540,7 +572,10 @@ export function plain(s: Snapshot) {
 		...claudeDetails(s),
 		"Work",
 		...s.units.flatMap((u) => {
-			if (u.lifecycle === "error") return ["! " + u.id + " · 원장 조회 실패"];
+			if (u.lifecycle === "error")
+				return [
+					"! " + u.id + " · 원장 조회 실패" + (u.error ? " · " + u.error : ""),
+				];
 			const m = metrics(u.items, u.ids);
 			return [
 				"◆ " + u.lifecycle + " · " + u.title,

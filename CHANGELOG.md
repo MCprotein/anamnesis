@@ -12,6 +12,21 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+### Added
+
+- `anamnesis monitor` shows more about Claude Code activity: the reasoning effort, `(bg)` for agents that run in the background and `(monitor)` for Monitor tasks. The activity tab uses two lines for each row and shows the command of a shell next to its description. Press `a` or `s`, or click a title, to fold a panel. `--once` still hides commands.
+- The Work tab shows the blocked share, the totals with goals, the full title, the last change, replaced requirements, the reason of a ledger read failure and how the estimate is calculated. The completion contract and the goals have their own rows. Folded Work shows its bars, and hidden verified or waived requirements are counted.
+
+### Changed
+
+- `anamnesis monitor` lists Work by creation time, newest first, instead of by the last change. The Work tab opens the newest Work once. `--once` uses the same order.
+- The overview names a shell without a description by its program. It showed the start of the command before.
+- Goals are no longer mixed into the requirement filters. Use the goal row or the `g` filter.
+
+### Fixed
+
+- A Claude Code teammate that accepted a shutdown request is shown as completed instead of working.
+
 ## [1.37.0] — 2026-12-22
 
 ### Added
