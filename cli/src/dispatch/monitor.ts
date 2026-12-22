@@ -5,6 +5,7 @@ import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
 import type { ParsedArgs } from "../cli/args.js";
 import { plain, type Snapshot, snapshot } from "../commands/monitor.js";
+import { claudeUsage } from "../core/claude_usage.js";
 import { codexUsage } from "../core/codex_usage.js";
 import { folder } from "../core/monitor_events.js";
 import { click, initial, navigate, render } from "../report/monitor_view.js";
@@ -74,10 +75,11 @@ export async function runMonitor({ flags }: ParsedArgs) {
 	const root = fs.realpathSync(String(flags["project-root"] ?? process.cwd()));
 	const cache = new Map();
 	const usage = flags["codex-usage"] === true ? codexUsage() : undefined;
+	const claude = flags["claude-usage"] === true ? claudeUsage() : undefined;
 	const input = process.stdin,
 		out = process.stdout;
 	if (flags.once || !input.isTTY || !out.isTTY) {
-		console.log(plain(await snapshot(root, cache, usage)));
+		console.log(plain(await snapshot(root, cache, usage, undefined, claude)));
 		return 0;
 	}
 	const view = initial();
@@ -118,7 +120,7 @@ export async function runMonitor({ flags }: ParsedArgs) {
 		}
 		busy = true;
 		try {
-			data = await snapshot(root, cache, usage, watchRoots);
+			data = await snapshot(root, cache, usage, watchRoots, claude);
 			time = new Date().toTimeString().slice(0, 8);
 		} catch {
 			time = "갱신 실패";

@@ -2,6 +2,7 @@ import {
 	autopilotDetails,
 	autopilotLabel,
 	autopilotMode,
+	claudeDetails,
 	clean,
 	metrics,
 	type Snapshot,
@@ -468,6 +469,8 @@ export function render(
 			.join(""),
 	];
 	const usage = data.usage;
+	const claude = data.claude;
+	const metered = !!usage || !!claude;
 	const mode = autopilotMode(data);
 	const stale =
 		data.speedAt !== undefined && Date.now() - data.speedAt > 120000;
@@ -488,7 +491,7 @@ export function render(
 	const compact = w < 72;
 	const toggle = v.diagnostics ? "▾" : "▸";
 	const info: string[] = [];
-	const expandable = !!usage || !!data.autopilot.length;
+	const expandable = metered || !!data.autopilot.length;
 	const filled =
 		remaining === undefined
 			? 0
@@ -524,6 +527,37 @@ export function render(
 					true,
 				],
 				[muted, compact ? "" : "  (최근 5분)"],
+			),
+		);
+	}
+	if (claude) {
+		const five = claude.five.project;
+		const known = claude.available && !claude.partial;
+		head.push(
+			row(
+				w,
+				[cyan, compact ? " Claude " : " Claude  "],
+				[muted, compact ? "비캐시 " : "프로젝트 비캐시  "],
+				[
+					white,
+					!claude.available
+						? "미확인"
+						: claude.partial
+							? "부분 집계"
+							: Math.round(five.net / 5).toLocaleString("en-US") + "/분",
+					true,
+				],
+				[muted, compact ? "" : "  (최근 5분)"],
+				[240, known && five.total ? "  │  " : ""],
+				[
+					muted,
+					known && five.total
+						? "서브에이전트 " +
+							Math.round((100 * five.subagent) / five.total) +
+							"%" +
+							(compact ? "" : " (캐시 포함)")
+						: "",
+				],
 			),
 		);
 	}
@@ -616,12 +650,13 @@ export function render(
 				);
 			for (const line of usageDetails(data, !table)) add(line, muted);
 		}
+		for (const line of claudeDetails(data)) add(line);
 		if (data.autopilot.length) {
 			add("자동 진행  ─  " + labelText, statusColor);
 			for (const line of autopilotDetails(data)) add(line);
 		}
 	}
-	const room = Math.max(1, height - head.length - (usage ? 5 : 6));
+	const room = Math.max(1, height - head.length - (metered ? 5 : 6));
 	const pages = Math.max(1, Math.ceil(info.length / room));
 	v.diagnosticPage = Math.min(pages - 1, v.diagnosticPage);
 	const pageHint =
@@ -652,7 +687,7 @@ export function render(
 		...info.slice(v.diagnosticPage * room, (v.diagnosticPage + 1) * room),
 	);
 	if (height - head.length >= 10 && expandable) head.push("");
-	const divider = usage ? [] : [row(w, [240, "─".repeat(w)])];
+	const divider = metered ? [] : [row(w, [240, "─".repeat(w)])];
 	const h = Math.max(1, height - head.length - divider.length - 2);
 	let body: string[] = [],
 		help = "↑↓ 선택   Enter 열기",

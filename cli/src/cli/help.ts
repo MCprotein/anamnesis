@@ -191,7 +191,7 @@ Commands:
                                 Count status questions, repeated corrections,
                                   complaints, and rule violations per speaker
                                   in Claude Code /export text (no raw text)
-  monitor [--project-root PATH] [--once] [--codex-usage]  Watch Work, agents and terminals
+  monitor [--project-root PATH] [--once] [--codex-usage] [--claude-usage]  Watch Work, agents and terminals
   autopilot on                  Guard the linked Codex Work (default PT8H)
                                  [--work ID] [--for PT8H] [--session ID]
                                  [--terminal TARGET for Orca follow-ups]

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { promisify } from "node:util";
 import { lastSpeedCheck } from "../core/checkpoint_speed.js";
+import type { ClaudeActivity, ClaudeUsage } from "../core/claude_usage.js";
 import { codexRows } from "../core/monitor_codex.js";
 import {
 	activityTime,
@@ -183,6 +184,7 @@ export async function snapshot(
 		roots: string[],
 	) => Promise<import("../core/codex_usage.js").Usage>,
 	onRoots?: (paths: string[]) => void,
+	claudeReader?: (roots: string[]) => Promise<ClaudeUsage>,
 ) {
 	let roots = [root];
 	try {
@@ -198,8 +200,9 @@ export async function snapshot(
 		if (paths.includes(root)) roots = paths.filter((v) => fs.existsSync(v));
 	} catch {}
 	onRoots?.(roots);
-	const [usage, agents, workers, terms] = await Promise.all([
+	const [usage, claude, agents, workers, terms] = await Promise.all([
 		usageReader?.(roots),
+		claudeReader?.(roots),
 		orcaRows(roots, ["agent", "list"], "agents"),
 		orcaRows(roots, ["orchestration", "worker-list"], "workers"),
 		orcaRows(roots, ["terminal", "list"], "terminals"),
@@ -210,7 +213,7 @@ export async function snapshot(
 	)
 		? []
 		: await codexRows(roots);
-	function activity(kind: string) {
+	function activity(kind: string, extra?: ClaudeActivity) {
 		let done = 0;
 		const rows = events
 			.filter((r) => r.kind === kind && (!r.ended || done++ < 5))
@@ -236,6 +239,10 @@ export async function snapshot(
 				].join(" · ");
 			});
 		if (kind === "agent") rows.unshift(...fallback);
+		if (extra) {
+			rows.unshift(...extra.running);
+			rows.push(...extra.unknown, ...extra.ended);
+		}
 		if (!rows.length) rows.push("관측 없음 · 훅 연결 미확인");
 		if (roots.some(hadError)) rows.unshift("최근 10분 수집 오류");
 		return rows;
@@ -244,12 +251,13 @@ export async function snapshot(
 		autopilot: projectAutopilot(roots, true),
 		...({ speedAt: lastSpeedCheck() } as { speedAt?: number }),
 		...(usage ? { usage } : {}),
+		...(claude ? { claude } : {}),
 		units: works(root, cache),
 		agents,
 		workers,
 		terms,
-		sub: activity("agent"),
-		shell: activity("shell"),
+		sub: activity("agent", claude?.agents),
+		shell: activity("shell", claude?.shells),
 	};
 }
 export type Snapshot = Awaited<ReturnType<typeof snapshot>>;
@@ -493,6 +501,20 @@ export function usageDetails(s: Snapshot, includeRates = true) {
 	return lines;
 }
 
+export function claudeDetails({ claude: c }: Snapshot) {
+	if (!c) return [];
+	if (!c.available) return ["Claude 기록 조회 불가"];
+	const fmt = (n: number) => Math.round(n).toLocaleString("en-US");
+	const pair = (scope: "project" | "local", key: "net" | "subagent" | "total") =>
+		fmt(c.five[scope][key] / 5) + " / " + fmt(c.fifteen[scope][key] / 15);
+	return [
+		`Claude 60분 토큰 프로젝트 ${fmt(c.sixty.project.total)} / 현재 프로필 전체 ${fmt(c.sixty.local.total)}${c.partial ? " · 부분 집계" : ""}`,
+		`Claude 비캐시/분(5분/15분) 프로젝트 ${pair("project", "net")} · 전체 ${pair("local", "net")}`,
+		`Claude 캐시 포함/분 프로젝트 ${pair("project", "total")} · 전체 ${pair("local", "total")}`,
+		`Claude 서브에이전트/분(캐시 포함) 프로젝트 ${pair("project", "subagent")} · 전체 ${pair("local", "subagent")}`,
+	];
+}
+
 export function plain(s: Snapshot) {
 	return [
 		autopilotLabel(s),
@@ -502,6 +524,7 @@ export function plain(s: Snapshot) {
 					`Codex 주간 잔여 ${s.usage.weeklyRemaining === undefined ? "미확인" : s.usage.weeklyRemaining + "%"} · 60분 토큰 ${s.usage.available === false ? "미확인" : `프로젝트 ${s.usage.projectTokens} / 로컬 전체 ${s.usage.totalTokens}`}${tokenRate(s.usage, s.speedAt)}${s.usage.partial ? " · 부분 집계" : ""}`,
 				]
 			: []),
+		...claudeDetails(s),
 		"Work",
 		...s.units.flatMap((u) => {
 			if (u.lifecycle === "error") return ["! " + u.id + " · 원장 조회 실패"];
