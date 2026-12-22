@@ -93,8 +93,11 @@ export async function runMonitor({ flags }: ParsedArgs) {
 		fs.existsSync(path.join(claudeConfigDir(process.env), "projects"))
 			? claudeUsage(undefined, undefined, !once)
 			: undefined;
+	const home = claude && claudeConfigDir(process.env);
 	if (once) {
-		console.log(plain(await snapshot(root, cache, usage, undefined, claude)));
+		console.log(
+			plain(await snapshot(root, cache, usage, undefined, claude, home)),
+		);
 		return 0;
 	}
 	const view = initial();
@@ -158,7 +161,7 @@ export async function runMonitor({ flags }: ParsedArgs) {
 		}
 		busy = true;
 		try {
-			data = await snapshot(root, cache, usage, watchRoots, claude);
+			data = await snapshot(root, cache, usage, watchRoots, claude, home);
 			time = new Date().toTimeString().slice(0, 8);
 			updated = Date.now();
 		} catch {

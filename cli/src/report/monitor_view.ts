@@ -435,6 +435,7 @@ const stateColors = new Map([
 	["[실패]", red],
 	["[중지]", amber],
 	["[세션 미확인]", muted],
+	["[상태 미확인]", muted],
 	["[세션 종료]", amber],
 	["[종료 추정]", amber],
 ]);
@@ -449,10 +450,8 @@ function group(
 	const [first = "", ...others] = list;
 	const name =
 		(folded === undefined ? "" : folded ? "[ ▸ ] " : "[ ▾ ] ") + title;
-	const counts = first.match(
-		/^Claude (?:서브에이전트|셸·모니터) {2}(.*)$/,
-	)?.[1];
-	// The counts of Claude Code go to the title and leave a row for an agent.
+	const counts = first.match(/^(?:에이전트|Claude 셸·모니터) {2}(.*)$/)?.[1];
+	// The counts go to the title and leave a row for an agent.
 	// In a narrow panel they stay a row, which the activity tab wraps.
 	const both = name + "  ·  " + counts;
 	const fits = !!counts && size(both) <= w - 5;
@@ -472,7 +471,17 @@ function group(
 				" ".repeat(Math.max(0, w - 3 - used)) + "│",
 			]),
 		);
-	for (const raw of folded ? [] : rows.slice(0, limit)) {
+	// An ended subagent must not hide a row that works from the overview.
+	const open =
+		limit === Infinity
+			? rows
+			: rows.filter((r) => !/^└ \[(완료|실패|중지)\]/.test(r)).slice(0, limit);
+	for (const line of folded ? [] : open) {
+		// A Codex subagent stands below the thread that started it.
+		const child = line.startsWith("└ ");
+		const raw = child ? line.slice(2) : line;
+		const lead: Span[] = child ? [[muted, "└ "]] : [];
+		const inset = child ? 2 : 0;
 		const c =
 			stateColors.get(raw.match(/^\[[^\]]+\]/)?.[0] ?? "") ??
 			(/오류|불가|failed/.test(raw)
@@ -485,10 +494,11 @@ function group(
 							? blue
 							: muted);
 		const mark =
-			c === muted && /^\[세션 미확인\]|→ 미확인|(종료|상태) 미확인/.test(raw)
+			c === muted &&
+			/^\[(?:세션|상태) 미확인\]|→ 미확인|(종료|상태) 미확인/.test(raw)
 				? hollow
 				: dot;
-		const space = Math.max(0, w - 6);
+		const space = Math.max(0, w - 6 - inset);
 		const [name = "", detail, command] = raw.split("\n");
 		if (limit !== Infinity || !space) {
 			// The overview has a fixed height: one line, without the command.
@@ -498,31 +508,29 @@ function group(
 			const text = clean(detail ? short + " · " + detail : name);
 			const part = size(text) > space ? fit(text, space - 1) + "…" : text;
 			add(
-				[
-					[c, mark],
-					[c === muted ? muted : white, part],
-				],
-				size(part) + 2,
+				[...lead, [c, mark], [c === muted ? muted : white, part]],
+				size(part) + 2 + inset,
 			);
 			continue;
 		}
-		for (const [i, part] of wrap(space, name).entries())
+		for (const [i, part] of wrap(space, name, true).entries())
 			add(
 				[
+					...(i && child ? ([[muted, "  "]] as Span[]) : lead),
 					[c, i ? "  " : mark],
 					[c === muted ? muted : white, part, !!detail],
 				],
-				size(part) + 2,
+				size(part) + 2 + inset,
 			);
 		if (!detail) continue;
 		const rest = detail + (command ? " · " + command : "");
 		for (const part of wrap(Math.max(2, space - 2), rest))
-			add([[muted, "    " + part]], size(part) + 4);
+			add([[muted, " ".repeat(4 + inset) + part]], size(part) + 4 + inset);
 	}
 	if (!rows.length && !folded) add([[muted, "기록 없음"]], 9);
 	const more =
-		!folded && rows.length > limit
-			? " +" + (rows.length - limit) + "건 · 탭에서 보기 "
+		!folded && rows.length > open.length
+			? " +" + (rows.length - open.length) + "건 · 탭에서 보기 "
 			: "";
 	lines.push(
 		row(
@@ -603,15 +611,17 @@ function workSummary(w: number, u: Unit, selected: boolean, open: boolean) {
 function windowStart(pos: number, count: number, cap: number) {
 	return Math.max(0, Math.min(count - cap, pos - Math.floor(cap / 2)));
 }
-function wrap(w: number, s: string) {
+function wrap(w: number, s: string, words = false) {
 	const lines: string[] = [];
 	let line = "",
 		n = 0;
 	for (const c of clean(s)) {
 		if (n + width(c) > w) {
-			lines.push(line);
-			line = "";
-			n = 0;
+			const cut = words && c !== " " ? line.lastIndexOf(" ") + 1 : 0;
+			lines.push(cut ? line.slice(0, cut - 1) : line);
+			line = cut ? line.slice(cut) : "";
+			n = size(line);
+			if (words && c === " ") continue;
 		}
 		line += c;
 		n += width(c);

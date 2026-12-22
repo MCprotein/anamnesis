@@ -12,6 +12,10 @@ export type Observation = {
 	ended?: number;
 };
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
+export const agentId = (session: string, agent: string) =>
+	rowId(session, true, agent);
+const rowId = (session: string, agent: boolean, key: string) =>
+	hash(JSON.stringify([session, agent, key])).slice(0, 24);
 export function folder(cwd: string) {
 	return path.join(
 		os.homedir(),
@@ -48,7 +52,7 @@ export function observe(
 				? "agent"
 				: "shell";
 	return {
-		id: hash(JSON.stringify([event.session_id, agent, key])).slice(0, 24),
+		id: rowId(event.session_id, agent, key),
 		kind: agent ? "agent" : "shell",
 		label,
 		started: now,

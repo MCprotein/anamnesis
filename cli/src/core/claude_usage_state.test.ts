@@ -551,3 +551,53 @@ it("lists working agents before waiting ones", async () => {
 		"[대기] old (bg)",
 	]);
 });
+
+it("shows the sessions of the project and trusts their own state", async () => {
+	const register = (id: string, pid: number, extra: object) =>
+		fs.writeFileSync(
+			path.join(home, "sessions", id + ".json"),
+			JSON.stringify({
+				sessionId: id,
+				pid,
+				cwd: root,
+				startedAt: now - 7200000,
+				name: "SECRET",
+				...extra,
+			}),
+		);
+	const open = { content: [{ type: "text", text: "SECRET" }] };
+	register("busy01", process.pid, { status: "busy" });
+	put("busy01.jsonl", [line(20, { ...open, model: "claude-opus-5-6" })], 20);
+	// The last text of a turn can be older than a new prompt.
+	register("busy02", process.pid, { status: "busy" });
+	put("busy02.jsonl", [line(1, done)], 1);
+	register("idle01", process.pid, { status: "idle" });
+	register("old001", process.pid, {});
+	put("old001.jsonl", [line(1, open)], 1);
+	register("old002", process.pid, {});
+	put("old002.jsonl", [line(1, done)], 1);
+	register("dead01", deadPid, { status: "busy" });
+	put("dead01.jsonl", [line(10, open)], 10);
+	register("away01", process.pid, { status: "busy", cwd: "/work/other" });
+	put("gone01.jsonl", [line(10, done)], 10);
+	put("gone02.jsonl", [line(10, open)], 10);
+	const u = await read();
+	expect(states(u.sessions.live)).toEqual([
+		"[대기] 본 세션 idle01",
+		"[대기] 본 세션 old002",
+		"[세션 미확인] 본 세션 gone02",
+		"[작업중] 본 세션 busy01",
+		"[작업중] 본 세션 busy02",
+		"[작업중] 본 세션 old001",
+	]);
+	expect(states(u.sessions.ended)).toEqual([
+		"[세션 종료] 본 세션 dead01",
+		"[완료] 본 세션 gone01",
+	]);
+	expect(u.sessions).toMatchObject({ waiting: 2, unknown: 1, total: 8 });
+	expect(u.sessions.live.join("\n")).toContain("busy01 · opus-5-6 · 10:00:00");
+	expect(u.sessionIds).toContain("idle01");
+	expect(u.sessionIds).not.toContain("away01");
+	expect(JSON.stringify(u)).not.toContain("SECRET");
+	expect(u.agents.total).toBe(0);
+});

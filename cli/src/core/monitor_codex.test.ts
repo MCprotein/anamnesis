@@ -2,45 +2,322 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { expect, it } from "vitest";
-import { codexRows } from "./monitor_codex.js";
+import { afterEach, beforeEach, expect, it } from "vitest";
+import { snapshot } from "../commands/monitor.js";
+import type { ClaudeUsage } from "./claude_usage.js";
+import { codexActivity, codexRecords } from "./monitor_codex.js";
+import { agentId } from "./monitor_events.js";
 
-it.skipIf(spawnSync("sqlite3", ["-version"]).status !== 0)(
-	"scopes native agents to both project endpoints and only returns metadata",
-	async () => {
-		const home = fs.mkdtempSync(path.join(os.tmpdir(), "monitor-db-"));
-		try {
-			const dir = path.join(home, "shared db");
-			fs.mkdirSync(dir);
+const sqlite = spawnSync("sqlite3", ["-version"]).status === 0;
+const deadPid = 2 ** 30;
+const root = "/work/app";
+let tmp = "";
+let home = "";
+let claude = "";
+let now = 0;
+beforeEach(() => {
+	tmp = fs.mkdtempSync(path.join(os.tmpdir(), "monitor-codex-"));
+	home = path.join(tmp, "codex");
+	claude = path.join(tmp, "claude");
+	fs.mkdirSync(path.join(home, "shared db"), { recursive: true });
+	fs.mkdirSync(path.join(claude, "projects"), { recursive: true });
+	fs.writeFileSync(
+		path.join(home, "config.toml"),
+		`sqlite_home = ${JSON.stringify(path.join(home, "shared db"))} # shared`,
+	);
+	now = Date.now();
+});
+afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+const ago = (seconds: number) => new Date(now - seconds * 1000).toISOString();
+const event = (type: string, seconds: number) => ({
+	timestamp: ago(seconds),
+	type: "event_msg",
+	payload: { type },
+});
+const call = (seconds: number, name = "exec") => ({
+	timestamp: ago(seconds),
+	type: "response_item",
+	payload: { type: "function_call", call_id: "c", name, arguments: "SECRET" },
+});
+type Seed = {
+	id: string;
+	cwd?: string;
+	source?: string;
+	originator?: string;
+	parent?: string;
+	name?: string;
+	// Seconds since the last write.
+	seen?: number;
+	lines?: object[];
+};
+function db(threads: Seed[]) {
+	const sql = [
+		`CREATE TABLE threads(id,rollout_path,created_at,updated_at,source,cwd,title,first_user_message,name,agent_nickname,model,reasoning_effort,agent_path,originator);
+ CREATE TABLE thread_spawn_edges(parent_thread_id,child_thread_id,status);`,
+	];
+	for (const t of threads) {
+		const file = path.join(home, t.id + ".jsonl");
+		const seen = t.seen ?? 0;
+		if (t.lines) {
 			fs.writeFileSync(
-				path.join(home, "config.toml"),
-				"sqlite_home = " + JSON.stringify(dir) + " # shared",
+				file,
+				t.lines.map((l) => JSON.stringify(l) + "\n").join(""),
 			);
-			const run = (db: string, sql: string) =>
-				execFileSync("sqlite3", ["-init", os.devNull, path.join(dir, db), sql]);
-			expect(await codexRows(["project"], home)).toEqual([]);
-			run(
-				"state_5.sqlite",
-				`CREATE TABLE threads(id,agent_path,cwd,created_at,updated_at);
- CREATE TABLE thread_spawn_edges(child_thread_id,parent_thread_id);
- INSERT INTO threads VALUES ('p',NULL,'project',0,0),('q',NULL,'other',0,0),
- ('a','/root/live','project',0,unixepoch()),('b','/root/done','project',0,unixepoch()),('c','/root/old','project',0,unixepoch()),('d','/root/foreign','project',0,unixepoch()),('e','/root/outside','other',0,unixepoch());
- INSERT INTO thread_spawn_edges VALUES ('a','p'),('b','p'),('c','p'),('d','q'),('e','p');`,
-			);
-			expect((await codexRows(["project"], home))[0]).toContain("상태 미확인");
-			run(
-				"logs_2.sqlite",
-				`CREATE TABLE logs(thread_id,ts,target,feedback_log_body);
- INSERT INTO logs VALUES ('a',unixepoch(),'codex_core::tools::parallel','SECRET'),('b',unixepoch()-3,'codex_otel.agent_communication','kind="result" state="send" receiver_thread_id=p'),('b',unixepoch(),'codex_otel.agent_communication','state="receive"'),('c',unixepoch()-100,'codex_core::tools::parallel','SECRET');`,
-			);
-			const rows = await codexRows(["project"], home);
-			expect(rows[0]).toContain("작업 중 추정 · live");
-			expect(rows[1]).toContain("상태 미확인 · old");
-			expect(rows[2]).toContain("결과 전송 · done");
-			expect(rows.join()).not.toMatch(/SECRET|foreign|outside/);
-			expect(await codexRows(["project' OR 1=1 --"], home)).toEqual([]);
-		} finally {
-			fs.rmSync(home, { recursive: true, force: true });
+			fs.utimesSync(file, now / 1000 - seen, now / 1000 - seen);
 		}
+		const at = Math.floor(now / 1000);
+		const source = t.source ?? (t.parent ? '{"subagent":{}}' : "cli");
+		sql.push(
+			`INSERT INTO threads VALUES ('${t.id}','${file}',${at - 600},${at - seen},'${source}','${t.cwd ?? root}','SECRET','SECRET','SECRET',NULL,'gpt-6.3-astra','low',${t.name ? `'/root/${t.name}'` : "NULL"},'${t.originator ?? "codex-tui"}');`,
+		);
+		if (t.parent)
+			sql.push(
+				`INSERT INTO thread_spawn_edges VALUES ('${t.parent}','${t.id}','open');`,
+			);
+	}
+	execFileSync("sqlite3", [
+		"-init",
+		os.devNull,
+		path.join(home, "shared db", "state_5.sqlite"),
+		sql.join("\n"),
+	]);
+}
+function job(id: string, data: object, base = claude) {
+	const dir = path.join(
+		base,
+		"plugins/data/codex-openai-codex/state/other-1/jobs",
+	);
+	fs.mkdirSync(dir, { recursive: true });
+	fs.writeFileSync(
+		path.join(dir, id + ".json"),
+		JSON.stringify({
+			id,
+			jobClass: "task",
+			title: "SECRET",
+			summary: "SECRET",
+			sessionId: "mine",
+			status: "running",
+			startedAt: ago(300),
+			workspaceRoot: "/work/other",
+			...data,
+		}),
+	);
+}
+const read = async (claudeHome: string | undefined = claude) =>
+	codexActivity(
+		await codexRecords(claudeHome, home, now),
+		[root],
+		["mine"],
+		now,
+	);
+const names = (groups: { lines: string[] }[]) =>
+	groups
+		.flatMap((g) => g.lines)
+		.map((l) => l.split("\n")[0]!.replace(" · gpt-6.3-astra · low", ""));
+
+it.skipIf(!sqlite)("reads nothing without a database", async () => {
+	expect(await read()).toMatchObject({ available: true, total: 0 });
+});
+
+it.skipIf(!sqlite)(
+	"shows threads that the user started, with their subagents below",
+	async () => {
+		const open = [event("task_started", 60), call(5)];
+		db([
+			{ id: "aaaaaa", lines: open },
+			{ id: "bbbbbb", source: "exec", lines: [event("task_complete", 9)] },
+			{ id: "cccccc", source: "exec", lines: [event("turn_aborted", 20)] },
+			{ id: "dddddd", cwd: root + "/packages/one", lines: open },
+			{ id: "eeeeee", cwd: "/work/application", lines: open },
+			{ id: "helper", source: '{"subagent":"review"}', lines: open },
+			{ id: "kid1", parent: "aaaaaa", name: "senior", lines: open },
+			{
+				id: "kid2",
+				parent: "kid1",
+				name: "senior/db",
+				cwd: "/work/wt",
+				lines: [event("task_started", 60), event("task_complete", 30)],
+			},
+			{ id: "kid3", parent: "eeeeee", name: "foreign", lines: open },
+		]);
+		const a = await read();
+		expect(names(a.groups).sort()).toEqual(
+			[
+				"[작업중] Codex · CLI 세션 aaaaaa",
+				"└ [작업중] Codex · senior",
+				"└ [완료] Codex · senior/db",
+				"[완료] Codex · exec 실행 bbbbbb",
+				"[중지] Codex · exec 실행 cccccc",
+				"[작업중] Codex · CLI 세션 dddddd",
+			].sort(),
+		);
+		const own = a.groups.find((g) => g.lines[0]!.includes("aaaaaa"))!;
+		expect(own.lines).toHaveLength(3);
+		expect(own.lines[0]).toContain("gpt-6.3-astra · low\n");
+		expect(own.lines[2]).toContain("폴더 wt");
+		expect(own.end).toBeUndefined();
+		expect(a).toMatchObject({ live: 3, unknown: 0, total: 6 });
+		expect(a.observed.has(agentId("aaaaaa", "kid1"))).toBe(true);
+		expect(JSON.stringify(a.groups)).not.toContain("SECRET");
 	},
 );
+
+it.skipIf(!sqlite)(
+	"does not claim work without a recent sign of it",
+	async () => {
+		const open = [event("task_started", 400), call(300)];
+		db([
+			{ id: "aaaaaa", seen: 300, lines: open },
+			{ id: "bbbbbb", seen: 300, lines: [event("task_started", 300)] },
+			{ id: "cccccc", seen: 10 },
+			{ id: "live", cwd: "/work/other", seen: 300, lines: open },
+			{ id: "dead", cwd: "/work/other", seen: 300, lines: open },
+			{ id: "just", cwd: "/work/other", seen: 5, lines: open },
+			{ id: "past", seen: 4000, lines: open },
+		]);
+		job("task-live", { threadId: "live", pid: process.pid });
+		job("task-dead", { threadId: "dead", pid: deadPid });
+		job("task-just", { threadId: "just", pid: deadPid });
+		const a = await read();
+		expect(names(a.groups).sort()).toEqual(
+			[
+				"[작업중 추정] Codex · CLI 세션 aaaaaa",
+				"[상태 미확인] Codex · CLI 세션 bbbbbb",
+				"[상태 미확인] Codex · CLI 세션 cccccc",
+				"[작업중] Codex · 플러그인 작업 k-live",
+				"[상태 미확인] Codex · 플러그인 작업 k-dead",
+				"[작업중 추정] Codex · 플러그인 작업 k-just",
+			].sort(),
+		);
+		expect(JSON.stringify(a.groups)).toContain("exec 실행 5m0s");
+		expect(a).toMatchObject({ live: 6, unknown: 3, total: 6 });
+	},
+);
+
+it.skipIf(!sqlite)(
+	"links plugin jobs of a project session from another repository once",
+	async () => {
+		const other = { cwd: "/work/other", originator: "Claude Code" };
+		const open = [event("task_started", 60)];
+		const end = [event("task_started", 60), event("task_complete", 30)];
+		db([
+			{ id: "t1", ...other, lines: open },
+			{ id: "t2", ...other, lines: open },
+			{ id: "t3", ...other, lines: end },
+			{ id: "t4", ...other, lines: [event("task_started", 5)] },
+		]);
+		job("task-aaaaaa", { threadId: "t1", pid: process.pid });
+		job("task-bbbbbb", { threadId: "t2", sessionId: "someone else" });
+		const done = { status: "completed", completedAt: ago(30), pid: null };
+		job("task-cccccc", { threadId: "t3", startedAt: ago(200), ...done });
+		// A second job resumed the thread and failed.
+		job("task-dddddd", {
+			threadId: "t3",
+			...done,
+			status: "failed",
+			startedAt: ago(100),
+		});
+		// The user continued the thread after the job.
+		job("task-eeeeee", { threadId: "t4", ...done });
+		job("review-ffffff", { jobClass: "review", pid: process.pid });
+		job("task-gggggg", { pid: deadPid, startedAt: ago(7200) });
+		// A second profile holds an older copy of a job and links to the projects.
+		const second = path.join(tmp, "second");
+		fs.mkdirSync(second);
+		fs.symlinkSync(
+			path.join(claude, "projects"),
+			path.join(second, "projects"),
+		);
+		job("task-cccccc", { threadId: "t3", startedAt: ago(200) }, second);
+		job("task-aaaaaa", { threadId: "t1", pid: process.pid }, second);
+		const expected = [
+			"[작업중] Codex · 플러그인 작업 aaaaaa",
+			"[실패] Codex · 플러그인 작업 dddddd",
+			"[작업중] Codex · 플러그인 작업 eeeeee",
+			"[작업중 추정] Codex · 플러그인 리뷰 ffffff",
+		].sort();
+		for (const dir of [claude, second]) {
+			const a = await read(dir);
+			expect(names(a.groups).sort()).toEqual(expected);
+			expect(a.groups[0]!.lines[0]).toContain("폴더 other");
+			expect(JSON.stringify(a.groups)).not.toContain("SECRET");
+		}
+		expect(
+			codexActivity(await codexRecords(undefined, home, now), [root], ["mine"])
+				.total,
+		).toBe(0);
+	},
+);
+
+it.skipIf(!sqlite)("tells when the database cannot be read", async () => {
+	fs.writeFileSync(path.join(home, "shared db", "state_5.sqlite"), "broken");
+	job("task-aaaaaa", { pid: process.pid, startedAt: ago(5) });
+	const a = await read();
+	expect(a.available).toBe(false);
+	expect(names(a.groups)).toEqual(["[작업중] Codex · 플러그인 작업 aaaaaa"]);
+});
+
+it.skipIf(!sqlite)("finds an open turn behind a long line", async () => {
+	db([
+		{
+			id: "aaaaaa",
+			lines: [
+				event("task_started", 60),
+				{ type: "response_item", payload: { text: "x".repeat(300 * 1024) } },
+			],
+		},
+	]);
+	expect(names((await read()).groups)[0]).toContain("[작업중]");
+});
+
+it.skipIf(!sqlite)("counts and orders both tools in one list", async () => {
+	const orca = process.env.ORCA_CLI_COMMAND;
+	const codex = process.env.CODEX_HOME;
+	process.env.ORCA_CLI_COMMAND = path.join(tmp, "missing");
+	process.env.CODEX_HOME = home;
+	const project = fs.realpathSync(fs.mkdtempSync(path.join(tmp, "app-")));
+	try {
+		db([
+			{ id: "aaaaaa", cwd: project, lines: [event("task_started", 5)] },
+			{ id: "kid", parent: "aaaaaa", name: "db", lines: [call(5)] },
+			{ id: "bbbbbb", cwd: project, lines: [event("task_complete", 5)] },
+		]);
+		const none = { live: [], waiting: 0, unknown: 0, total: 0, ended: [] };
+		const usage = {
+			sessionIds: [],
+			sessions: { ...none, live: ["[작업중] 본 세션 a"], total: 1 },
+			agents: {
+				live: ["[작업중] dev", "[대기] mate", "[세션 미확인] far"],
+				waiting: 1,
+				unknown: 1,
+				total: 4,
+				ended: ["[완료] old"],
+			},
+			shells: none,
+		} as unknown as ClaudeUsage;
+		const { sub } = await snapshot(
+			project,
+			new Map(),
+			undefined,
+			undefined,
+			async () => usage,
+		);
+		expect(sub[0]).toBe("에이전트  작업중 4 / 대기 1 / 미확인 1 / 전체 8");
+		expect(names([{ lines: sub.slice(1) }])).toEqual([
+			"[작업중] Claude · 본 세션 a",
+			"[작업중] Codex · CLI 세션 aaaaaa",
+			"└ [작업중] Codex · db",
+			"[작업중] Claude · dev",
+			"[대기] Claude · mate",
+			"[세션 미확인] Claude · far",
+			"[완료] Claude · old",
+			"[완료] Codex · CLI 세션 bbbbbb",
+		]);
+	} finally {
+		if (orca === undefined) delete process.env.ORCA_CLI_COMMAND;
+		else process.env.ORCA_CLI_COMMAND = orca;
+		if (codex === undefined) delete process.env.CODEX_HOME;
+		else process.env.CODEX_HOME = codex;
+	}
+});

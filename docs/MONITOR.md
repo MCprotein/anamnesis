@@ -104,7 +104,9 @@ parent session wins if the agent wrote nothing later, then a current
 finished mark. Otherwise a final
 assistant `end_turn` means waiting for a teammate and completed for other
 agents. A teammate that accepted a shutdown request is completed. A later
-message starts another turn.
+message starts another turn. The row of a main session follows the state that
+Claude Code records for the running process: `작업중` while it works and `대기`
+while it waits for you. Without that state, the transcript decides.
 
 A green dot that blinks marks a row that works now: `작업중`, or an Orca agent
 with the state `working`. A completed row has a gray dot. A hollow
@@ -118,7 +120,7 @@ not measure the output of a process.
 | --- | --- |
 | `작업중` | Written to within 90 seconds, or a tool call is still open in a running session. The row then shows the tool and its duration. |
 | `작업중 추정` | No write for 90 seconds and no other sign. The row shows the age of the last write. |
-| `대기` | A teammate finished its turn and waits for a message. `마지막 턴 실패` or `마지막 턴 중지` shows that an API error or an interruption ended that turn. |
+| `대기` | A main session or a teammate finished its turn and waits for a message. `마지막 턴 실패` or `마지막 턴 중지` shows that an API error or an interruption ended that turn. |
 | `완료`, `실패`, `중지` | A recorded end. An API error counts as a failure, an interruption or `TaskStop` as a stop. |
 | `종료 추정` | A Monitor passed its timeout, the agent that owned the shell ended its turn, or the teammate that started the shell was stopped or left. |
 | `세션 종료` | The process of the session is gone and no end was recorded. This includes work from before a session was resumed in a new process. Its shells then end at the start of the new process. If the monitor starts after that process also ended and left the registry, such work can show another state, such as `세션 미확인`. |
@@ -144,7 +146,59 @@ is estimated after 90 seconds. A start before the scan window can be missed.
 The monitor strips terminal controls and never displays
 prompt or response text. It keeps these labels only in process memory.
 
-## Codex agent and shell activity
+## Claude Code and Codex in one list
+
+The agent panel shows the work of both tools, whichever one you use now. Each
+row names its tool, `Claude` or `Codex`. The header counts both:
+`작업중 N / 대기 N / 미확인 N / 전체 N`. `작업중` includes `작업중 추정`, and
+`미확인` is absent when it is zero. Codex subagents count as rows of their own.
+Orca and hook rows are not in these counts.
+
+| Row | What it is |
+| --- | --- |
+| `Claude · 본 세션` | A main Claude Code session of this project, with the start of its session ID. |
+| `Claude · <name>` | A Claude Code subagent or teammate. |
+| `Codex · CLI 세션`, `exec 실행`, `앱 세션` | A Codex thread that was started directly in this project or its worktrees. |
+| `Codex · 플러그인 작업`, `플러그인 리뷰` | A job that Claude Code gave to its Codex plugin. |
+| `└ ... Codex · <name>` | A Codex subagent, below the thread that started it. |
+
+A plugin job is shown when a Claude Code session of this project started it,
+even if it runs in another repository. The session ID in the job record makes
+this link. `폴더` then names the other folder. A job that several profiles list
+is counted once. A job record that did not change for six hours is not read.
+The reverse is not supported: no record was found that links a Codex thread to
+a Claude Code session that it started in another repository, so the monitor
+does not show such a session.
+
+Working rows come first, then estimated, waiting and unknown ones. The two
+tools take turns inside each group. A thread moves up when one of its
+subagents works. The overview hides ended Codex subagents. The activity tab
+shows the five latest ones of each thread.
+
+| Codex state | Meaning |
+| --- | --- |
+| `작업중` | A turn is open and Codex wrote to its log within 90 seconds, or the process of the plugin job is alive while a tool call is open for less than an hour. |
+| `작업중 추정` | A turn is open, but only one sign is left: the job process is alive, a tool call has no result, or the last write is recent although the job process is gone. |
+| `완료`, `중지`, `실패` | Codex recorded the end of the turn, or the plugin recorded the end of the job. A session that is open but has no turn is `완료`. |
+| `상태 미확인` | No end was recorded and nothing shows that the work continues. A job record that says `running` is not enough. |
+
+The monitor opens `state_5.sqlite` read-only through the `sqlite3` CLI, with
+a limit of 1.2 seconds, and reads the last 256 KiB of the logs of the listed
+threads. It uses only identifiers, folders, times, models, subagent names, turn
+events and tool names. Titles, prompts, commands and results are not shown.
+Threads without a write in the last hour are not listed, unless they
+belong to a listed plugin job or to a subagent that is listed. If the
+database cannot be read, the panel says `Codex 기록 조회 불가`.
+`--no-claude-usage` also turns off the plugin jobs.
+
+Codex does not record its process ID. If a directly started Codex stops
+without a last event, its row can stay `작업중` for 90 seconds, or
+`작업중 추정` while a tool call has no result, until the thread leaves the
+list. A process ID that the system reused can keep a plugin job working in
+the view. Sessions of a Claude Code profile with another `projects` folder are
+not visible.
+
+## Codex hook activity
 
 For native Codex events, run `anamnesis monitor --codex-hooks` with the
 installed CLI. Review and append its four arrays to the matching events in
@@ -156,14 +210,8 @@ A stop event does not establish resource release. Unpaired agent starts
 remain visible, including missed stops. Paired records are hidden after a day and
 pruned periodically. The monitor cannot stop agents or terminals.
 
-When no recent unpaired agent start is available, the monitor can also
-show native Codex activity from the local SQLite databases using the
-`sqlite3` CLI. It matches both parent and child directories to the project
-and known worktrees. A shared database can include multiple accounts.
-Recent tool activity or receipt within 90 seconds is an estimate. Sending
-a result does not prove release. Unsupported schemas degrade to unknown
-or hook-only output. The monitor reads agent names, timestamps and event
-metadata locally and does not display message bodies.
+A subagent that the Codex database also lists is shown once, with the state
+from the database.
 
 Agent and shell rows show start and end times in KST, including the date
 for earlier days. The monitor checks the project hook directory every half
@@ -172,7 +220,7 @@ second alongside its regular refresh. A start alone suggests activity for
 can leave no end. A shell without an end is hidden after one hour and returns
 if its end arrives. An agent without an end stays. Shell times cover tool calls,
 which can return before a background process exits. Agent times cover a
-response or, for SQLite observations, thread creation and result delivery.
+response.
 Missing times, including unavailable Orca terminal timestamps, stay unknown.
 
 ## Autopilot status

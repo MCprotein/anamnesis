@@ -9,7 +9,7 @@ const minute = 60000;
 const hour = 60 * minute;
 // Idle teammates and long shells of a running session stay visible this long.
 const sessionWindow = 6 * hour;
-const working = 90000;
+export const working = 90000;
 const chunkBytes = 4 * 1024 * 1024;
 const headBytes = 256 * 1024;
 
@@ -92,6 +92,9 @@ export interface ClaudeUsage {
 	five: ClaudeWindow;
 	fifteen: ClaudeWindow;
 	sixty: ClaudeWindow;
+	sessions: ClaudeActivity;
+	// Sessions that started in this project. A Codex job names its session.
+	sessionIds: string[];
 	agents: ClaudeActivity;
 	shells: ClaudeActivity;
 }
@@ -145,10 +148,12 @@ function notices(r: Json): string {
 		: "";
 }
 
-// Only the process ID, start time and session ID are used. The .key files next to them are secrets.
+// The name in this registry can come from a prompt, so it is not used. The .key
+// files next to it are secrets.
 function sessionStates(folders: string[], known: Map<string, number>) {
 	const states = new Map<string, SessionState>();
 	const starts = new Map<string, number>();
+	const running = new Map<string, { cwd?: string; status?: unknown }>();
 	for (const folder of new Set(folders)) {
 		let names: string[] = [];
 		try {
@@ -171,11 +176,16 @@ function sessionStates(folders: string[], known: Map<string, number>) {
 				}
 				if (live || !states.has(r.sessionId))
 					states.set(r.sessionId, live ? "live" : "ended");
-				if (live)
+				if (live) {
 					starts.set(
 						r.sessionId,
 						Math.min(starts.get(r.sessionId) ?? Infinity, count(r.startedAt)),
 					);
+					running.set(r.sessionId, {
+						cwd: typeof r.cwd === "string" ? r.cwd : undefined,
+						status: r.status,
+					});
+				}
 			} catch {}
 		}
 	}
@@ -186,6 +196,7 @@ function sessionStates(folders: string[], known: Map<string, number>) {
 		// A resumed session keeps its ID, but the work of the old process is gone.
 		// It stays gone after the new process ends and removes its entry.
 		started: (session: string) => known.get(session) ?? 0,
+		running,
 	};
 }
 
@@ -250,7 +261,7 @@ function acceptsShutdown(message: unknown) {
 		} catch {}
 	return reply?.type === "shutdown_response" && reply.approve === true;
 }
-function clean(value: unknown, limit = 48) {
+export function clean(value: unknown, limit = 48) {
 	if (typeof value !== "string") return "";
 	return Array.from(
 		stripVTControlCharacters(value)
@@ -260,7 +271,7 @@ function clean(value: unknown, limit = 48) {
 		.slice(0, limit)
 		.join("");
 }
-function duration(ms: number) {
+export function duration(ms: number) {
 	const seconds = Math.max(0, Math.floor(ms / 1000));
 	if (seconds >= 3600)
 		return (
@@ -848,6 +859,8 @@ export function claudeUsage(
 			roots.some((root) => cwd === root || cwd.startsWith(root + path.sep));
 		const seen = new Map<string, number>();
 		const sources: Source[] = [];
+		const mains = new Map<string, Source>();
+		let running: ReturnType<typeof sessionStates>["running"] = new Map();
 		let state = (_session: string): SessionState => "none";
 		let started = (_session: string) => 0;
 		const from = (session: string) =>
@@ -858,7 +871,7 @@ export function claudeUsage(
 		try {
 			// Profiles can share one projects folder through a link. Links below it are ignored.
 			const projects = fs.realpathSync(path.join(home, "projects"));
-			({ state, started } = sessionStates(
+			({ state, started, running } = sessionStates(
 				[
 					path.join(home, "sessions"),
 					path.join(path.dirname(projects), "sessions"),
@@ -874,7 +887,10 @@ export function claudeUsage(
 					if (sub) {
 						sources.push(source);
 						agent(source);
-					}
+					} else if (
+						!(mains.get(source.session)?.stat.mtimeMs! >= stat.mtimeMs)
+					)
+						mains.set(source.session, source);
 					if (
 						budget <= 0 &&
 						(cursors.get(file)?.ino !== stat.ino ||
@@ -930,6 +946,40 @@ export function claudeUsage(
 			if (!row.finish && row.last < started(row.owner))
 				row.finish = { end: row.last, status: "세션 종료" };
 			settle(row, row.owner);
+		}
+		const sessionIds: string[] = [];
+		const sessionRows: Row[] = [];
+		for (const id of new Set([...running.keys(), ...mains.keys()])) {
+			const info = running.get(id);
+			const source = mains.get(id);
+			let last: AgentRow | undefined;
+			try {
+				last = source && agent(source);
+			} catch {
+				partial = true;
+			}
+			if (!inside(info?.cwd ?? last?.cwd)) continue;
+			sessionIds.push(id);
+			const row: Row = {
+				label: "본 세션 " + clean(id.slice(0, 6)),
+				model: last?.model,
+				effort: last?.effort,
+				start: started(id) || last?.start,
+				seen: last?.seen ?? now,
+				tool: last?.tool,
+				outcome: last?.outcome,
+				finish: last?.finish,
+			};
+			if (info) {
+				// The session itself tells if it works. An older version does not, so
+				// the end of its transcript decides. No recent transcript means idle.
+				const busy = info.status === "busy";
+				const idle = info.status === "idle" || info.status === "waiting";
+				row.waiting = idle || (!busy && (!last || last.turnEnd !== undefined));
+				row.finish = undefined;
+				if (busy) row.seen = now;
+			}
+			sessionRows.push(settle(row, id));
 		}
 		const owners = new Map(team.map((r) => [r.file, r]));
 		// The first read looks back this far, so later reads must not show more.
@@ -1022,6 +1072,8 @@ export function claudeUsage(
 			five: sum(5),
 			fifteen: sum(15),
 			sixty: sum(60),
+			sessionIds,
+			sessions: activity(sessionRows.filter(recent), now, commands),
 			agents: activity(
 				team.filter((r) => inside(r.cwd) && recent(r)),
 				now,
