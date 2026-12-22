@@ -119,6 +119,9 @@ async function readPayload() {
 }
 
 function sanitizedEnvelope(payload) {
+  // Codex subagent hooks carry the parent session_id. A child must not consume
+  // the briefing that belongs to the parent session.
+  if (Object.hasOwn(payload, "agent_id")) return null;
   const rawToolName = safeString(payload.tool_name);
   // Codex V1 emits the canonical name; V2 flattens its default namespace.
   // Normalize only these exact names, preserving the CLI semantic contract.

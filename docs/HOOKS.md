@@ -93,6 +93,16 @@ session's transcript (never its content) to count agents and cache use (see
 executables, and command failures are fail-open and UI-silent. Hooks never
 launch an agent, tmux Team, daemon, scheduler, or provider runtime.
 
+Subagent-internal events are ignored on both clients. Codex subagent hooks use
+the parent session ID, so the Codex wrapper checks the documented `agent_id`
+field.
+
+Unchanged Work is briefed only once. When a session is compacted, Claude Code
+runs `work-compact-resume.mjs` (`SessionStart`, matcher `compact`) and Codex
+runs its `session-start.mjs`. Both restore the linked Work read-only.
+`UserPromptSubmit` also skips prompt capture for a Claude Code background task
+notification, because it is not a user requirement.
+
 Before resolving the foreground CLI, each wrapper derives the canonical
 per-session cursor path (including the primary Git worktree root) and skips an
 unlinked session. This keeps the default unlinked path to a small local

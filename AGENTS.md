@@ -51,7 +51,7 @@ and `npm run release:verify -- --version <version>`.
 
 ---
 
-<!-- anamnesis:region id=anamnesis-base fragment=base@37 -->
+<!-- anamnesis:region id=anamnesis-base fragment=base@38 -->
 ## anamnesis baseline
 
 - 관리 구역은 직접 수정하지 않는다. `anamnesis apply --dry-run` 검토 후 `anamnesis apply`. 실행 어댑터 갱신에는 `--allow-exec-adapters`가 필요하다.
@@ -67,131 +67,94 @@ and `npm run release:verify -- --version <version>`.
 - `anamnesis checkpoint` 로 시작하는 hook 주입이 점검 보고를 요청하면, 그 보고는 사용자가 켠 점검의 결과이며 알림 응답이 아님. 알림에 한 줄로 답하라는 규칙은 이 보고에만 적용하지 않음. 점검 항목마다 확인한 내용과 조치를 쓰고, 다른 사용자 규칙은 그대로 따를 것.
 - `/load-context`는 맥락 요약, `/handoff-prepare`는 도구 전환·한도 임박 시 인계용이다. 단독 요청이면 결과 제공 후 멈춘다. Stop reminder 자체는 handoff 작성 요청이 아니므로 인계 파일을 자동 생성·수정하지 않는다.
 - init 시 anamnesis-init으로 문서 처리 방식을 확인하고, diagnose 후 문서의 의미상 노후 여부는 doc-freshness-review로 검토한다.
+
+<!-- Active Codex instructions
+Hooks: Inspect on request. Otherwise read and follow the manual only at its declared trigger if this handler lacks native support. Check per handler, not per event. Silent native success is possible. Never replay or preload.
+Skills: Read on match or missing relevant context, not routine startup. Follow continuation rules.
+Commands: Read only on invocation. Follow standalone or auxiliary continuation rules.
+-->
 <!-- /anamnesis:region -->
 
-<!-- anamnesis:region id=codex-cmd-load-context fragment=base@36 -->
+<!-- anamnesis:region id=codex-cmd-load-context fragment=base@38 -->
+<!-- Active Codex instruction
 ### Command: `/load-context`
-
-When the user invokes `/load-context` or asks for "load-context", read the procedure.
-**Declared side effects:** `read-only`.
-
-Project-root manual: `.anamnesis/codex-instructions/file-AGENTS.md/codex-cmd-load-context.md`.
-Read only on invocation. Follow standalone or auxiliary continuation rules.
+When the user invokes `/load-context` or asks for "load-context", follow manual. **Declared side effects:** `read-only`. Project-root manual: `.anamnesis/codex-instructions/file-AGENTS.md/codex-cmd-load-context.md`.
+-->
 <!-- /anamnesis:region -->
 
-<!-- anamnesis:region id=codex-cmd-handoff-prepare fragment=base@36 -->
+<!-- anamnesis:region id=codex-cmd-handoff-prepare fragment=base@38 -->
+<!-- Active Codex instruction
 ### Command: `/handoff-prepare`
-
-When the user invokes `/handoff-prepare` or asks for "handoff-prepare", read the procedure.
-**Declared side effects:** `local-write`.
-
-Project-root manual: `.anamnesis/codex-instructions/file-AGENTS.md/codex-cmd-handoff-prepare.md`.
-Read only on invocation. Follow standalone or auxiliary continuation rules.
+When the user invokes `/handoff-prepare` or asks for "handoff-prepare", follow manual. **Declared side effects:** `local-write`. Project-root manual: `.anamnesis/codex-instructions/file-AGENTS.md/codex-cmd-handoff-prepare.md`.
+-->
 <!-- /anamnesis:region -->
 
-<!-- anamnesis:region id=codex-skill-load-context fragment=base@36 -->
+<!-- anamnesis:region id=codex-skill-load-context fragment=base@38 -->
+<!-- Active Codex instruction
 ### Skill: `load-context`
-
-When the user asks for "load-context" or the situation matches this procedure, prefer `.codex/skills/load-context/SKILL.md` if available.
-**Declared side effects:** `read-only`.
-
-Project-root manual: `.anamnesis/codex-instructions/file-AGENTS.md/codex-skill-load-context.md`.
-Read on match or missing relevant context, not routine startup. Follow continuation rules.
+When the user asks for "load-context" or the situation matches this procedure, prefer `.codex/skills/load-context/SKILL.md` if available. **Declared side effects:** `read-only`. Project-root manual: `.anamnesis/codex-instructions/file-AGENTS.md/codex-skill-load-context.md`.
+-->
 <!-- /anamnesis:region -->
 
-<!-- anamnesis:region id=codex-skill-ontology-enrich fragment=base@36 -->
+<!-- anamnesis:region id=codex-skill-ontology-enrich fragment=base@38 -->
+<!-- Active Codex instruction
 ### Skill: `ontology-enrich`
-
-When the user asks for "ontology-enrich" or the situation matches this procedure, prefer `.codex/skills/ontology-enrich/SKILL.md` if available.
-**Declared side effects:** `local-write`.
-
-Project-root manual: `.anamnesis/codex-instructions/file-AGENTS.md/codex-skill-ontology-enrich.md`.
-Read on match or missing relevant context, not routine startup. Follow continuation rules.
+When the user asks for "ontology-enrich" or the situation matches this procedure, prefer `.codex/skills/ontology-enrich/SKILL.md` if available. **Declared side effects:** `local-write`. Project-root manual: `.anamnesis/codex-instructions/file-AGENTS.md/codex-skill-ontology-enrich.md`.
+-->
 <!-- /anamnesis:region -->
 
-<!-- anamnesis:region id=codex-hook-inject-ontology fragment=base@36 -->
+<!-- anamnesis:region id=codex-hook-inject-ontology fragment=base@38 -->
+<!-- Active Codex instruction
 ### base hook: `inject-ontology.sh`
-
-**When:** `SessionStart`
-**Codex native path:** if enabled, `.anamnesis/codex-native-hooks/session-start.mjs` in `.codex/hooks.json`.
-**Declared side effects:** `read-only`.
-
-Project-root manual: `.anamnesis/codex-instructions/file-AGENTS.md/codex-hook-inject-ontology.md`.
-Inspect on request. Otherwise read only at its declared trigger if this handler lacks native support. Check per handler, not per event. Silent native success is possible. Never replay or preload.
+When `SessionStart`. **Codex native path:** if enabled, `.anamnesis/codex-native-hooks/session-start.mjs` in `.codex/hooks.json`. **Declared side effects:** `read-only`. Project-root manual: `.anamnesis/codex-instructions/file-AGENTS.md/codex-hook-inject-ontology.md`.
+-->
 <!-- /anamnesis:region -->
 
-<!-- anamnesis:region id=codex-hook-inject-handoff fragment=base@36 -->
+<!-- anamnesis:region id=codex-hook-inject-handoff fragment=base@38 -->
+<!-- Active Codex instruction
 ### base hook: `inject-handoff.sh`
-
-**When:** `SessionStart`
-**Codex native path:** if enabled, `.anamnesis/codex-native-hooks/session-start.mjs` in `.codex/hooks.json`.
-**Declared side effects:** `read-only`.
-
-Project-root manual: `.anamnesis/codex-instructions/file-AGENTS.md/codex-hook-inject-handoff.md`.
-Inspect on request. Otherwise read only at its declared trigger if this handler lacks native support. Check per handler, not per event. Silent native success is possible. Never replay or preload.
+When `SessionStart`. **Codex native path:** if enabled, `.anamnesis/codex-native-hooks/session-start.mjs` in `.codex/hooks.json`. **Declared side effects:** `read-only`. Project-root manual: `.anamnesis/codex-instructions/file-AGENTS.md/codex-hook-inject-handoff.md`.
+-->
 <!-- /anamnesis:region -->
 
-<!-- anamnesis:region id=codex-hook-remind-uncommitted fragment=base@36 -->
+<!-- anamnesis:region id=codex-hook-remind-uncommitted fragment=base@38 -->
+<!-- Active Codex instruction
 ### base hook: `remind-uncommitted.sh`
-
-**When:** `PostToolUse:Edit`
-**Codex native path:** if enabled, `PostToolUse:Edit|Write|apply_patch` in `.codex/hooks.json`.
-**Declared side effects:** `local-write`, `repo-external-write`.
-
-Project-root manual: `.anamnesis/codex-instructions/file-AGENTS.md/codex-hook-remind-uncommitted.md`.
-Inspect on request. Otherwise read only at its declared trigger if this handler lacks native support. Check per handler, not per event. Silent native success is possible. Never replay or preload.
+When `PostToolUse:Edit`. **Codex native path:** if enabled, `PostToolUse:Edit|Write|apply_patch` in `.codex/hooks.json`. **Declared side effects:** `local-write`, `repo-external-write`. Project-root manual: `.anamnesis/codex-instructions/file-AGENTS.md/codex-hook-remind-uncommitted.md`.
+-->
 <!-- /anamnesis:region -->
 
-<!-- anamnesis:region id=codex-hook-handoff-reminder fragment=base@36 -->
+<!-- anamnesis:region id=codex-hook-handoff-reminder fragment=base@38 -->
+<!-- Active Codex instruction
 ### base hook: `handoff-reminder.sh`
-
-**When:** `Stop`
-**Codex native path:** if enabled, `Stop` in `.codex/hooks.json`.
-**Declared side effects:** `local-write`, `repo-external-write`.
-
-Project-root manual: `.anamnesis/codex-instructions/file-AGENTS.md/codex-hook-handoff-reminder.md`.
-Inspect on request. Otherwise read only at its declared trigger if this handler lacks native support. Check per handler, not per event. Silent native success is possible. Never replay or preload.
+When `Stop`. **Codex native path:** if enabled, `Stop` in `.codex/hooks.json`. **Declared side effects:** `local-write`, `repo-external-write`. Project-root manual: `.anamnesis/codex-instructions/file-AGENTS.md/codex-hook-handoff-reminder.md`.
+-->
 <!-- /anamnesis:region -->
 
-<!-- anamnesis:region id=codex-skill-anamnesis-init fragment=base@36 -->
+<!-- anamnesis:region id=codex-skill-anamnesis-init fragment=base@38 -->
+<!-- Active Codex instruction
 ### Skill: `anamnesis-init`
-
-When the user asks for "anamnesis-init" or the situation matches this procedure, prefer `.codex/skills/anamnesis-init/SKILL.md` if available.
-**Declared side effects:** `local-write`.
-
-Project-root manual: `.anamnesis/codex-instructions/file-AGENTS.md/codex-skill-anamnesis-init.md`.
-Read on match or missing relevant context, not routine startup. Follow continuation rules.
+When the user asks for "anamnesis-init" or the situation matches this procedure, prefer `.codex/skills/anamnesis-init/SKILL.md` if available. **Declared side effects:** `local-write`. Project-root manual: `.anamnesis/codex-instructions/file-AGENTS.md/codex-skill-anamnesis-init.md`.
+-->
 <!-- /anamnesis:region -->
 
-<!-- anamnesis:region id=codex-skill-doc-freshness-review fragment=base@36 -->
+<!-- anamnesis:region id=codex-skill-doc-freshness-review fragment=base@38 -->
+<!-- Active Codex instruction
 ### Skill: `doc-freshness-review`
-
-When the user asks for "doc-freshness-review" or the situation matches this procedure, prefer `.codex/skills/doc-freshness-review/SKILL.md` if available.
-**Declared side effects:** `read-only`.
-
-Project-root manual: `.anamnesis/codex-instructions/file-AGENTS.md/codex-skill-doc-freshness-review.md`.
-Read on match or missing relevant context, not routine startup. Follow continuation rules.
+When the user asks for "doc-freshness-review" or the situation matches this procedure, prefer `.codex/skills/doc-freshness-review/SKILL.md` if available. **Declared side effects:** `read-only`. Project-root manual: `.anamnesis/codex-instructions/file-AGENTS.md/codex-skill-doc-freshness-review.md`.
+-->
 <!-- /anamnesis:region -->
 
-<!-- anamnesis:region id=codex-hook-work-briefing fragment=base@36 -->
+<!-- anamnesis:region id=codex-hook-work-briefing fragment=base@38 -->
+<!-- Active Codex instruction
 ### base hook: `work-briefing.sh`
-
-**When:** `UserPromptSubmit`
-**Codex native path:** if enabled, `UserPromptSubmit` in `.codex/hooks.json`.
-**Declared side effects:** `local-write`.
-**Intent:** native adapters invoke this only with the documented hook payload. When that transport is unavailable, do not synthesize session or turn IDs; use `anamnesis work brief` explicitly at a safe boundary instead.
-
-Project-root manual: `.anamnesis/codex-instructions/file-AGENTS.md/codex-hook-work-briefing.md`.
-Inspect on request. Otherwise read only at its declared trigger if this handler lacks native support. Check per handler, not per event. Silent native success is possible. Never replay or preload.
+When `UserPromptSubmit`. **Codex native path:** if enabled, `UserPromptSubmit` in `.codex/hooks.json`. **Declared side effects:** `local-write`. **Intent:** native adapters invoke this only with the documented hook payload. When that transport is unavailable, do not synthesize session or turn IDs; use `anamnesis work brief` explicitly at a safe boundary instead. Project-root manual: `.anamnesis/codex-instructions/file-AGENTS.md/codex-hook-work-briefing.md`.
+-->
 <!-- /anamnesis:region -->
 
-<!-- anamnesis:region id=codex-hook-work-post-tool-use fragment=base@36 -->
+<!-- anamnesis:region id=codex-hook-work-post-tool-use fragment=base@38 -->
+<!-- Active Codex instruction
 ### base hook: `work-post-tool-use.mjs`
-
-**When:** `PostToolUse:^(Bash|apply_patch|Agent|spawn_agent|collaborationspawn_agent)$`
-**Codex native path:** if enabled, `PostToolUse:^(Bash|apply_patch|Agent|spawn_agent|collaborationspawn_agent)$` in `.codex/hooks.json`.
-**Declared side effects:** `read-only`, `local-write`.
-
-Project-root manual: `.anamnesis/codex-instructions/file-AGENTS.md/codex-hook-work-post-tool-use.md`.
-Inspect on request. Otherwise read only at its declared trigger if this handler lacks native support. Check per handler, not per event. Silent native success is possible. Never replay or preload.
+When `PostToolUse:^(Bash|apply_patch|Agent|spawn_agent|collaborationspawn_agent)$`. **Codex native path:** if enabled, `PostToolUse:^(Bash|apply_patch|Agent|spawn_agent|collaborationspawn_agent)$` in `.codex/hooks.json`. **Declared side effects:** `read-only`, `local-write`. Project-root manual: `.anamnesis/codex-instructions/file-AGENTS.md/codex-hook-work-post-tool-use.md`.
+-->
 <!-- /anamnesis:region -->

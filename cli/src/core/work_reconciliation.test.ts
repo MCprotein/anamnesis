@@ -393,13 +393,10 @@ describe("reconciliation due evaluation", () => {
 				meaningful_actions_since_confirmed: 99,
 				current_fingerprint: base.confirmed_fingerprint,
 			}),
-		).toMatchObject({
-			due: true,
-			reasons: ["meaningful_actions", "max_silence"],
-		});
+		).toMatchObject({ due: false, reasons: [] });
 	});
 
-	it("allows the same observed fingerprint to become due again by silence", () => {
+	it("never repeats the same observed fingerprint by silence or trigger", () => {
 		const fingerprint = sha256("same");
 		expect(
 			evaluateReconciliationDue({
@@ -414,7 +411,7 @@ describe("reconciliation due evaluation", () => {
 				confirmed_fingerprint: null,
 				last_observed_fingerprint: fingerprint,
 			}),
-		).toMatchObject({ due: true, reasons: ["max_silence"] });
+		).toMatchObject({ due: false, reasons: [] });
 	});
 
 	it("is clock-rollback safe, off is silent, and terminal Works never auto-continue", () => {

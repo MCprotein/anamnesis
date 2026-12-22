@@ -1,5 +1,11 @@
 import type { RenderAction } from "../../core/render.js";
 
+function codexOnly(text: string): string {
+	return /<!--|-->/.test(text)
+		? text
+		: `<!-- Active Codex instruction\n${text}\n-->`;
+}
+
 /** Keep concise commands inline; disclose longer procedures on demand. */
 export function compactInstructionDelivery(
 	actions: RenderAction[],
@@ -15,10 +21,12 @@ export function compactInstructionDelivery(
 			action.regionId.startsWith("codex-cmd-") &&
 			Buffer.byteLength(action.content, "utf8") <= 2048
 		)
-			return [action];
+			return [{ ...action, content: codexOnly(action.content) }];
 		const source = `.anamnesis/codex-instructions/file-${encodeURIComponent(action.file)}/${encodeURIComponent(action.regionId)}.md`;
 		const lines = action.content.split("\n");
+		// Only the generated header carries routing. Procedure bodies may also contain "When" lines.
 		const routing = lines
+			.slice(1, action.regionId.startsWith("codex-hook-") ? 9 : 5)
 			.filter(
 				(line) =>
 					line.startsWith("When the user ") ||
@@ -33,7 +41,7 @@ export function compactInstructionDelivery(
 				line
 					.replace(
 						" (Claude Code event; Codex uses native support where available, otherwise fallback instructions).",
-						"",
+						".",
 					)
 					.replace(
 						"when executable adapter writes are allowed, anamnesis installs a JSON wrapper under `.anamnesis/codex-native-hooks/` and registers ",
@@ -43,10 +51,15 @@ export function compactInstructionDelivery(
 						"when executable adapter writes are allowed, anamnesis installs `.anamnesis/codex-native-hooks/session-start.mjs` and registers it",
 						"if enabled, `.anamnesis/codex-native-hooks/session-start.mjs`",
 					)
+					.replace("**When:**", "When")
+					.replace(
+						"**Codex fallback:** eligible for best-effort Git `pre-commit` installation under `.anamnesis/codex-hooks/` when executable adapter writes are allowed and no user-owned hook blocks it.",
+						"Git `pre-commit` if installed (best effort), otherwise follow manual.",
+					)
 					.replace(" This region remains the manual fallback.", "")
 					.replace(
 						"follow the steps below. (CC users get this as a native slash command; Codex agents follow it from this region.)",
-						"read the procedure.",
+						"follow manual.",
 					)
 					.replace(
 						"follow the steps below. Codex should load the native project skill from ",
@@ -62,18 +75,9 @@ export function compactInstructionDelivery(
 		return [
 			{
 				...action,
-				content: [
-					lines[0],
-					"",
-					...routing,
-					"",
-					`Project-root manual: \`${source}\`.`,
-					action.regionId.startsWith("codex-hook-")
-						? "Inspect on request. Otherwise read only at its declared trigger if this handler lacks native support. Check per handler, not per event. Silent native success is possible. Never replay or preload."
-						: action.regionId.startsWith("codex-skill-")
-							? "Read on match or missing relevant context, not routine startup. Follow continuation rules."
-							: "Read only on invocation. Follow standalone or auxiliary continuation rules.",
-				].join("\n"),
+				content: codexOnly(
+					`${lines[0]}\n${[...routing, `Project-root manual: \`${source}\`.`].join(" ")}`,
+				),
 			},
 			{
 				kind: "file",

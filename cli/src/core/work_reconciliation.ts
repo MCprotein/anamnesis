@@ -244,9 +244,18 @@ export function evaluateReconciliationDue(
 			reasons: [],
 		};
 	}
+	// Unchanged content is already in the session context. Repeating it only costs
+	// tokens; compaction recovery restores it through its own boundary.
+	if (!changed) {
+		return {
+			due: false,
+			visible_emission: false,
+			auto_continue: false,
+			reasons: [],
+		};
+	}
 	const reasons: ReconciliationDueDecision["reasons"] = [];
 	if (
-		changed &&
 		input.trigger !== null &&
 		reconciliation.triggers.includes(input.trigger)
 	) {

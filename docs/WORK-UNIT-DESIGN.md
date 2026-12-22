@@ -569,8 +569,13 @@ Presets keep configuration small:
 |---|---|
 | `off` | No automatic briefing; structural resume/close checks still apply. |
 | `adaptive` | Brief at Work resume, contract revision, compaction recovery, meaningful milestone, and before close; add an interval briefing only when work has changed. |
-| `frequent` | Apply `adaptive`, plus mark briefing due after 5 minutes or 5 meaningful actions, whichever is observed first. |
+| `frequent` | Apply `adaptive`, plus brief changed Work once 5 minutes or 5 meaningful actions have passed since the last injection, whichever is observed first. |
 | `custom` | Configure triggers, maximum silence/action count, detail, and compact/chunk targets. |
+
+Unchanged Work is not briefed again: an identical briefing adds tokens to every
+later request and no information. A native compaction can drop the earlier
+briefing, so the read-only compaction hooks of Codex and Claude Code restore it
+once after each compaction.
 
 There is no timer daemon. `max_silence` becomes due at the next supported safe
 hook boundary, agent response boundary, or explicit Work command; it never

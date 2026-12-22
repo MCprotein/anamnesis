@@ -16,11 +16,10 @@ const MAX_SNAPSHOT_ATTEMPTS = 3;
 export function handleWorkCompactionResume(
 	input: WorkHookInput,
 ): WorkHookResult {
-	if (input.client !== "codex") return unavailable("invalid_payload");
 	const sessionId = parseCompactSession(input.payload);
 	if (!sessionId) return unavailable("invalid_payload");
 
-	const cursorId = deriveWorkHookCursorId("codex", sessionId);
+	const cursorId = deriveWorkHookCursorId(input.client, sessionId);
 	let state: ReturnType<typeof resolveWorkStateRoot>;
 	try {
 		state = resolveWorkStateRoot(input.project_root, input.state_root);
@@ -38,7 +37,7 @@ export function handleWorkCompactionResume(
 		if (
 			!initial.cursor ||
 			initial.status === "switched" ||
-			initial.cursor.client_session_ref !== sessionId
+			!boundToSession(input.client, initial.cursor.client_session_ref, sessionId)
 		) {
 			return unavailable("cursor_unavailable", cursorId);
 		}
@@ -73,7 +72,7 @@ export function handleWorkCompactionResume(
 			if (
 				!reread.cursor ||
 				reread.status === "switched" ||
-				!sameCursorBinding(cursor, reread.cursor, sessionId)
+				!sameCursorBinding(cursor, reread.cursor)
 			) {
 				return unavailable("cursor_unavailable", cursorId);
 			}
@@ -116,15 +115,28 @@ function validStableId(value: unknown): string | null {
 	return value;
 }
 
+/**
+ * Claude Code cursors are selected by their session-derived id and carry no
+ * native reference, so null is their normal state. Codex requires the explicit
+ * binding.
+ */
+function boundToSession(
+	client: WorkHookInput["client"],
+	reference: string | null | undefined,
+	sessionId: string,
+): boolean {
+	if (reference === sessionId) return true;
+	return client !== "codex" && (reference ?? null) === null;
+}
+
 function sameCursorBinding(
 	initial: NonNullable<ReturnType<typeof readWorkCursor>["cursor"]>,
 	current: NonNullable<ReturnType<typeof readWorkCursor>["cursor"]>,
-	sessionId: string,
 ): boolean {
 	return (
 		current.cursor_id === initial.cursor_id &&
 		current.cursor_revision === initial.cursor_revision &&
-		current.client_session_ref === sessionId &&
+		current.client_session_ref === initial.client_session_ref &&
 		current.work_id === initial.work_id &&
 		current.worktree_fingerprint === initial.worktree_fingerprint &&
 		current.observed_revision === initial.observed_revision &&

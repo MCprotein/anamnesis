@@ -25,11 +25,11 @@ afterEach(() => {
   for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true });
 });
 
-function fixture(preset = "frequent", bindCursor = true) {
+function fixture(preset = "frequent", bindCursor = true, client: "codex" | "claude-code" = "codex") {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "anamnesis-compact-"));
   roots.push(root);
   fs.writeFileSync(path.join(root, "Agentfile"), JSON.stringify({
-    version: 2, project: { name: "compact" }, tools: ["codex"], fragments: [],
+    version: 2, project: { name: "compact" }, tools: [client], fragments: [],
     settings: { work_policy: { reconciliation: { preset }, review: { preset: "off" } } },
   }));
   const created = createWork({
@@ -44,7 +44,7 @@ function fixture(preset = "frequent", bindCursor = true) {
   });
   const state = resolveWorkStateRoot(root);
   const cursor = newWorkCursor({
-    cursor_id: deriveWorkHookCursorId("codex", "session"), client_session_ref: "session",
+    cursor_id: deriveWorkHookCursorId(client, "session"), client_session_ref: client === "codex" ? "session" : null,
     worktree_fingerprint: state.worktree_fingerprint, updated_at: "2026-09-06T00:00:00.000Z",
     truth: { work_id: "wu_compact", revision: created.projection.contract_revision, last_event_id: created.projection.last_event_id, projection_hash: created.projection.projection_hash },
   });
@@ -63,8 +63,8 @@ function snapshot(root: string): Record<string, string> {
   return result;
 }
 
-function resume(root: string, payload: unknown = { source: "compact", session_id: "session" }) {
-  return handleWorkCompactionResume({ project_root: root, client: "codex", payload });
+function resume(root: string, payload: unknown = { source: "compact", session_id: "session" }, client: "codex" | "claude-code" = "codex") {
+  return handleWorkCompactionResume({ project_root: root, client, payload });
 }
 
 describe("read-only Work compaction recovery", () => {
@@ -178,6 +178,26 @@ describe("read-only Work compaction recovery", () => {
     const { root, cursor, state } = fixture();
     writeWorkCursorAtomic(state.state_root, { ...cursor, worktree_fingerprint: `sha256:${"0".repeat(64)}` });
     expect(resume(root).context).toBeNull();
+  });
+
+  it("restores a Claude Code session whose cursor has no native reference", () => {
+    const { root } = fixture("frequent", true, "claude-code");
+    const before = snapshot(root);
+    const restored = resume(root, undefined, "claude-code");
+    expect(restored.context).toContain("Preserve latest requirement");
+    expect(resume(root, { source: "compact", session_id: "other" }, "claude-code").context).toBeNull();
+    expect(resume(root, { source: "startup", session_id: "session" }, "claude-code").context).toBeNull();
+    // A Codex session with the same id must not select the Claude cursor.
+    expect(resume(root).context).toBeNull();
+    expect(snapshot(root)).toEqual(before);
+  });
+  it("rejects a Claude Code cursor bound elsewhere, in another worktree, or with reconciliation off", () => {
+    expect(resume(fixture("off", true, "claude-code").root, undefined, "claude-code").context).toBeNull();
+    for (const change of [{ client_session_ref: "another" }, { worktree_fingerprint: `sha256:${"0".repeat(64)}` }]) {
+      const { root, cursor, state } = fixture("frequent", true, "claude-code");
+      writeWorkCursorAtomic(state.state_root, { ...cursor, ...change });
+      expect(resume(root, undefined, "claude-code").context).toBeNull();
+    }
   });
 
   it("restores the latest amended projection even when the cursor truth is unchanged", () => {

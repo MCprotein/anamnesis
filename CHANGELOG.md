@@ -15,9 +15,18 @@ Older entries live in `docs/changelog/`:
 ### Added
 
 - `anamnesis monitor --claude-usage` shows Claude Code token rates, the subagent share, and subagent and background shell activity from local transcripts. It needs no hooks and stores nothing.
+- Claude Code now restores the linked Work once after a session compaction (`work-compact-resume.mjs`), as Codex already did. Run `anamnesis apply --allow-exec-adapters` to install the hook.
+
+### Changed
+
+- Work briefings are no longer repeated while the Work is unchanged. With the `frequent` preset, a change is briefed 5 minutes or 5 meaningful actions after the last injection.
+- `AGENTS.md` shows Codex procedure pointers inside HTML comments, which Claude Code does not load. The shared Codex rules are written once instead of in every section. Run `anamnesis apply` to update.
+- The prompt classification text is shorter.
 
 ### Fixed
 
+- Claude Code background task notifications no longer ask for Work prompt classification.
+- Codex subagent prompts and tool calls no longer count toward, or receive, the parent session's Work briefing or prompt classification.
 - Exclude local-only reference material under `docs/references/` from the npm package and git.
 
 ## [1.36.1] — 2026-12-21

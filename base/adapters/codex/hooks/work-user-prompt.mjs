@@ -569,6 +569,11 @@ async function main() {
     return;
   }
   const payload = parsePayload(input);
+  // comment: a subagent hook carries the parent session ID; its prompt is not the user's.
+  if (Object.hasOwn(payload, "agent_id")) {
+    failOpen();
+    return;
+  }
   if (!validStableId(payload.session_id) || !validStableId(payload.turn_id)) {
     failOpen();
     return;

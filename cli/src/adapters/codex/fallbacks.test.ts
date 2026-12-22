@@ -487,6 +487,40 @@ describe("codex executable_hook fallback", () => {
     expect(fs.existsSync(marker)).toBe(false);
   });
 
+  it.each([
+    ["work-post-tool-use.mjs", { tool_name: "Bash", tool_use_id: "tool-1" }],
+    ["work-user-prompt.mjs", { hook_event_name: "UserPromptSubmit", prompt: "hi" }],
+  ])("%s ignores subagent events that carry the parent session ID", (hook, fields) => {
+    const projectRoot = tmpDir("anamnesis-codex-subagent-");
+    const marker = path.join(projectRoot, "called");
+    const shim = path.join(projectRoot, "shim.mjs");
+    fs.writeFileSync(
+      shim,
+      `#!/usr/bin/env node\nimport fs from "node:fs"; fs.writeFileSync(${JSON.stringify(marker)}, "called");\n`,
+    );
+    fs.chmodSync(shim, 0o755);
+    fs.writeFileSync(
+      path.join(projectRoot, "Agentfile"),
+      "version: 2\nproject: { name: test }\ntools: [codex]\nfragments: []\nsettings:\n  work_prompt_capture: { preset: bounded }\n",
+    );
+    const run = (extra: Record<string, unknown>) => {
+      const result = spawnSync(
+        process.execPath,
+        [repoPath(`base/adapters/codex/hooks/${hook}`)],
+        {
+          cwd: projectRoot,
+          env: { ...process.env, ANAMNESIS_BIN: shim },
+          input: `${JSON.stringify({ cwd: projectRoot, session_id: "session-1", turn_id: "turn-1", ...fields, ...extra })}\n`,
+          encoding: "utf8",
+        },
+      );
+      expect(result.status, result.stderr).toBe(0);
+      return fs.existsSync(marker);
+    };
+    expect(run({ agent_id: "agent-1", agent_type: "worker" })).toBe(false);
+    expect(run({})).toBe(true);
+  });
+
   it("skips Codex tool boundaries with missing stable IDs before launching the CLI", () => {
     const wrapperPath = repoPath("base/adapters/codex/hooks/work-post-tool-use.mjs");
     for (const payload of [

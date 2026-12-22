@@ -1,5 +1,5 @@
 id: base
-version: 37
+version: 38
 description: >
   Always-installed baseline. Provides ontology injection, uncommitted-changes
   reminder, handoff injection/reminders, the load-context slash command/skill,
@@ -51,6 +51,12 @@ capabilities:
     source: adapters/codex/hooks/work-post-tool-use.mjs
     adapters_supported: [codex]
     side_effects: [read-only, local-write]
+
+  - type: executable_hook
+    event: SessionStart:compact
+    source: adapters/claude-code/hooks/work-compact-resume.mjs
+    adapters_supported: [claude-code]
+    side_effects: [read-only]
 
   - type: executable_hook
     event: PostToolBatch
@@ -115,6 +121,7 @@ owns:
   - file: .claude/hooks/inject-handoff.sh
   - file: .claude/hooks/handoff-reminder.sh
   - file: .claude/hooks/work-briefing.sh
+  - file: .claude/hooks/work-compact-resume.mjs
   - file: .claude/hooks/work-post-tool-batch.mjs
   - file: .claude/hooks/work-checkpoint-stop.mjs
   - file: .claude/commands/load-context.md

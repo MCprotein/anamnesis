@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { RenderAction, RegionAction } from "../../core/render.js";
+import { parseRegions, renderRegion } from "../../core/regions.js";
+import type { RegionAction, RenderAction } from "../../core/render.js";
 import { compactInstructionDelivery } from "./instruction_delivery.js";
 
 const region: RegionAction = {
@@ -27,12 +29,57 @@ describe("Codex instruction delivery", () => {
 		expect(short.sideEffects).toEqual(original.sideEffects);
 		expect(short.content).toContain(full.path);
 		expect(short.content).toContain("Stop");
-		expect(short.content).toContain("only at its declared trigger");
-		expect(short.content).toContain("Never replay or preload");
+
 		expect(short.content).not.toContain("printf");
-		expect(short.content).toContain("Silent native success is possible");
-		expect(short.content).toContain("Check per handler, not per event");
+
+		expect(short.content.split("\n")).toEqual([
+			"<!-- Active Codex instruction",
+			"### base hook: `check.sh`",
+			expect.stringContaining("When `Stop`"),
+			"-->",
+		]);
+		expect(
+			short.content.match(/Project-root manual:[^\n]*`([^`]+)`/)?.[1],
+		).toBe(full.path);
+		const rendered = renderRegion({ ...short, id: short.regionId });
+		expect(parseRegions(rendered).map((r) => r.content.trim())).toEqual([
+			short.content,
+		]);
+		expect(rendered.replace(/<!--[\s\S]*?-->/g, "").trim()).toBe("");
 		expect(region).toEqual(original);
+	});
+
+	it("keeps shared rules in the active Codex comment", () => {
+		const snippet = readFileSync(
+			new URL("../../../../base/content/agents.snippet.md", import.meta.url),
+			"utf8",
+		);
+		const rules = snippet.match(
+			/<!-- Active Codex instructions([\s\S]*?)-->/,
+		)?.[1];
+		for (const rule of [
+			"Inspect on request",
+			"only at its declared trigger if this handler lacks native support",
+			"Check per handler, not per event",
+			"Silent native success is possible",
+			"Never replay or preload",
+			"Read on match or missing relevant context, not routine startup. Follow continuation rules.",
+			"Read only on invocation. Follow standalone or auxiliary continuation rules.",
+		])
+			expect(rules).toContain(rule);
+	});
+
+	it.each(["<!--", "-->"])("avoids unsafe comments containing %s", (marker) => {
+		const command = {
+			...region,
+			regionId: "codex-cmd-example",
+			content: marker,
+		};
+		expect(compactInstructionDelivery([command])).toEqual([command]);
+		const unsafe = { ...region, content: marker + region.content };
+		expect(compactInstructionDelivery([unsafe])[0]?.content).toMatch(
+			new RegExp("^" + marker),
+		);
 	});
 
 	it("keeps concise command procedures inline without a second retrieval", () => {
@@ -41,7 +88,12 @@ describe("Codex instruction delivery", () => {
 			regionId: "codex-cmd-example",
 			content: "é".repeat(1024),
 		};
-		expect(compactInstructionDelivery([command])).toEqual([command]);
+		expect(compactInstructionDelivery([command])).toEqual([
+			{
+				...command,
+				content: `<!-- Active Codex instruction\n${command.content}\n-->`,
+			},
+		]);
 		const longer = { ...command, content: command.content + "x" };
 		const actions = compactInstructionDelivery([longer]);
 		expect(actions).toHaveLength(2);
