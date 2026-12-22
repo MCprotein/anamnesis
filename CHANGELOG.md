@@ -12,6 +12,12 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+### Changed
+
+- The README starts with setup and daily use and gives a short table of measured results for Claude Opus 5.6, Claude Sonnet 5.6 and GPT-5.6 Luna. It states that `gpt-6.3-astra` has no token benchmark. Results for every model are in `docs/BENCHMARKS.md`, and the checkpoint measurements moved to `docs/benchmark-evidence/checkpoint/README.md`.
+- Guides match the current behavior: the checkpoint input budget, the Work restore after a Claude Code compaction, monitor labels, and recovery when npm shows a new release late.
+- `anamnesis --help --all` lists the `--external-approval` and `--external-waiting` options of `autopilot plan`.
+
 ## [1.39.0] — 2026-12-22
 
 ### Changed

@@ -8,7 +8,8 @@ project and `--once` for a snapshot. The display refreshes every five seconds.
 
 The interactive header shows Autopilot status and, with `--codex-usage`,
 weekly quota remaining and the project's five-minute rate (uncached input
-plus output per minute). Click the Autopilot row or press `d` for diagnostics
+plus output per minute). A Claude Code row with its uncached rate and
+subagent share needs no flag, only the `projects` folder. Click the Autopilot row or press `d` for diagnostics
 without changing the selected Work. Compare the 5- and 15-minute columns,
 use `[` and `]` to page through long diagnostics, and press Esc to collapse.
 A delayed local check stays visible when folded. The `--once` report retains
@@ -187,7 +188,7 @@ guard can still have limited coverage.
 | `터미널 지정` | A target was selected for Orca follow-ups. Check Watch separately. |
 | Watch ON | The coordinator successfully observed the target within 90 seconds. |
 | `훅 최근 수신` | A Codex hook arrived within five minutes. An idle session can have no recent hook. |
-| `진행`, `승인`, `대기` | Counts from the Work plan distinguish independent tasks from tasks that need permission or a dependency. |
+| `후보`, `승인 대기`, `의존 대기` | Counts from the Work plan distinguish independent tasks from tasks that need permission or a dependency. |
 
 Watch and hook times show the last recorded signals in KST when available.
 The monitor only observes. Closing it leaves Autopilot running.

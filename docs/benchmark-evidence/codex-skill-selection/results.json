@@ -1,0 +1,182 @@
+[
+  {
+    "condition": "before",
+    "expected": "ontology-enrich",
+    "run": 0,
+    "answer": "ontology-enrich"
+  },
+  {
+    "condition": "after",
+    "expected": "ontology-enrich",
+    "run": 0,
+    "answer": "ontology-enrich"
+  },
+  {
+    "condition": "before",
+    "expected": "doc-freshness-review",
+    "run": 0,
+    "answer": "doc-freshness-review"
+  },
+  {
+    "condition": "after",
+    "expected": "doc-freshness-review",
+    "run": 0,
+    "answer": "doc-freshness-review"
+  },
+  {
+    "condition": "before",
+    "expected": "anamnesis-init",
+    "run": 0,
+    "answer": "anamnesis-init"
+  },
+  {
+    "condition": "after",
+    "expected": "anamnesis-init",
+    "run": 0,
+    "answer": "anamnesis-init"
+  },
+  {
+    "condition": "before",
+    "expected": "load-context",
+    "run": 0,
+    "answer": "load-context"
+  },
+  {
+    "condition": "after",
+    "expected": "load-context",
+    "run": 0,
+    "answer": "load-context"
+  },
+  {
+    "condition": "before",
+    "expected": "none",
+    "run": 0,
+    "answer": "none"
+  },
+  {
+    "condition": "after",
+    "expected": "none",
+    "run": 0,
+    "answer": "none"
+  },
+  {
+    "condition": "before",
+    "expected": "ontology-enrich",
+    "run": 1,
+    "answer": "ontology-enrich"
+  },
+  {
+    "condition": "after",
+    "expected": "ontology-enrich",
+    "run": 1,
+    "answer": "ontology-enrich"
+  },
+  {
+    "condition": "before",
+    "expected": "doc-freshness-review",
+    "run": 1,
+    "answer": "doc-freshness-review"
+  },
+  {
+    "condition": "after",
+    "expected": "doc-freshness-review",
+    "run": 1,
+    "answer": "doc-freshness-review"
+  },
+  {
+    "condition": "before",
+    "expected": "anamnesis-init",
+    "run": 1,
+    "answer": "anamnesis-init"
+  },
+  {
+    "condition": "after",
+    "expected": "anamnesis-init",
+    "run": 1,
+    "answer": "anamnesis-init"
+  },
+  {
+    "condition": "before",
+    "expected": "load-context",
+    "run": 1,
+    "answer": "load-context"
+  },
+  {
+    "condition": "after",
+    "expected": "load-context",
+    "run": 1,
+    "answer": "load-context"
+  },
+  {
+    "condition": "before",
+    "expected": "none",
+    "run": 1,
+    "answer": "none"
+  },
+  {
+    "condition": "after",
+    "expected": "none",
+    "run": 1,
+    "answer": "none"
+  },
+  {
+    "condition": "before",
+    "expected": "ontology-enrich",
+    "run": 2,
+    "answer": "ontology-enrich"
+  },
+  {
+    "condition": "after",
+    "expected": "ontology-enrich",
+    "run": 2,
+    "answer": "ontology-enrich"
+  },
+  {
+    "condition": "before",
+    "expected": "doc-freshness-review",
+    "run": 2,
+    "answer": "doc-freshness-review"
+  },
+  {
+    "condition": "after",
+    "expected": "doc-freshness-review",
+    "run": 2,
+    "answer": "doc-freshness-review"
+  },
+  {
+    "condition": "before",
+    "expected": "anamnesis-init",
+    "run": 2,
+    "answer": "anamnesis-init"
+  },
+  {
+    "condition": "after",
+    "expected": "anamnesis-init",
+    "run": 2,
+    "answer": "anamnesis-init"
+  },
+  {
+    "condition": "before",
+    "expected": "load-context",
+    "run": 2,
+    "answer": "load-context"
+  },
+  {
+    "condition": "after",
+    "expected": "load-context",
+    "run": 2,
+    "answer": "load-context"
+  },
+  {
+    "condition": "before",
+    "expected": "none",
+    "run": 2,
+    "answer": "none"
+  },
+  {
+    "condition": "after",
+    "expected": "none",
+    "run": 2,
+    "answer": "none"
+  }
+]

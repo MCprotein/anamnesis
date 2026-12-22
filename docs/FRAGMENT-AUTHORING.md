@@ -63,7 +63,7 @@ Only `fragment.yaml` is mandatory, but most useful fragments include at least
 
 ## `fragment.yaml`
 
-Example:
+Example (illustrative; it shows more fields than the shipped `prisma` fragment):
 
 ```yaml
 id: prisma
@@ -282,7 +282,7 @@ Manual creation is also fine:
 4. Add adapter files only when needed.
 5. Add a `rulebook.md` trigger.
 6. Add or update tests.
-7. Dry-run `init` or `update` against a fixture.
+7. Dry-run `init` or `apply` against a fixture.
 
 ## Versioning
 

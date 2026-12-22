@@ -160,8 +160,8 @@ describe("checkpoint benchmark charts", () => {
 		}
 	});
 
-	it("uses the README table names for every hook case and scenario", () => {
-		const readme = fs.readFileSync(path.join(repoRoot, "README.md"), "utf8");
+	it("uses the evidence README table names for every hook case and scenario", () => {
+		const readme = fs.readFileSync(path.join(evidenceDir, "README.md"), "utf8");
 		const hookSvg = renderHookCostSvg(input);
 		const timelineSvg = renderScenarioTimelineSvg(input);
 		for (const label of Object.values(HOOK_CASE_DISPLAY_LABEL)) {

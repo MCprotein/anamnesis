@@ -1,7 +1,8 @@
 # Roadmap
 
-Version-by-version plan. Brief summary lives in [README.md](../README.md);
-this file is the canonical source.
+Version-by-version plan and design record. Detailed sections stop at v1.24.
+For later releases, see [After v1.24](#after-v124) and the
+[changelog](../CHANGELOG.md).
 
 v1.0 and later follow semver. Before v1.0, minor version bumps could include
 breaking changes. Feature timing is best-effort; items can move between
@@ -9,10 +10,8 @@ releases as user feedback and verified product evidence arrive.
 
 Release-state note: roadmap sections can describe main-branch design and WIP
 before the corresponding package is published. Verify public availability with
-the registries, not roadmap headings. During the 2026-07-02 v1.7.0 release
-cut, both npmjs.org and GitHub Packages still reported
-`@mcprotein/anamnesis@0.7.0` as latest; release prep must publish npmjs.org and
-GitHub Packages in parity before marking the public package complete.
+the registries, not roadmap headings. The release runner publishes npmjs.org
+and GitHub Packages in parity.
 
 Branch-state note: version-specific work should happen on `release/vX.Y` branches with focused `feat/vX.Y/<topic>`
 branches, then merge to `main` only when that release line is verified and
@@ -688,6 +687,19 @@ scopes or extrapolate prior Luna/Terra/Sol measurements to Astra.
 See [measurement details](benchmark-evidence/instruction-efficiency/astra-loop-2026-09-07/README.md)
 and [audit usage](INSTRUCTION-AUDIT.md). Experimental context management and
 whole-default-stack/on-off performance remain separate unproven claims.
+
+## After v1.24
+
+Releases after v1.24 do not have their own roadmap sections. The
+[changelog](../CHANGELOG.md) is the record. The main additions are:
+
+| Release | Addition | Guide |
+| --- | --- | --- |
+| 1.29 | Terminal monitor and checkpoint input budget | [Monitor](MONITOR.md), [hooks](HOOKS.md#checkpoint-input-budget) |
+| 1.30 | Private user guidance for Claude Code and Codex | [User guide](USER-GUIDE.md#personal-instructions) |
+| 1.32 to 1.35 | Codex Autopilot, Watch and scoped waits | [Autopilot](AUTOPILOT.md) |
+| 1.37 | Claude Code usage in the monitor, Work restore after Claude Code compaction | [Monitor](MONITOR.md), [hooks](HOOKS.md) |
+| 1.38 to 1.39 | Clearer Work and activity screens in the monitor | [Monitor](MONITOR.md) |
 
 ---
 

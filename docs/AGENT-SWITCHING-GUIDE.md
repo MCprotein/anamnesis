@@ -25,7 +25,8 @@ anamnesis init --tools all --allow-exec-adapters --dry-run
 
 The install creates or updates:
 
-- `AGENTS.md` as the canonical cross-agent operating surface.
+- `AGENTS.md` as the canonical cross-agent operating surface. Codex-only
+  procedure pointers are inside HTML comments, which Claude Code does not load.
 - `CLAUDE.md` as the Claude Code entrypoint back to `AGENTS.md`.
 - `.claude/hooks`, `.claude/commands`, and `.claude/skills` when executable
   adapters are allowed.
@@ -117,6 +118,11 @@ Adapter resume surfaces:
 | Claude Code | SessionStart `.claude/hooks/inject-handoff.sh` plus ontology injection |
 | Codex | Native `.codex/hooks.json` SessionStart wrapper when exec adapters are allowed, plus `AGENTS.md` fallback procedures |
 | Cursor | `AGENTS.md` session-start procedure plus `.cursor/rules/*` |
+
+After a compaction in the same session, Claude Code (`work-compact-resume.mjs`)
+and Codex (`session-start.mjs`) also restore the Work linked to that session.
+A session in another tool has its own link, so select the Work there with
+`anamnesis work switch`.
 
 Expected result: the new agent can continue the current task from the handoff
 and ontology state without the user writing a custom "read these files first"

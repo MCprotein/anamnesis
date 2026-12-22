@@ -120,7 +120,7 @@ meaningful-action counter only once; this is not an unbounded exactly-once log. 
 one durable lock-scoped cursor mutation. Hidden injection does not reset the
 counter or claim visible delivery; visible confirmation resets the count but
 preserves the FIFO against late retries, while a Work switch resets the whole
-reconciliation state. Tool boundaries use cadence and maximum-silence rules with no synthetic
+reconciliation state. For changed Work, tool boundaries use cadence and maximum-silence rules with no synthetic
 resume trigger. Terminal Works may be briefed but are never restarted or
 continued automatically.
 
@@ -201,7 +201,7 @@ schema error.
 value. `anamnesis context policy configure --scope user --preset recommended`
 writes this section with `stop_continue: false`.
 
-Three points use the setting:
+Four points use the setting:
 
 1. `PostToolBatch`: when the interval has passed since the last checkpoint of
    the session, the prompt text is added to the same hook output as the Work
@@ -216,6 +216,7 @@ Three points use the setting:
    - a linked Work is closed or waits for the user (blocked requirement, open
      conflict, review or delegation `ask`);
    - this turn was already held;
+   - the session reached the [input budget](#checkpoint-input-budget);
    - the progress fingerprint is the same as at the last hold, and either
      `wake_timer` is off or a live `checkpoint wait` lock exists for the
      session. The fingerprint covers the Work ledger head and, for the project
@@ -418,6 +419,7 @@ Counted by the hook from this session's transcript (lead session file):
 - Background subagents started: 5. Finished: 4.
 - TaskStop results: stopped 28, no task found 2, not running 1, other errors 0.
 - Cache hit rate (lead only): since last check (2026-12-16T00:00:00.000Z) 97.3%, whole session 98.1%.
+- Lead input tokens (cache included): latest request 120000; observed in last 60 minute buckets 2400000 across 20 calls. Not billed usage.
 ```
 
 Sources in the session transcript (JSONL):
@@ -533,6 +535,40 @@ Cost and limits:
   again from the start in the same check. The block shows the new counts and
   one more line: "Note: transcript was replaced; counted again from the
   start."
+
+### Checkpoint input budget
+
+At a due check, the hook reads two input counts of the lead from the
+transcript. Each count adds uncached input, cache reads and cache creation:
+
+- the latest request, with a threshold of 200,000 tokens;
+- the sum of the current minute and the 59 minutes before it, with a threshold
+  of 10,000,000 tokens.
+
+When either count reaches its threshold:
+
+- `PostToolBatch` sends the counted numbers and a warning to save Work progress
+  and a handoff, and to avoid polling, new delegation and timer rearming. It
+  does not send your check prompt and does not ask for a report. The warning
+  counts as the check of this interval.
+- `Stop` allows a stop that it would otherwise hold (reason `input_budget`).
+  This covers the full check, the report and evidence checks, and the timer
+  re-arm.
+
+These thresholds are fixed local heuristics, not subscription quotas or billed
+usage. No setting changes them. A later check is normal again when both counts
+are below the thresholds.
+
+The budget limits only turns that the checkpoint causes. It does not cancel a
+running `checkpoint wait`, compact the session, stop other agents or limit
+normal turns. Lines without a timestamp do not count toward the 60-minute sum.
+State written before 1.29.0 can also make the sum too low for up to an hour
+after the update.
+While the transcript is only partly read, the latest request is unknown and the
+sum can be too low. Without a readable transcript, the budget does not apply.
+`anamnesis checkpoint stats --session <id>` shows both counts from a full read.
+To avoid checkpoint wake-ups even when usage data is missing, set
+`stop_continue: false` and `wake_timer: false`.
 
 ### Count the numbers by hand: `anamnesis checkpoint stats`
 

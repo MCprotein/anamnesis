@@ -1,10 +1,12 @@
 # Claude 모델 벤치마크 계획
 
+> 이 문서는 Claude 5.5 측정 때의 계획 기록입니다. 최신 Claude 5.6 결과는 [claude-5-6](../benchmark-evidence/claude-5-6/README.md)에 있습니다.
+
 상태: 2단계 전체 측정을 2026-12-08에 마쳤다. Work A/B와 Retrieval batching을 세 모델로 측정했다. 결과는 `docs/benchmark-evidence/claude-models/README.md`에 있다. 사용자 결정으로 Parallel A/B는 측정하지 않았다.
 
 ## 목표
 
-README의 모델 벤치마크는 모두 Codex(GPT-6 Astra, GPT-5.6 Luna·Terra·Sol)로 측정했다.
+계획 당시 README의 모델 벤치마크는 모두 Codex(GPT-6 Astra, GPT-5.6 Luna·Terra·Sol)로 측정했다.
 같은 벤치마크를 Claude Code로 다시 측정한다.
 대상 모델은 `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`다.
 

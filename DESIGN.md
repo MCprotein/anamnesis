@@ -30,11 +30,17 @@ Current implementation: `cli/src/core/tui.ts` provides a one-line heading,
 four verdict levels (Ready, Notice, Attention, Failed), fixed-width status chips
 (`[ OK ]`, `[WARN]`, `[FAIL]`, `[INFO]`, `[TODO]`, `[WORK]`), a block-wide table,
 command rows, sections, grapheme-aware width, and Unicode/ASCII fallback. The
-`status`, `doctor`, `work status`, and `init` reporters in `cli/src/report/` use
-these parts; `--verbose` exposes fragments, hashes, evidence and generation
+`status`, `doctor`, `work status`, `init`, and `context policy` reporters in
+`cli/src/report/` use these parts; `--verbose` exposes fragments, hashes, evidence and generation
 details. Other reporters still use the older rows. The principles and success
 signals below remain design guidance, not a claim that every reporter or
 proposed interaction has been implemented.
+
+`anamnesis monitor` is the one full-screen surface. It uses the alternate
+screen, mouse input, periodic refresh, and its own status glyphs, all in
+`cli/src/report/monitor_view.ts` and `cli/src/dispatch/monitor.ts`. Its behavior
+is documented in [docs/MONITOR.md](docs/MONITOR.md). The line-oriented rules
+below apply to every other command and to `monitor --once` where they fit.
 
 ## Brand
 
@@ -143,7 +149,8 @@ the existing command hierarchy and progressive help disclosure.
 2. **Health and repair:** `status`, `doctor`, `release check`, and `dogfood`.
    Lead with project health, render only exceptions in detail, then the safest
    repair or verification commands.
-3. **Continuity and knowledge:** `work`, `handoff`, `context`, and `ontology`.
+3. **Continuity and knowledge:** `work`, `checkpoint`, `autopilot`, `monitor`,
+   `handoff`, `context`, and `ontology`.
    Lead with the selected scope or Work, progress/freshness, blockers, and the
    next retrieval or transition action.
 4. **Trust and integrations:** `hooks` and tool-specific trust commands. Keep
@@ -280,7 +287,8 @@ enhancement:
 
 Do not use emoji whose width or rendering varies materially across terminals.
 Do not use East Asian Width ambiguous symbols (for example `●`, `○`, `×`,
-`—`, `…`, `│`, `─`) in renderer output.
+`—`, `…`, `│`, `─`) in renderer output. `anamnesis monitor` uses `●` and `○` and
+measures their width itself.
 
 ## Components
 
@@ -370,9 +378,10 @@ not import presentation tokens.
   navigation. Interactive choosers must support documented number/id input,
   cancellation, EOF, and non-interactive alternatives; they must never trap
   focus or require a mouse.
-- **Focus:** no focus concept is introduced for static output. If a future
-  full-screen surface is added, it requires a separate design review and visible
-  focus contract.
+- **Focus:** no focus concept is introduced for static output. `anamnesis
+  monitor` has its own keyboard and focus contract in `docs/MONITOR.md`. Another
+  full-screen surface requires a separate design review and visible focus
+  contract.
 - **Semantics:** markers always accompany words; headings remain meaningful in
   stripped plain text; command effects are labeled; lists retain reading order.
 - **Reduced motion and sensory safety:** disable animation outside an

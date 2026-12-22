@@ -274,12 +274,33 @@ publish or verify the same version on GitHub Packages.
 
 The publish workflow and release verifier explicitly set the scoped registry for
 lookup commands, so a local or CI `@mcprotein:registry` override cannot redirect
-npmjs.org verification to GitHub Packages. After publication, the workflow retries
-failed lookups at most five times per registry, waiting three seconds between
-attempts, with npm fetch retries disabled and a ten-second fetch timeout.
+npmjs.org verification to GitHub Packages. After publication, the workflow tries
+each registry at most 12 times. The wait between attempts grows from 5 to 30
+seconds, about four minutes in total per registry, with npm fetch retries
+disabled and a ten-second fetch timeout.
 An unexpected version fails immediately; exhausted lookups also fail. Only exact
 version confirmation from both registries permits GitHub Release creation.
 Retries perform lookups only: they do not repeat tests, builds, or publication.
+
+npm lookups can lag 5 to 8 minutes behind a successful publish. `Verify registry
+parity` can then fail, and the workflow skips the GitHub Release. The package is
+already published, so do not bump the version, move the tag, or publish by hand:
+
+1. Wait until npm returns the version:
+
+   ```bash
+   npm view '@mcprotein/anamnesis@X.Y.Z' version --@mcprotein:registry=https://registry.npmjs.org/
+   ```
+
+2. Rerun the failed job. It repeats the checks and build, skips the versions that
+   the registries already show, and then creates the GitHub Release:
+
+   ```bash
+   gh run rerun <run-id> --failed
+   ```
+
+3. Run `npm run release:verify -- --version X.Y.Z`. It looks up each registry
+   once, so it also fails while the lookup lags.
 
 ## Notes
 

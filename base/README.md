@@ -15,30 +15,30 @@ base/
 ├── task-harnesses/
 │   └── context-continuity.yaml  # → .anamnesis/task-harnesses/context-continuity.yaml
 ├── adapters/claude-code/
-    ├── hooks/
-    │   ├── inject-ontology.sh    # SessionStart: compact ontology summary + source pointers
-    │   ├── inject-handoff.sh     # SessionStart: active.md + warm active archive pointers
-    │   ├── handoff-reminder.sh   # Stop: deduped dirty-work handoff reminder
-    │   ├── work-briefing.sh      # UserPromptSubmit: policy-controlled capture + due briefing
-    │   ├── work-compact-resume.mjs # SessionStart:compact: restore the linked Work after compaction
-    │   ├── work-post-tool-batch.mjs # PostToolBatch: same-turn Work cadence + checkpoint prompt
-    │   ├── work-checkpoint-stop.mjs # Stop: opt-in checkpoint hold for open Work
-    │   └── remind-uncommitted.sh # PostToolUse:Edit: nags on dirty git tree
-    ├── commands/
-    │   ├── load-context.md      # /load-context slash command
-    │   └── handoff-prepare.md   # /handoff-prepare — prepare cross-session/agent handoff
-    └── skills/
-        ├── load-context/
-        │   └── SKILL.md         # load-context skill
-        ├── ontology-enrich/
-        │   └── SKILL.md         # Layer B ontology enrichment + schema/re-run lifecycle skill
-        ├── anamnesis-init/
-        │   └── SKILL.md         # agent-guided init workflow with docs-choice question
-        └── doc-freshness-review/
-            └── SKILL.md         # semantic stale-doc review after deterministic diagnostics
+│   ├── hooks/
+│   │   ├── inject-ontology.sh    # SessionStart: compact ontology summary + source pointers
+│   │   ├── inject-handoff.sh     # SessionStart: active.md + warm active archive pointers
+│   │   ├── handoff-reminder.sh   # Stop: deduped dirty-work handoff reminder
+│   │   ├── work-briefing.sh      # UserPromptSubmit: policy-controlled capture + due briefing
+│   │   ├── work-compact-resume.mjs # SessionStart:compact: restore the linked Work after compaction
+│   │   ├── work-post-tool-batch.mjs # PostToolBatch: same-turn Work cadence + checkpoint prompt
+│   │   ├── work-checkpoint-stop.mjs # Stop: opt-in checkpoint hold, with or without a linked Work
+│   │   └── remind-uncommitted.sh # PostToolUse:Edit: nags on dirty git tree
+│   ├── commands/
+│   │   ├── load-context.md      # /load-context slash command
+│   │   └── handoff-prepare.md   # /handoff-prepare — prepare cross-session/agent handoff
+│   └── skills/
+│       ├── load-context/
+│       │   └── SKILL.md         # load-context skill
+│       ├── ontology-enrich/
+│       │   └── SKILL.md         # Layer B ontology enrichment + schema/re-run lifecycle skill
+│       ├── anamnesis-init/
+│       │   └── SKILL.md         # agent-guided init workflow with docs-choice question
+│       └── doc-freshness-review/
+│           └── SKILL.md         # semantic stale-doc review after deterministic diagnostics
 └── adapters/codex/
     └── hooks/
-        ├── session-start.mjs    # Native Codex SessionStart JSON wrapper
+        ├── session-start.mjs    # Native Codex SessionStart JSON wrapper; also restores linked Work after compaction
         ├── work-user-prompt.mjs # Native Codex policy-controlled capture/briefing wrapper
         └── work-post-tool-use.mjs # Native Codex same-turn Work wrapper
 ```
@@ -59,7 +59,9 @@ SessionStart unless the user explicitly opens them.
 
 ## Files installed into a project
 
-When `anamnesis init` runs with `--allow-exec-adapters` against a fresh project:
+When `anamnesis init --tools all --allow-exec-adapters` runs against a fresh
+project. Without `--tools`, `init` targets Claude Code only and skips the Codex
+rows.
 
 | Source (this dir) | Destination (project) |
 |---|---|
@@ -90,13 +92,19 @@ When `anamnesis init` runs with `--allow-exec-adapters` against a fresh project:
 | `adapters/claude-code/skills/anamnesis-init/SKILL.md` | `.codex/skills/anamnesis-init/SKILL.md` + `AGENTS.md` fallback region |
 | `adapters/claude-code/skills/doc-freshness-review/SKILL.md` | `.codex/skills/doc-freshness-review/SKILL.md` + `AGENTS.md` fallback region |
 
+The Codex fallback regions in `AGENTS.md` are short pointers. The full
+procedures are under `.anamnesis/codex-instructions/`, and an agent reads one
+only when its trigger applies.
+
 Without `--allow-exec-adapters`, the AGENTS.md region and ontology file install but native/executable adapter files such as Claude Code hooks/commands/skills, Codex native skills/hooks, and Cursor rules are reported as `blocked` (supply-chain protection).
 
-Fresh `anamnesis init` projects materialize an active Work profile by default:
-adaptive reconciliation, advisory review, automatic delegation assessment,
-and bounded repository-side prompt-capture policy. Set the corresponding
-policy to `off` to disable it. Existing Agentfiles that omit Work settings keep
-their legacy all-off behavior.
+Without a user-level Work policy, a fresh `anamnesis init` writes an active Work
+profile: adaptive reconciliation, advisory review, automatic delegation
+assessment, and bounded repository-side prompt-capture policy. Set the
+corresponding policy to `off` to disable it. An Agentfile that omits
+`work_policy` uses `~/.anamnesis/settings.yaml`, and with no user policy the Work
+features stay off. See the
+[user guide](../docs/USER-GUIDE.md#active-work-defaults-and-opt-out).
 
 The `UserPromptSubmit` wrappers perform a bounded local preflight before they
 start the CLI. With prompt capture and project reconciliation off, an unlinked
