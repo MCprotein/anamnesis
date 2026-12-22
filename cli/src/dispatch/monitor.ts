@@ -76,14 +76,15 @@ export async function runMonitor({ flags }: ParsedArgs) {
 	const root = fs.realpathSync(String(flags["project-root"] ?? process.cwd()));
 	const cache = new Map();
 	const usage = flags["codex-usage"] === true ? codexUsage() : undefined;
+	const input = process.stdin,
+		out = process.stdout;
+	const once = !!flags.once || !input.isTTY || !out.isTTY;
 	const claude =
 		flags["no-claude-usage"] !== true &&
 		fs.existsSync(path.join(claudeConfigDir(process.env), "projects"))
-			? claudeUsage()
+			? claudeUsage(undefined, undefined, !once)
 			: undefined;
-	const input = process.stdin,
-		out = process.stdout;
-	if (flags.once || !input.isTTY || !out.isTTY) {
+	if (once) {
 		console.log(plain(await snapshot(root, cache, usage, undefined, claude)));
 		return 0;
 	}

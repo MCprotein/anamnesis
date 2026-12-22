@@ -52,6 +52,8 @@ type Row = {
 	model?: string;
 	description?: string;
 	waiting?: boolean;
+	// How the last turn of a waiting teammate ended, when it was not normal.
+	outcome?: string;
 	finish?: End;
 	tool?: string;
 	session?: SessionState;
@@ -64,6 +66,7 @@ type AgentRow = Row & {
 	owner: string;
 	teammate: string;
 	last: number;
+	turnEnd?: number;
 };
 type Source = {
 	file: string;
@@ -95,6 +98,19 @@ function object(value: unknown): Json | undefined {
 		? (value as Json)
 		: undefined;
 }
+const estimated = "종료 추정";
+// A command can hold a secret, so a plain report names only the program.
+const program = (command: unknown) =>
+	typeof command === "string"
+		? (command
+				.match(/^\s*(?:\w+=[^\s"'$`\\]*\s+)*([\w./+-]+)(?=\s|$)/)?.[1]
+				?.split("/")
+				.at(-1) ?? "")
+		: "";
+const folderOf = (text: string): string | undefined => {
+	const cwd = text.match(/[^\\]"cwd"\s*:\s*("(?:[^"\\]|\\.)*")/)?.[1];
+	return cwd && JSON.parse(cwd);
+};
 const count = (value: unknown) =>
 	typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
 
@@ -117,9 +133,10 @@ function notices(r: Json): string {
 		: "";
 }
 
-// Only the process ID and session ID are used. The .key files next to them are secrets.
+// Only the process ID, start time and session ID are used. The .key files next to them are secrets.
 function sessionStates(folders: string[]) {
 	const states = new Map<string, SessionState>();
+	const starts = new Map<string, number>();
 	for (const folder of new Set(folders)) {
 		let names: string[] = [];
 		try {
@@ -142,11 +159,23 @@ function sessionStates(folders: string[]) {
 				}
 				if (live || !states.has(r.sessionId))
 					states.set(r.sessionId, live ? "live" : "ended");
+				if (live)
+					starts.set(
+						r.sessionId,
+						Math.min(
+							starts.get(r.sessionId) ?? Infinity,
+							count(r.startedAt),
+						),
+					);
 			} catch {}
 		}
 	}
-	return (session: string): SessionState =>
-		states.get(session) ?? (states.size ? "unknown" : "none");
+	return {
+		state: (session: string): SessionState =>
+			states.get(session) ?? (states.size ? "unknown" : "none"),
+		// A resumed session keeps its ID, but the work of the old process is gone.
+		started: (session: string) => starts.get(session) ?? 0,
+	};
 }
 
 function* transcripts(
@@ -263,6 +292,7 @@ function activity(rows: Row[], now: number): ClaudeActivity {
 				"[" + state + "] " + r.label,
 				r.model,
 				time,
+				r.waiting && !r.finish && r.outcome ? "마지막 턴 " + r.outcome : "",
 				quiet && tool ? tool + " 실행 " + duration(now - r.seen) : "",
 				// A shell writes no heartbeat: its last sign is the start, already shown.
 				stale && r.seen !== r.start
@@ -280,6 +310,7 @@ function activity(rows: Row[], now: number): ClaudeActivity {
 export function claudeUsage(
 	home = claudeConfigDir(process.env),
 	maxBytes = 256 * 1024 * 1024,
+	commands = false,
 ) {
 	const buf = Buffer.allocUnsafe(chunkBytes);
 	const cursors = new Map<string, Cursor>();
@@ -296,9 +327,11 @@ export function claudeUsage(
 	let budget = 0;
 	function finish(id: string, end: number, status: string) {
 		const shell = shells.get(id);
-		if (shell) shell.finish ??= { end, status };
-		// An agent can be resumed and end again, so keep the latest end.
-		else if (!(ends.get(id)?.end! >= end)) ends.set(id, { end, status });
+		if (shell && (!shell.finish || shell.finish.status === estimated))
+			shell.finish = { end, status };
+		// An agent can be resumed and end again, so keep the latest end. A shell
+		// needs it too: its start can be read again after the row was removed.
+		if (!(ends.get(id)?.end! >= end)) ends.set(id, { end, status });
 	}
 
 	function consume(source: Source, c: Cursor, line: Buffer, since: number) {
@@ -331,7 +364,11 @@ export function claudeUsage(
 					)
 						calls.set(block.id, {
 							label:
-								clean(input?.description, 120) || clean(input?.command, 120),
+								clean(input?.description, 120) ||
+								clean(
+									commands ? input?.command : program(input?.command),
+									120,
+								),
 							monitor: block.name === "Monitor",
 							target:
 								block.name === "TaskStop" ? clean(input?.task_id, 200) : "",
@@ -461,8 +498,7 @@ export function claudeUsage(
 			text.match(/[^\\]"timestamp"\s*:\s*"([^"\\]+)"/)?.[1] ?? "",
 		);
 		if (Number.isFinite(at)) c.start = at;
-		const cwd = text.match(/[^\\]"cwd"\s*:\s*("(?:[^"\\]|\\.)*")/)?.[1];
-		if (cwd) c.cwd = JSON.parse(cwd);
+		c.cwd = folderOf(text);
 	}
 
 	const tails = new Map<
@@ -501,12 +537,14 @@ export function claudeUsage(
 				const pending = new Map<string, string>();
 				const pos = Math.max(0, stat.size - headBytes);
 				const n = fs.readSync(fd, buf, 0, headBytes, pos);
-				for (const line of buf
-					.toString("utf8", 0, n)
-					.split("\n")
-					.slice(pos ? 1 : 0)) {
+				const lines = buf.toString("utf8", 0, n).split("\n");
+				// The first line can be longer than the head, with its folder at the end.
+				if (pos) tail.cwd ??= folderOf(lines.shift()!);
+				for (const line of lines) {
 					try {
 						const r = JSON.parse(line);
+						if (typeof r.cwd === "string" && path.isAbsolute(r.cwd))
+							tail.cwd ??= r.cwd;
 						if (r.type !== "assistant" && r.type !== "user") continue;
 						const content = r.message?.content;
 						const blocks = Array.isArray(content) ? content : [];
@@ -527,7 +565,8 @@ export function claudeUsage(
 							r.message.stop_reason === "stop_sequence";
 						const at =
 							typeof r.timestamp === "string" ? Date.parse(r.timestamp) : NaN;
-						if (Number.isFinite(at)) tail.last = at;
+						// A stop can write this line late. It is not a sign of new work.
+						if (Number.isFinite(at) && !interrupted) tail.last = at;
 						// The text of a message follows its thinking block as another line.
 						const ended =
 							interrupted ||
@@ -589,6 +628,8 @@ export function claudeUsage(
 			owner: session,
 			teammate: teammate ? String(meta.name) : "",
 			last,
+			turnEnd: tail.turnEnd,
+			outcome: tail.outcome === "완료" ? undefined : tail.outcome,
 			// A fork copies the first lines of its parent.
 			start: meta.isFork && stat.birthtimeMs ? stat.birthtimeMs : tail.start,
 			seen: stat.mtimeMs,
@@ -687,6 +728,7 @@ export function claudeUsage(
 		const seen = new Map<string, number>();
 		const sources: Source[] = [];
 		let state = (_session: string): SessionState => "none";
+		let started = (_session: string) => 0;
 		const from = (session: string) =>
 			state(session) === "live" ? now - sessionWindow : since;
 		let partial = false,
@@ -695,10 +737,10 @@ export function claudeUsage(
 		try {
 			// Profiles can share one projects folder through a link. Links below it are ignored.
 			const projects = fs.realpathSync(path.join(home, "projects"));
-			state = sessionStates([
+			({ state, started } = sessionStates([
 				path.join(home, "sessions"),
 				path.join(path.dirname(projects), "sessions"),
-			]);
+			]));
 			for (const source of transcripts(projects, roots, from, () => {
 				partial = true;
 			})) {
@@ -757,8 +799,22 @@ export function claudeUsage(
 			return row;
 		}
 		const recent = (r: Row) => !r.finish || r.finish.end > since;
-		for (const row of team) settle(row, row.owner);
+		for (const row of team) {
+			if (!row.finish && row.last < started(row.owner))
+				row.finish = { end: row.last, status: "세션 종료" };
+			settle(row, row.owner);
+		}
 		const owners = new Map(team.map((r) => [r.file, r]));
+		// The first read looks back this far, so later reads must not show more.
+		for (const [id, s] of shells)
+			if (s.start <= now - sessionWindow) shells.delete(id);
+		for (const [id, s] of shells) {
+			const owner = s.endsWithOwner ? owners.get(s.file) : undefined;
+			const end = owner?.finish?.end ?? owner?.turnEnd;
+			// The owner can be resumed, so keep the end that was seen.
+			if (!s.finish && end !== undefined && end >= s.start)
+				finish(id, end, estimated);
+		}
 		const shellRows = [...shells.values()]
 			.filter((s) => inside(s.cwd))
 			.map((s) => {
@@ -768,12 +824,11 @@ export function claudeUsage(
 					tool: undefined,
 					session: state(s.session),
 				};
-				const owner = s.endsWithOwner ? owners.get(s.file)?.finish : undefined;
 				const limit = s.timeout === undefined ? now : s.start + s.timeout;
-				if (!row.finish && owner && owner.end >= s.start)
-					row.finish = { end: owner.end, status: "종료 추정" };
 				if (!row.finish && limit < now)
-					row.finish = { end: limit, status: "종료 추정" };
+					row.finish = { end: limit, status: estimated };
+				if (!row.finish && s.start < started(s.session))
+					row.finish = { end: started(s.session), status: "세션 종료" };
 				// A running session reports the end of a shell. A dead one cannot.
 				if (row.session === "live") row.seen = now;
 				if (row.session === "ended")

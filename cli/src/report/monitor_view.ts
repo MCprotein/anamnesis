@@ -42,7 +42,13 @@ const taskStages = [
 const filterKeys = ["t", "u", "b", "v", "g"];
 const itemFilters = ["전체", "미완료", "막힘", "검증 대기", "큰 목표"];
 function width(c: string) {
-	return c.codePointAt(0)! >= 0x2e80 ? 2 : 1;
+	const n = c.codePointAt(0)!;
+	if (n < 0x300) return 1;
+	// Decomposed Hangul: the vowels and final consonants join the first letter.
+	if (/[\p{M}\u1160-\u11ff]/u.test(c)) return 0;
+	return n >= 0x2e80 || (n >= 0x1100 && n < 0x1160) || /\p{EPres}/u.test(c)
+		? 2
+		: 1;
 }
 function size(s: string) {
 	return Array.from(s).reduce((n, c) => n + width(c), 0);

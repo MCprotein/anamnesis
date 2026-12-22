@@ -15,7 +15,7 @@ Older entries live in `docs/changelog/`:
 ### Added
 
 - `anamnesis monitor` shows Claude Code token rates, the subagent share, and subagent and background shell activity from local transcripts. It needs no hooks and stores nothing. Use `--no-claude-usage` to turn it off.
-- Claude Code rows show how each agent or shell ended: completed, failed, stopped, timed out or lost with its session. Idle teammates and long shells of a running session stay visible for six hours, and a quiet agent shows its running tool.
+- Claude Code rows show how each agent or shell ended: completed, failed, stopped, timed out or lost with its session. Idle teammates and long shells of a running session stay visible for six hours, and a quiet agent shows its running tool. Work from before a session was resumed is shown as ended. The interactive screen shows the command of a shell without a description, and `--once` shows only its program name.
 - Claude Code now restores the linked Work once after a session compaction (`work-compact-resume.mjs`), as Codex already did. Run `anamnesis apply --allow-exec-adapters` to install the hook.
 
 ### Changed

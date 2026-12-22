@@ -22,10 +22,10 @@ function put(name: string, rows: object[], minutes: number) {
 	const t = (now - minutes * 60000) / 1000;
 	fs.utimesSync(file, t, t);
 }
-function session(id: string, pid: number) {
+function session(id: string, pid: number, startedAt?: number) {
 	fs.writeFileSync(
 		path.join(home, "sessions", pid + ".json"),
-		JSON.stringify({ sessionId: id, pid }),
+		JSON.stringify({ sessionId: id, pid, startedAt }),
 	);
 }
 const line = (minutes: number, message: object, extra: object = {}) => ({
@@ -209,4 +209,164 @@ it("ends a timed-out Monitor and a shell that ends with its agent", async () => 
 	]);
 	expect(shells.ended.join()).toContain("11:30:00 → 11:40:00");
 	expect(shells.ended.join()).toContain("11:40:00 → 11:50:00");
+});
+
+const shellLine = (id: string, minutes: number, extra: object = {}) =>
+	line(
+		minutes,
+		{},
+		{ type: "user", toolUseResult: { backgroundTaskId: id, ...extra } },
+	);
+const interrupted = {
+	content: [{ type: "text", text: "[Request interrupted by user]" }],
+};
+
+it("does not revive an ended shell when its start is read again", async () => {
+	session("s1", deadPid);
+	const lines = [
+		shellLine("job", 100),
+		{
+			type: "queue-operation",
+			timestamp: ago(90),
+			content:
+				"<task-notification>\n<task-id>job</task-id>\n<status>completed</status>\n</task-notification>",
+		},
+	];
+	put("s1.jsonl", lines, 5);
+	const read = claudeUsage(home);
+	await read([root], now);
+	fs.rmSync(path.join(home, "projects", "-work-app", "s1.jsonl"));
+	await read([root], now);
+	fs.rmSync(path.join(home, "sessions", deadPid + ".json"));
+	session("s1", process.pid);
+	// The copy holds only the start, as when the read begins after a gap.
+	put("s1.jsonl", lines.slice(0, 1), 1);
+	const { shells } = await read([root], now);
+	expect(shells.live).toEqual([]);
+});
+
+it("ends the work of the old process when a session is resumed", async () => {
+	session("s1", process.pid, now - 30 * 60000);
+	put("s1.jsonl", [shellLine("before", 50), shellLine("after", 20)], 1);
+	agent("s1/subagents/agent-a1", [line(40, done)], mate("before"), 40);
+	agent("s1/subagents/agent-a2", [line(20, done)], mate("after"), 20);
+	const { agents, shells } = await read();
+	expect(states(agents.live)).toEqual(["[대기] after"]);
+	expect(states(agents.ended)).toEqual(["[세션 종료] before"]);
+	expect(states(shells.live)).toEqual(["[작업중] 셸 after"]);
+	expect(states(shells.ended)).toEqual(["[세션 종료] 셸 before"]);
+	expect(shells.ended[0]).toContain("→ 11:30:00");
+});
+
+it("keeps a stop when the interruption is written after it", async () => {
+	session("s1", process.pid);
+	agent(
+		"s1/subagents/agent-a1",
+		[line(12, {}), line(9, interrupted, { type: "user" })],
+		mate("dev"),
+		9,
+	);
+	put("s1.jsonl", stop("x", "dev", 10), 10);
+	const { agents } = await read();
+	expect(states(agents.ended)).toEqual(["[중지] dev"]);
+	expect(agents.live).toEqual([]);
+});
+
+it("shows how the last turn of a waiting teammate failed", async () => {
+	session("s1", process.pid);
+	const start = line(9, {});
+	const error = { model: "<synthetic>", stop_reason: "stop_sequence" };
+	agent("s1/subagents/agent-a1", [start, line(3, error)], mate("error"), 3);
+	agent(
+		"s1/subagents/agent-a2",
+		[start, line(3, interrupted, { type: "user" })],
+		mate("cut"),
+		3,
+	);
+	agent("s1/subagents/agent-a3", [start, line(3, done)], mate("ok"), 3);
+	const { agents } = await read();
+	const row = (name: string) => agents.live.find((r) => r.includes(name));
+	expect(agents.waiting).toBe(3);
+	expect(row("error")).toContain("마지막 턴 실패");
+	expect(row("cut")).toContain("마지막 턴 중지");
+	expect(row("ok")).not.toContain("마지막 턴");
+});
+
+it("shows an agent whose first line is longer than the bounded read", async () => {
+	session("s1", process.pid);
+	const { cwd, ...first } = line(3, { content: "x".repeat(300 * 1024) });
+	agent(
+		"s1/subagents/agent-a1",
+		[{ ...first, cwd }],
+		{ name: "only" },
+		1,
+	);
+	agent(
+		"s1/subagents/agent-a2",
+		[{ ...first, cwd }, line(1, {})],
+		{ name: "more" },
+		1,
+	);
+	const { agents } = await read();
+	expect(states(agents.live)).toEqual(["[작업중] more", "[작업중] only"]);
+});
+
+it("keeps the end of a bound shell after its owner is resumed", async () => {
+	session("s1", process.pid);
+	const file = "s1/subagents/agent-a1";
+	const lines = [
+		shellLine("bound", 20, { backgroundEndsWithFinalResponse: true }),
+		line(10, done),
+	];
+	agent(file, lines, mate("owner"), 10);
+	const read = claudeUsage(home);
+	expect(states((await read([root], now)).shells.ended)).toEqual([
+		"[종료 추정] 셸 bound",
+	]);
+	agent(file, [...lines, line(1, {})], mate("owner"), 1);
+	const { agents, shells } = await read([root], now);
+	expect(states(agents.live)).toEqual(["[작업중] owner"]);
+	expect(shells.live).toEqual([]);
+	expect(shells.ended[0]).toContain("11:40:00 → 11:50:00");
+});
+
+it("drops an old shell in the same way as a first read", async () => {
+	session("s1", process.pid);
+	put("s1.jsonl", [shellLine("old", 350)], 1);
+	const read = claudeUsage(home);
+	expect((await read([root], now)).shells.live).toHaveLength(1);
+	const later = now + 20 * 60000;
+	expect((await read([root], later)).shells.total).toBe(0);
+	expect((await claudeUsage(home)([root], later)).shells.total).toBe(0);
+});
+
+it("shows a command only on request and otherwise its program", async () => {
+	session("s1", process.pid);
+	const commands = {
+		a: "API_KEY=secret1 /usr/bin/curl -H secret2",
+		b: 'KEY="x secret3 y" run',
+		c: "npm test",
+	};
+	put(
+		"s1.jsonl",
+		Object.entries(commands).flatMap(([id, command]) => [
+			line(5, {
+				content: [{ type: "tool_use", id, name: "Bash", input: { command } }],
+			}),
+			{
+				...shellLine("shell-" + id, 5),
+				message: { content: [{ type: "tool_result", tool_use_id: id }] },
+			},
+		]),
+		1,
+	);
+	const { shells } = await read();
+	expect(shells.live.join()).not.toContain("secret");
+	expect(states(shells.live)).toEqual([
+		"[작업중] curl",
+		"[작업중] npm",
+		"[작업중] 셸 hell-b",
+	]);
+	const full = await claudeUsage(home, undefined, true)([root], now);
+	expect(full.shells.live.join()).toContain("secret2");
 });

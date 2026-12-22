@@ -305,7 +305,7 @@ it("links Bash and Monitor results and shows failed notices", async () => {
 			queued(notice(name, "<status>failed</status>"), 0),
 		]),
 	);
-	const { shells } = await claudeUsage(home)([root], now);
+	const { shells } = await claudeUsage(home, undefined, true)([root], now);
 	expect(shells.ended.join()).toContain(
 		"[실패] 테스트 실행 · 11:59:00 → 12:00:00 (1m0s)",
 	);

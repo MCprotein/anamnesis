@@ -62,8 +62,10 @@ nothing is written to disk.
 The monitor reads transcripts changed in the last hour under
 `$CLAUDE_CONFIG_DIR/projects` (default `~/.claude/projects`), including
 subagent transcripts. For a session that is still running, the limit is six
-hours, so idle teammates and long shells stay visible. The first read starts near the end of each file, then
-only new complete lines are read, up to 256 MiB per refresh. A partial
+hours, so idle teammates and long shells stay visible. A shell that started
+more than six hours ago is not shown, even if it still runs. The first read
+starts near the end of each file, then only new complete lines are read, up
+to 256 MiB per refresh. A partial
 indicator flags unfinished or unreadable input. Profiles that link to the
 same `projects` folder share one total.
 
@@ -86,8 +88,9 @@ live rows by start time, then the five latest endings. Counts include hidden
 endings. Times are KST with elapsed duration. The overview shortens long
 rows. The activity tab (3) wraps them, so the whole text is visible.
 
-Agent rows show name, type, model and description. A current finished mark
-wins, then the end recorded by the parent session. Otherwise a final
+Agent rows show name, type, model and description. The end recorded by the
+parent session wins if the agent wrote nothing later, then a current
+finished mark. Otherwise a final
 assistant `end_turn` means waiting for a teammate and completed for other
 agents. A later message starts another turn.
 
@@ -95,20 +98,22 @@ agents. A later message starts another turn.
 | --- | --- |
 | `작업중` | Written to within 90 seconds, or a tool call is still open in a running session. The row then shows the tool and its duration. |
 | `작업중 추정` | No write for 90 seconds and no other sign. The row shows the age of the last write. |
-| `대기` | A teammate finished its turn and waits for a message. |
+| `대기` | A teammate finished its turn and waits for a message. `마지막 턴 실패` or `마지막 턴 중지` shows that an API error or an interruption ended that turn. |
 | `완료`, `실패`, `중지` | A recorded end. An API error counts as a failure, an interruption or `TaskStop` as a stop. |
-| `종료 추정` | A Monitor passed its timeout, or the agent that owned the shell ended. |
-| `세션 종료` | The process of the session is gone and no end was recorded. |
+| `종료 추정` | A Monitor passed its timeout, or the agent that owned the shell ended its turn. |
+| `세션 종료` | The process of the session is gone and no end was recorded. This includes work from before a session was resumed in a new process. Its shells then end at the start of the new process. |
 | `세션 미확인` | No write for 90 seconds, and the session is not in the registry of this profile. |
 
-The monitor reads the session and process IDs in the `sessions` folder of
-the profile. A process ID that the system reused can keep a dead session
+The monitor reads the session ID, process ID and start time in the
+`sessions` folder of the profile. A process ID that the system reused can keep a dead session
 running in the view. `TaskStop` records only the name of a teammate, so with
 equal names the one that wrote last before the stop is marked. A turn or
 model outside the tail can be missed.
 
-Background shells and Monitor tasks show their description or up to 120
-characters of the command. Commands can contain sensitive arguments.
+Background shells and Monitor tasks show their description. Without one, the
+interactive screen shows up to 120 characters of the command, which can
+contain sensitive arguments. `--once` and redirected output show only the
+program name.
 Notifications distinguish completion, failure and stops. Without an end, a
 shell of a running session counts as running. Without a running session it
 is estimated after 90 seconds. A start before the scan window can be missed.

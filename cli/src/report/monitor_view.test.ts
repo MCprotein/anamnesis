@@ -532,6 +532,13 @@ it("shows Claude usage without Codex usage and merges its activity rows", () => 
 	expect(plain(data)).not.toContain("Claude");
 });
 
+it("counts emoji and decomposed Hangul as terminals draw them", () => {
+	expect(fit("✅ab", 3)).toBe("✅a");
+	const hangul = "한글".normalize("NFD");
+	expect(fit(hangul + "ab", 5)).toBe(hangul + "a");
+	expect(fit("e\u0301ab", 2)).toBe("e\u0301a");
+});
+
 it("shortens long rows in the overview and wraps them in the tab", () => {
 	const sample = {
 		...data,
