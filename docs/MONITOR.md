@@ -52,7 +52,43 @@ detected gaps or unfinished reads. Only complete lines are processed, up to
 Raw counts do not predict subscription charges. Omit the flag to disable
 both reads.
 
-## Agent and shell activity
+## Claude Code usage and activity
+
+Run `anamnesis monitor --claude-usage` to add Claude Code. Combine it with
+`--codex-usage` to see both tools in one screen. No hook, model call or
+network request is used, and nothing is written to disk.
+
+The monitor reads transcripts changed in the last hour under
+`$CLAUDE_CONFIG_DIR/projects` (default `~/.claude/projects`), including
+subagent transcripts. The first read starts near the end of each file, then
+only new complete lines are read, up to 256 MiB per refresh. A partial
+indicator flags unfinished or unreadable input. Profiles that link to the
+same `projects` folder share one total.
+
+| Value | Meaning |
+| --- | --- |
+| `비캐시` | Input, cache writes and output. Cache reads are excluded. |
+| `캐시 포함` | The same value with cache reads. |
+| `서브에이전트` | The part used by subagents and teammates, with cache reads. |
+| `프로젝트` | Messages whose working folder is in this project or its worktrees. |
+
+Each response is counted once, even when a resumed or forked session copies
+it. The numbers do not predict subscription charges, and Claude quota is not
+shown.
+
+Subagent rows show the agent type, start, end and the last six characters of
+the identifier. A teammate without a stored type shows as `teammate`, never
+by its name. An agent ends when Claude Code marks it finished. Without
+that mark, a write within 90 seconds is an estimate of activity, then the
+end stays unknown. A long tool call or an idle teammate looks the same.
+
+Shell rows cover background shells only, including those that subagents
+start. They end on a completion notice or a successful stop. A shell that
+started before the first read window can be missing. Rows disappear when
+their transcript is unchanged for an hour. Message text, commands,
+descriptions and agent names are never kept or displayed.
+
+## Codex agent and shell activity
 
 For native Codex events, run `anamnesis monitor --codex-hooks` with the
 installed CLI. Review and append its four arrays to the matching events in

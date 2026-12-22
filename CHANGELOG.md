@@ -12,6 +12,10 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+### Added
+
+- `anamnesis monitor --claude-usage` shows Claude Code token rates, the subagent share, and subagent and background shell activity from local transcripts. It needs no hooks and stores nothing.
+
 ### Fixed
 
 - Exclude local-only reference material under `docs/references/` from the npm package and git.

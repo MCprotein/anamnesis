@@ -248,8 +248,9 @@ Codex and Cursor are not measured.
 
 Run `anamnesis monitor` at the project root in a second terminal.
 Press **w** to inspect Work, **Enter** to expand a row and **q** to exit.
-Use `--once` for a snapshot or `--codex-usage` for local token rates and
-weekly quota. See the [monitor guide](docs/MONITOR.md) for filters,
+Use `--once` for a snapshot, `--codex-usage` for local token rates and
+weekly quota, or `--claude-usage` for Claude Code token rates, subagents and
+background shells. See the [monitor guide](docs/MONITOR.md) for filters,
 activity collection and how to read Watch and hook status.
 
 ### Codex Autopilot

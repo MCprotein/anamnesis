@@ -485,3 +485,47 @@ it("folds diagnostics in place across clicks, refresh and keyboard navigation", 
 	expect(draw()).toContain("한도 조회");
 	expect(v.unit).toBe(unit.id);
 });
+
+it("shows Claude usage without Codex usage and merges its activity rows", () => {
+	const totals = { total: 1000, net: 500, subagent: 250 };
+	const window = { project: totals, local: totals };
+	const sample: Snapshot = {
+		...data,
+		sub: ["Claude reviewer · 작업 중 추정"],
+		claude: {
+			available: true,
+			partial: false,
+			five: window,
+			fifteen: window,
+			sixty: window,
+			agents: { running: [], unknown: [], ended: [] },
+			shells: { running: [], unknown: [], ended: [] },
+		},
+	};
+	for (const [w, h] of [
+		[60, 20],
+		[120, 40],
+	] as const) {
+		const v = initial();
+		const lines = render(sample, v, "P", w, h, "now").map(strip);
+		expect(lines).toHaveLength(h);
+		expect(lines.some((l) => /Claude .*비캐시 +100\/분/.test(l))).toBe(true);
+		expect(lines.join("\n")).toContain("서브에이전트 25%");
+		expect(lines.join("\n")).not.toContain("Codex");
+		navigate(v, sample, "d", h);
+		const open = render(sample, v, "P", w, h, "now").map(strip);
+		expect(open).toHaveLength(h);
+		expect(open.join("\n")).toContain("Claude 60분 토큰");
+	}
+	const partial = {
+		...sample,
+		claude: { ...sample.claude!, partial: true },
+	};
+	const text = render(partial, initial(), "P", 120, 40, "now")
+		.map(strip)
+		.join("\n");
+	expect(text).toMatch(/Claude .*비캐시 +100\/분.* · 부분 집계/);
+	expect(text).not.toContain("서브에이전트 25%");
+	expect(plain(sample)).toContain("Claude 비캐시/분(5분/15분) 프로젝트 100 / 33");
+	expect(plain(data)).not.toContain("Claude");
+});

@@ -115,7 +115,7 @@ export const COMMAND_FLAGS: Readonly<Record<string, CommandFlagSpec>> = {
 		stage: V,
 		work: V,
 	},
-	monitor: { "project-root": V, once: B, "codex-hooks": B, "codex-usage": B },
+	monitor: { "project-root": V, once: B, "codex-hooks": B, "codex-usage": B, "claude-usage": B },
 	autopilot: {
 		ready: V,
 		approval: V,
