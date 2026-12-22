@@ -227,3 +227,53 @@ it("ends background shells only on a real completion or stop", async () => {
 	]);
 	expect(shells.running.map((r) => r.slice(-6))).toEqual(["dddddd"]);
 });
+
+it("does not show a teammate name that is stored as the agent type", async () => {
+	const meta = (id: string, value: object) => {
+		put(`s1/subagents/agent-${id}.jsonl`, [reply(id, 1, 1)]);
+		put(`s1/subagents/agent-${id}.meta.json`, JSON.stringify(value));
+	};
+	meta("aaaaaa", { agentType: "SECRET", name: "SECRET" });
+	meta("bbbbbb", {
+		agentType: "SECRET",
+		name: "SECRET",
+		spawnedAgentType: "general-purpose",
+	});
+	meta("cccccc", {
+		agentType: "SECRET",
+		name: "SECRET",
+		spawnedAgentType: "SECRET",
+	});
+	const { agents } = await claudeUsage(home)([root], now);
+	const text = agents.running.join();
+	expect(agents.running).toHaveLength(3);
+	expect(text).toContain("Claude teammate · 작업 중 추정 · aaaaaa");
+	expect(text).toContain("Claude general-purpose · 작업 중 추정 · bbbbbb");
+	expect(text).toContain("Claude agent · 작업 중 추정 · cccccc");
+	expect(text).not.toContain("SECRET");
+});
+
+it("ends a shell when the completion is read before the start", async () => {
+	put("s1/subagents/agent-a.jsonl", [
+		queued(notice("shell-aaaaaa", "<status>completed</status>\n"), 5),
+	]);
+	const read = claudeUsage(home);
+	await read([root], now);
+	put("s2/subagents/agent-b.jsonl", [shellStart("shell-aaaaaa", 10)]);
+	const { shells } = await read([root], now);
+	expect(shells.unknown).toHaveLength(0);
+	expect(shells.ended).toHaveLength(1);
+});
+
+it.skipIf(process.getuid?.() === 0 || process.platform === "win32")(
+	"keeps other transcripts when one folder is unreadable",
+	async () => {
+		put("s1.jsonl", [reply("a", 3, 70)]);
+		const locked = path.join(home, "projects", "-a-locked");
+		fs.mkdirSync(locked, { mode: 0o000 });
+		const u = await claudeUsage(home)([root], now);
+		fs.chmodSync(locked, 0o700);
+		expect(u).toMatchObject({ available: true, partial: true });
+		expect(u.five.local.net).toBe(100);
+	},
+);

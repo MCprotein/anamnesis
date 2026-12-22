@@ -542,12 +542,11 @@ export function render(
 					white,
 					!claude.available
 						? "미확인"
-						: claude.partial
-							? "부분 집계"
-							: Math.round(five.net / 5).toLocaleString("en-US") + "/분",
+						: Math.round(five.net / 5).toLocaleString("en-US") + "/분",
 					true,
 				],
 				[muted, compact ? "" : "  (최근 5분)"],
+				[muted, claude.available && claude.partial ? " · 부분 집계" : ""],
 				[240, known && five.total ? "  │  " : ""],
 				[
 					muted,

@@ -77,14 +77,18 @@ function notices(r: Json): string {
 		: "";
 }
 
-function* transcripts(projects: string, since: number): Generator<Source> {
+function* transcripts(
+	projects: string,
+	since: number,
+	unreadable: () => void,
+): Generator<Source> {
 	function* walk(dir: string, sub: boolean): Generator<Source> {
 		let entries: fs.Dirent[];
 		try {
 			entries = fs.readdirSync(dir, { withFileTypes: true });
 		} catch (error) {
-			if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
-			throw error;
+			if ((error as NodeJS.ErrnoException).code !== "ENOENT") unreadable();
+			return;
 		}
 		for (const entry of entries) {
 			const file = path.join(dir, entry.name);
@@ -138,7 +142,15 @@ export function claudeUsage(
 	const cursors = new Map<string, Cursor>();
 	const messages = new Map<string, Message>();
 	const shells = new Map<string, Shell>();
+	// Files are not read in time order, so an end can come before its start.
+	const ends = new Map<string, number>();
 	let budget = 0;
+
+	function finish(id: string, at: number) {
+		const shell = shells.get(id);
+		if (shell) shell.end ??= at;
+		else if (!ends.has(id)) ends.set(id, at);
+	}
 
 	function consume(source: Source, c: Cursor, line: Buffer, since: number) {
 		const usage = line.includes('"usage"') && line.includes('"assistant"');
@@ -185,17 +197,15 @@ export function claudeUsage(
 		if (r.type === "user" && Number.isFinite(at)) {
 			const id = result?.backgroundTaskId;
 			if (typeof id === "string" && !shells.has(id))
-				shells.set(id, { file: source.file, cwd, start: at });
-			const stopped = shells.get(String(result?.task_id));
-			if (stopped && result?.task_type === "local_bash") stopped.end ??= at;
+				shells.set(id, { file: source.file, cwd, start: at, end: ends.get(id) });
+			if (result?.task_type === "local_bash") finish(String(result.task_id), at);
 		}
 		// The result part can quote another notification.
 		const text = notices(r).replace(/<result>[\s\S]*?<\/result>/g, "");
 		for (const [, id, body] of text.matchAll(notification)) {
 			const status = body!.match(/<status>(\w+)<\/status>/)?.[1];
-			const shell = shells.get(id!);
-			if (shell && status && status !== "running" && Number.isFinite(at))
-				shell.end ??= at;
+			if (status && status !== "running" && Number.isFinite(at))
+				finish(id!, at);
 		}
 	}
 
@@ -318,7 +328,9 @@ export function claudeUsage(
 		try {
 			// Profiles can share one projects folder through a link. Links below it are ignored.
 			const projects = fs.realpathSync(path.join(home, "projects"));
-			for (const source of transcripts(projects, since)) {
+			for (const source of transcripts(projects, since, () => {
+				partial = true;
+			})) {
 				const { file, stat, sub } = source;
 				seen.set(file, stat.mtimeMs);
 				try {
@@ -336,7 +348,12 @@ export function claudeUsage(
 						end: number | undefined;
 					try {
 						const meta = JSON.parse(fs.readFileSync(metaFile, "utf8"));
-						if (safeLabel.test(meta.agentType)) label = meta.agentType;
+						// A teammate can have its own name as the type.
+						const type =
+							meta.agentType === meta.name
+								? (meta.spawnedAgentType ?? "teammate")
+								: meta.agentType;
+						if (type !== meta.name && safeLabel.test(type)) label = type;
 						const done = fs.statSync(metaFile).mtimeMs;
 						// A later transcript write means that the agent was resumed.
 						if (meta.finished === true && stat.mtimeMs <= done + 2000)
@@ -358,6 +375,7 @@ export function claudeUsage(
 		}
 		for (const file of cursors.keys()) if (!seen.has(file)) cursors.delete(file);
 		for (const [id, m] of messages) if (m.at <= since) messages.delete(id);
+		for (const [id, at] of ends) if (at <= since) ends.delete(id);
 		for (const [id, s] of shells)
 			if (!seen.has(s.file) || (s.end ?? now) <= since) shells.delete(id);
 		const sum = (minutes: number): ClaudeWindow => {

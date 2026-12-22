@@ -77,7 +77,8 @@ it. The numbers do not predict subscription charges, and Claude quota is not
 shown.
 
 Subagent rows show the agent type, start, end and the last six characters of
-the identifier. An agent ends when Claude Code marks it finished. Without
+the identifier. A teammate without a stored type shows as `teammate`, never
+by its name. An agent ends when Claude Code marks it finished. Without
 that mark, a write within 90 seconds is an estimate of activity, then the
 end stays unknown. A long tool call or an idle teammate looks the same.
 
