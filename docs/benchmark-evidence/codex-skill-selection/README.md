@@ -17,7 +17,9 @@ skills. Does the model need a line that says when each skill fits?
 ## Method
 
 1. Copy `AGENTS.md`, `.codex/skills` and the Codex manuals to a temporary folder.
-2. Make a second copy with one added line that lists a use case for each skill.
+2. Make a second copy with the [added line](#added-line) that lists a use case for
+   each skill. The second copy also had small edits in two skill files
+   (`load-context`, `ontology-enrich`), which the model did not read.
 3. Describe a situation without the skill name and ask for one procedure name.
    Do not allow commands or file reads.
 4. Run five situations three times for each copy, 30 calls in total.
@@ -30,7 +32,15 @@ skills. Does the model need a line that says when each skill fits?
 | `load-context` | 3/3 | 3/3 |
 | none (simple rename) | 3/3 | 3/3 |
 
-[Raw answers](results.json) · [Script](run.py)
+[Answers](results.json) · [Script](run.py)
+
+### Added line
+
+It followed the `Skills:` rule in `base/content/agents.snippet.md`:
+
+```text
+Matches: load-context = orientation request or lost project context; ontology-enrich = after a fresh ontology bootstrap or a change in project intent; anamnesis-init = installing or initializing anamnesis; doc-freshness-review = semantic doc review after moves, deletes, architecture changes, or `anamnesis context diagnose` warnings.
+```
 
 ## Limits
 

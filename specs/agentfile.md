@@ -197,8 +197,11 @@ rulebook 이 `declined` 에 있는 fragment 를 매칭해도 **다시 제안하�
 #### 사용자 설정과 우선순위
 
 `work_policy`와 `checkpoint`는 `~/.anamnesis/settings.yaml`에도 쓸 수 있다.
-값은 제품 기본값, 사용자 설정, 프로젝트 Agentfile 순서로 필드마다 합친다.
-뒤의 값이 앞의 값을 이긴다. `work_prompt_capture`는 Agentfile에만 쓴다.
+값은 제품 기본값, 사용자 설정, 프로젝트 Agentfile 순서로 합치며 뒤의 값이
+이긴다. `work_prompt_capture`는 Agentfile에만 쓴다.
+
+- `work_policy`는 `reconciliation`, `review`, `delegation` 구역을 통째로 바꾼다. 구역 안에서 생략한 값은 사용자 설정에서 이어받지 않는다. 사용자 정책의 `required` 리뷰는 프로젝트가 낮출 수 없다.
+- `checkpoint`는 필드마다 합친다. 사용자 설정의 `enabled: false`는 항상 이긴다. `stop_continue`는 사용자 설정이 `true`일 때만 켜진다.
 
 ```bash
 anamnesis context policy configure --scope user --preset recommended --dry-run
@@ -212,7 +215,7 @@ anamnesis context policy configure --scope user --preset recommended
 
 | 키 | 타입 | 기본값 | 설명 |
 |---|---|---|---|
-| `enabled` | `bool` | `false` | 주기 점검 사용 여부 |
+| `enabled` | `bool` | `checkpoint` 구역이 없으면 `false`, 구역이 있으면 `true` | 주기 점검 사용 여부 |
 | `interval` | `string` | `PT20M` | 점검 간격. 최소 `PT1M` |
 | `prompt` | `string` | 내장 점검 문구 | 점검 때 넣는 문구. 최대 4,000자 |
 | `stop_continue` | `bool` | `false` | 점검 시각이 지난 뒤 멈추려 할 때 한 번 붙잡을지 여부 |
@@ -254,7 +257,7 @@ manifest에 그대로 남고 파일도 바뀌지 않는다.
 모드다. 이 모드에서 다음 규칙을 따른다.
 
 - `init`은 `ontology_file`을 `.anamnesis/system_graph.yaml`로 쓴다. 그래서 첫 `system_graph.yaml` 초안도 그 위치에 생긴다. 이유: 공용 루트에 새 파일을 만들지 않는다.
-- CLI는 `ontology_file`이 가리키는 위치를 먼저 읽고, 없으면 다른 위치를 읽는다. SessionStart hook은 `.anamnesis/system_graph.yaml`을 먼저 읽고, 없으면 `system_graph.yaml`을 읽는다. hook은 Agentfile을 읽지 않기 때문이다.
+- CLI는 `ontology_file`이 가리키는 위치를 먼저 읽고, 없으면 다른 위치를 읽는다. SessionStart hook도 같은 순서로 읽는다.
 - `apply`는 루트의 `system_graph.yaml`을 옮기지 않는다. 사용자 관리 파일이고 manifest가 추적하지 않기 때문이다. `doctor`가 `system-graph-location` 경고로 옮길 경로를 보인다. 두 위치에 모두 파일이 있을 때와 개인 경로 모드인데 `ontology_file`이 루트일 때도 같은 경고를 낸다.
 - hook·명령·skill은 계속 `--allow-exec-adapters`가 있을 때만 쓴다. 플래그가 있어도 git이 추적하는 경로, git이 무시하지 않는 경로, git 저장소 밖의 경로는 `blocked`로 두고 manifest에 기록하지 않는다. `.gitignore`는 고치지 않는다. `.git/info/exclude`에 `.claude/`를 넣는다.
 - hook 등록은 `.claude/settings.json` 대신 `.claude/settings.local.json`에 쓴다. 이 파일도 git이 무시해야 쓴다. 공용 `.claude/settings.json`에 같은 command가 이미 있으면 로컬에 더하지 않고 경고한다.

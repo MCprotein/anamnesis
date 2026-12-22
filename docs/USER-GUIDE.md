@@ -182,8 +182,11 @@ anamnesis context policy configure --scope user --preset recommended
 ```
 
 The recommended preset also turns on the
-[periodic checkpoint](HOOKS.md) for Claude Code every 20 minutes. Each value in an
-Agentfile overrides the user value. An Agentfile that omits `work_policy` uses
+[periodic checkpoint](HOOKS.md#periodic-checkpoint-claude-code-opt-in) for Claude
+Code every 20 minutes. A `reconciliation`, `review` or `delegation` section in an
+Agentfile replaces the whole user section, but it cannot lower a `required`
+review. Checkpoint fields merge one by one. A project cannot turn on a checkpoint
+or a Stop hold that you turned off. An Agentfile that omits `work_policy` uses
 the user policy, and with no user policy the Work features stay off. When a user
 policy exists, `init` does not write `work_policy` to the Agentfile. Add
 `--project-policy` to keep a copy in the project.

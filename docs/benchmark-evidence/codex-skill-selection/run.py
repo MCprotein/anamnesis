@@ -36,6 +36,7 @@ def one(a):
 jobs = [(c, w, i) for i in range(3) for w in CASES for c in ("before", "after")]
 with ThreadPoolExecutor(5) as ex:
     res = list(ex.map(one, jobs))
-(S / "results.json").write_text(json.dumps(res, indent=1, ensure_ascii=False))
+rows = [dict(zip(("condition", "expected", "run", "answer"), r)) for r in res]
+(S / "results.json").write_text(json.dumps(rows, indent=2) + "\n")
 for w in CASES:
     print(w, {c: [r[3][:60] for r in res if r[0] == c and r[1] == w] for c in ("before", "after")})
