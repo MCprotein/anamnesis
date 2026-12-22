@@ -40,7 +40,7 @@ import {
 	type WorkStateRoot,
 } from "../core/work_storage.js";
 import { sha256 } from "../util/hash.js";
-import { checkpointStatsBlock, overBudget } from "./checkpoint_stats_block.js";
+import { checkpointStatsBlock } from "./checkpoint_stats_block.js";
 import { workLocations } from "./work_command_input.js";
 import {
 	deriveWorkHookCursorId,
@@ -78,7 +78,6 @@ export type CheckpointStopDecision =
 
 export const CheckpointStopReason = {
 	Blocked: "blocked",
-	InputBudget: "input_budget",
 	InvalidPayload: "invalid_payload",
 	StopHookActive: "stop_hook_active",
 	EndsWithQuestion: "ends_with_question",
@@ -205,7 +204,7 @@ function evaluateBatchCheckpoint(
 			});
 			return { status: CheckpointBatchStatus.NotDue, context: null };
 		}
-		const measured = statsBlock(input, session, payload, now);
+		const stats = statsBlock(input, session, payload, now);
 		const next = recordCheckpoint(current, {
 			now,
 			prompt_hash: sha256(policy.prompt),
@@ -216,8 +215,6 @@ function evaluateBatchCheckpoint(
 			next_probe_at: addMs(now, intervalMs),
 		});
 		prunePending(session, now, intervalMs);
-		if (measured.limited)
-			return { status: CheckpointBatchStatus.Injected, context: measured.text };
 		if (turn && policy.stop_continue) {
 			try {
 				writeBriefingPending(session.state.state_root, session.key, {
@@ -234,7 +231,7 @@ function evaluateBatchCheckpoint(
 		}
 		return {
 			status: CheckpointBatchStatus.Injected,
-			context: renderCheckpointContext(policy, measured.text),
+			context: renderCheckpointContext(policy, stats),
 		};
 	} catch {
 		return unavailable;
@@ -287,8 +284,7 @@ export function handleCheckpointStop(
 			return allow(CheckpointStopReason.AlreadyBlockedThisTurn);
 		}
 		if (reportHold) {
-			const measured = statsBlock(input, session, payload, now);
-			if (measured.limited) return allow(CheckpointStopReason.InputBudget);
+			const stats = statsBlock(input, session, payload, now);
 			writeState(session, {
 				...current,
 				last_block_turn: turnKey,
@@ -301,8 +297,8 @@ export function handleCheckpointStop(
 				reason: reportHold,
 				block_reason:
 					reportHold === CheckpointStopReason.BriefingMissing
-						? renderBriefingReason(policy, sessionId, measured.text)
-						: renderEvidenceReason(policy, sessionId, measured.text),
+						? renderBriefingReason(policy, sessionId, stats)
+						: renderEvidenceReason(policy, sessionId, stats),
 			};
 		}
 		const ledgerHead = projection?.ledger_head ?? null;
@@ -332,8 +328,7 @@ export function handleCheckpointStop(
 					: CheckpointStopReason.WithinInterval,
 			);
 		}
-		const measured = statsBlock(input, session, payload, now, !rearm);
-		if (measured.limited) return allow(CheckpointStopReason.InputBudget);
+		const stats = statsBlock(input, session, payload, now, !rearm);
 		const next = recordStopBlock(current, {
 			now,
 			progress,
@@ -359,7 +354,7 @@ export function handleCheckpointStop(
 				: CheckpointStopReason.Blocked,
 			block_reason: rearm
 				? renderRearmReason(sessionId)
-				: renderStopReason(policy, sessionId, measured.text),
+				: renderStopReason(policy, sessionId, stats),
 		};
 	} catch {
 		return allow(CheckpointStopReason.Unavailable);
@@ -385,12 +380,8 @@ function statsBlock(
 	persist = true,
 ) {
 	const env = input.env ?? process.env;
-	let limited = false;
-	const text = checkpointStatsBlock({
+	return checkpointStatsBlock({
 		persist,
-		onStats: (stats) => {
-			limited = overBudget(stats);
-		},
 		state_root: session.state.state_root,
 		key: session.key,
 		session_id: session.sessionId,
@@ -406,7 +397,6 @@ function statsBlock(
 					},
 				}),
 	});
-	return { limited, text };
 }
 
 function markToolUse(session: SessionContext, turn: string): void {

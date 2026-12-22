@@ -23,12 +23,10 @@ const MAX_LISTED_NAMES = 40;
 const FEW_MESSAGES = 5;
 const MB = 1024 * 1024;
 
-export function overBudget(stats: TranscriptStats): boolean {
-	const b = stats.budget;
-	return !!b && ((b.latest ?? 0) >= 200_000 || b.input >= 10_000_000);
-}
+export const CHECKPOINT_INPUT_LINE =
+	"- These input counts are information only. They are not a reason to stop, to pause the task or to skip delegation that the task needs.";
+
 export interface CheckpointStatsInput {
-	onStats?: (stats: TranscriptStats) => void;
 	persist?: boolean;
 	state_root: string;
 	key: string;
@@ -53,7 +51,6 @@ export function checkpointStatsBlock(input: CheckpointStatsInput): string {
 	} catch {
 		return renderNotChecked("transcript not readable", input.session_id);
 	}
-	input.onStats?.(stats);
 	return renderCheckpointStats(stats, input.session_id);
 }
 
@@ -87,11 +84,7 @@ export function renderCheckpointStats(
 		...(stats.budget
 			? [
 					`- Lead input tokens (cache included): latest request ${stats.budget.latest ?? "unknown"}; observed in last 60 minute buckets ${stats.budget.calls ? stats.budget.input + " across " + stats.budget.calls + " calls" : "unknown"}. Not billed usage.`,
-				]
-			: []),
-		...(overBudget(stats)
-			? [
-					"Input budget reached. Save Work progress and handoff; avoid polling, new delegation and timer rearming.",
+					CHECKPOINT_INPUT_LINE,
 				]
 			: []),
 		...(partial

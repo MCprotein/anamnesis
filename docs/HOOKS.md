@@ -216,7 +216,6 @@ Four points use the setting:
    - a linked Work is closed or waits for the user (blocked requirement, open
      conflict, review or delegation `ask`);
    - this turn was already held;
-   - the session reached the [input budget](#checkpoint-input-budget);
    - the progress fingerprint is the same as at the last hold, and either
      `wake_timer` is off or a live `checkpoint wait` lock exists for the
      session. The fingerprint covers the Work ledger head and, for the project
@@ -536,39 +535,28 @@ Cost and limits:
   one more line: "Note: transcript was replaced; counted again from the
   start."
 
-### Checkpoint input budget
+### Checkpoint input counts
 
-At a due check, the hook reads two input counts of the lead from the
+At a due check, the hook shows two input counts of the lead from the
 transcript. Each count adds uncached input, cache reads and cache creation:
 
-- the latest request, with a threshold of 200,000 tokens;
-- the sum of the current minute and the 59 minutes before it, with a threshold
-  of 10,000,000 tokens.
+- the latest request;
+- the sum of the current minute and the 59 minutes before it.
 
-When either count reaches its threshold:
+The counts are information only. A high count does not change the check: the
+hook still sends your check prompt, asks for the report, and holds a stop when
+`stop_continue` is on. The text also says that the counts are not a reason to
+stop or to skip delegation that the task needs. Versions 1.29.0 to 1.39.1
+replaced the check with a warning to avoid new delegation at 200,000 or
+10,000,000 tokens, and agents stopped unfinished work because of it.
 
-- `PostToolBatch` sends the counted numbers and a warning to save Work progress
-  and a handoff, and to avoid polling, new delegation and timer rearming. It
-  does not send your check prompt and does not ask for a report. The warning
-  counts as the check of this interval.
-- `Stop` allows a stop that it would otherwise hold (reason `input_budget`).
-  This covers the full check, the report and evidence checks, and the timer
-  re-arm.
-
-These thresholds are fixed local heuristics, not subscription quotas or billed
-usage. No setting changes them. A later check is normal again when both counts
-are below the thresholds.
-
-The budget limits only turns that the checkpoint causes. It does not cancel a
-running `checkpoint wait`, compact the session, stop other agents or limit
-normal turns. Lines without a timestamp do not count toward the 60-minute sum.
-State written before 1.29.0 can also make the sum too low for up to an hour
-after the update.
-While the transcript is only partly read, the latest request is unknown and the
-sum can be too low. Without a readable transcript, the budget does not apply.
-`anamnesis checkpoint stats --session <id>` shows both counts from a full read.
-To avoid checkpoint wake-ups even when usage data is missing, set
-`stop_continue: false` and `wake_timer: false`.
+The counts are not billed usage or a subscription quota. Lines without a
+timestamp do not count toward the 60-minute sum. State written before 1.29.0
+can make the sum too low for up to an hour after the update. While the
+transcript is only partly read, the latest request is unknown and the sum can
+be too low. `anamnesis checkpoint stats --session <id>` shows both counts from
+a full read. To limit the turns that the checkpoint adds, use
+`max_idle_wakes`, `max_unproductive`, `wake_timer` and `stop_continue`.
 
 ### Count the numbers by hand: `anamnesis checkpoint stats`
 

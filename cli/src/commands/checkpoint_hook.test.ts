@@ -34,6 +34,7 @@ import {
 	handleCheckpointStop,
 } from "./checkpoint_hook.js";
 import {
+	CHECKPOINT_INPUT_LINE,
 	CHECKPOINT_LOCATED_LINE,
 	CHECKPOINT_NO_END_RECORD_LINE,
 	CHECKPOINT_STATS_HEADER,
@@ -1441,14 +1442,14 @@ describe("checkpoint Stop", () => {
 	});
 });
 
-describe("checkpoint input budget", () => {
+describe("checkpoint with a high input count", () => {
 	it.each([
 		[1, 200000],
 		[100, 100000],
-	])("suppresses automatic continuation after %i requests of %i cached tokens", (count, tokens) => {
+	])("still sends the check and holds the stop after %i requests of %i cached tokens", (count, tokens) => {
 		const { root, env } = fixture({
 			interval: "PT20M",
-			prompt: "KEEP POLLING",
+			prompt: "KEEP WORKING",
 			stop_continue: true,
 			wake_timer: true,
 		});
@@ -1468,10 +1469,11 @@ describe("checkpoint input budget", () => {
 		const fields = { [CHECKPOINT_TRANSCRIPT_PATH_FIELD]: file };
 		batch(root, env, "2026-12-01T00:00:00Z");
 		const due = batch(root, env, "2026-12-01T00:20:00Z", "session-1", fields);
-		expect(due.context).toContain("Input budget reached");
-		expect(due.context).not.toContain("KEEP POLLING");
-		expect(stop(root, env, fields, "2026-12-01T00:21:00Z").reason).toBe(
-			CheckpointStopReason.InputBudget,
+		expect(due.context).toContain("KEEP WORKING");
+		expect(due.context).toContain(CHECKPOINT_INPUT_LINE);
+		expect(due.context).not.toMatch(/budget reached|avoid .*delegation/i);
+		expect(stop(root, env, fields, "2026-12-01T00:41:00Z").decision).toBe(
+			CheckpointStopDecision.Block,
 		);
 	});
 });
