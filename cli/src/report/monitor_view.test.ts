@@ -809,3 +809,37 @@ it("keeps every count of a narrow activity panel", () => {
 		expect(lines.find((l) => l.includes("에이전트  /"))).toContain("╮");
 	}
 });
+
+it("does not move the view when Work outside of it changes", () => {
+	const make = (id: string, n: number) =>
+		({
+			...unit,
+			id,
+			ids: [],
+			items: Array.from({ length: n }, (_, i) => ({
+				...unit.items[0]!,
+				id: id + i,
+				status: "pending",
+			})),
+		}) as Unit;
+	const draw = (units: Unit[]) =>
+		render({ ...data, units }, v, "P", 92, 24, "now")
+			.map(strip)
+			.filter((l) => /\] [ab]\d+ /.test(l));
+	const v = initial();
+	v.page = 1;
+	v.opened.add("b");
+	draw([make("a", 60), make("b", 60)]);
+	// The selected Work is below the view.
+	v.unit = "b";
+	v.treeScroll = 20;
+	const above = draw([make("a", 60), make("b", 60)]);
+	expect(above[0]).toContain("] a");
+	expect(draw([make("a", 63), make("b", 60)])).toEqual(above);
+	// The selected Work is above the view.
+	v.unit = "a";
+	v.treeScroll = 90;
+	const below = draw([make("a", 63), make("b", 60)]);
+	expect(below[0]).toContain("] b");
+	expect(draw([make("a", 66), make("b", 60)])).toEqual(below);
+});

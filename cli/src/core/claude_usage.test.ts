@@ -449,7 +449,13 @@ it("ends a teammate that accepted a shutdown until it works again", async () => 
 	expect((await claudeUsage(home)([root], now)).agents.live).toHaveLength(1);
 	put(file + ".jsonl", [reply("x", 30, 1), answer(false)], 20);
 	expect((await claudeUsage(home)([root], now)).agents.live).toHaveLength(1);
-	put(file + ".jsonl", [answer(true), reply("y", 1, 1)], 1);
+	// A result of another tool and a last text are not new work.
+	const other = { ...result({ tool_use_id: "bash" }), timestamp: ago(19) };
+	const text2 = reply("z", 18, 1);
+	put(file + ".jsonl", [answer(true), other, text2], 18);
+	expect((await claudeUsage(home)([root], now)).agents.ended).toHaveLength(1);
+	const order = { type: "user", timestamp: ago(2), message: { content: "일" } };
+	put(file + ".jsonl", [answer(true), order, reply("y", 1, 1)], 1);
 	expect((await claudeUsage(home)([root], now)).agents.live).toHaveLength(1);
 });
 

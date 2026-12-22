@@ -405,7 +405,7 @@ function group(
 		/^Claude (?:서브에이전트|셸·모니터) {2}(.*)$/,
 	)?.[1];
 	// The counts of Claude Code go to the title and leave a row for an agent.
-	// In a narrow panel they stay a row, so that no count is cut.
+	// In a narrow panel they stay a row, which the activity tab wraps.
 	const both = name + "  ·  " + counts;
 	const fits = !!counts && size(both) <= w - 5;
 	const full = fits ? both : name;
@@ -1155,9 +1155,14 @@ export function render(
 				"진척 추정은 검증됨 100%, 검증 대기 70%, 진행 중 30%, 대기 0%로 계산합니다. 막힘과 면제는 검증 완료와 진척 추정에서 뺍니다. ★는 큰 목표입니다.",
 			))
 				body.push(row(w, [muted, " " + part]));
-		const before = v.starts.get(v.unit);
+		// Follow the Work at the top of the view, or the selected one if it is gone.
+		const top = [...v.starts]
+			.filter(([id, at]) => at <= v.treeScroll && starts.has(id))
+			.at(-1)?.[0];
+		const anchor = top ?? v.unit;
+		const before = v.starts.get(anchor);
 		if (v.treeScroll && before !== undefined)
-			v.treeScroll += starts.get(v.unit)! - before;
+			v.treeScroll += (starts.get(anchor) ?? before) - before;
 		v.starts = starts;
 		if (v.reveal) {
 			if (selected < v.treeScroll) v.treeScroll = selected;

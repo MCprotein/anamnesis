@@ -656,21 +656,23 @@ export function claudeUsage(
 						tail.turnEnd = ended && Number.isFinite(at) ? at : undefined;
 						tail.outcome = interrupted ? "중지" : failed ? "실패" : "완료";
 						if (ended) pending.clear();
-						// A teammate that accepts a shutdown leaves at once. Only the
-						// result of that call can follow it.
+						// A teammate that accepts a shutdown leaves. Results and a last
+						// text can follow, but new work needs a new message to it.
 						const call = blocks.find((b) => b?.name === "SendMessage");
 						if (acceptsShutdown(object(call?.input)?.message)) {
 							leaving = call.id;
 							tail.left = at;
 						} else if (
-							!leaving ||
-							blocks.length !== 1 ||
-							blocks[0]?.tool_use_id !== leaving ||
-							blocks[0].is_error === true
-						) {
-							leaving = undefined;
+							r.type === "user" &&
+							!interrupted &&
+							(!blocks.length ||
+								blocks.some(
+									(b) =>
+										b?.type !== "tool_result" ||
+										(b.tool_use_id === leaving && b.is_error === true),
+								))
+						)
 							tail.left = undefined;
-						}
 					} catch {}
 				}
 				tail.tool = [...pending.values()].at(-1);

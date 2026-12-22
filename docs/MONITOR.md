@@ -122,7 +122,7 @@ model outside the tail can be missed.
 Background shells and Monitor tasks show their description, and `(monitor)`
 marks a Monitor task. The activity tab adds up to 300 characters of the
 command, which can contain sensitive arguments. Without a description, the
-program name is the title. The overview, `--once` and redirected output never
+program name is the title, or the task ID if no program is found. The overview, `--once` and redirected output never
 show the command. The monitor cannot stop an agent
 or a shell. Stop it in the Claude Code session that owns it.
 Notifications distinguish completion, failure and stops. Without an end, a
