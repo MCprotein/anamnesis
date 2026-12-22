@@ -6,7 +6,7 @@
 Each rule has:
 - **Trigger**: a detection condition (file existence, dependency presence, etc.)
 - **Suggest**: the fragment id to propose
-- **Reason**: why this suggestion makes sense (shown to user during init)
+- **Reason**: why this suggestion makes sense (shown by `anamnesis status`)
 
 ---
 

@@ -6,8 +6,8 @@ prompt/safe-tool reconciliation hooks, and runtime-neutral review/delegation
 evidence plus contextual readiness and explicit `work close` implemented.
 The target contracts below also describe deferred behavior; `work close` writes
 `completed` and the all-waived `abandoned` case, while Work-level `superseded`
-lineage and reopen are not yet supported. Codex post-compaction recovery
-is available through native `SessionStart` with source `compact`. Provider
+lineage and reopen are not yet supported. Codex and Claude Code post-compaction
+recovery is available through native `SessionStart` with source `compact`. Provider
 orchestration, pre-compaction flushing, and closure orchestration remain unshipped.
 
 ## Goal
@@ -664,7 +664,7 @@ once. A bounded hash FIFO, counter update, and optional hidden injection are
 committed through one durable lock-scoped cursor mutation, so duplicate delivery does not
 inflate cadence and distinct concurrent events are accumulated. Tool
 boundaries do not pretend to be `work_resume`; they pass no semantic trigger
-and become due only through configured action or silence cadence. They never
+and become due only for changed Work, through configured action or silence cadence. They never
 append Work-ledger events. Visible confirmation resets the counter but retains
 the FIFO against late retries; switching Work resets the disposable
 reconciliation state. Terminal lifecycle still forces `auto_continue = false`.
@@ -811,8 +811,9 @@ write scope receive an advisory overlap diagnostic, while git/worktrees and the
 agent runtime remain responsible for code-write coordination.
 
 The target design flushes pending source/ledger appends before compaction; this
-pre-compaction trigger is not implemented. Codex's installed SessionStart wrapper
-handles `source: compact` by calling `work hook-session-start`. The read-only
+pre-compaction trigger is not implemented. The installed SessionStart hooks of
+Codex (`session-start.mjs`) and Claude Code (`work-compact-resume.mjs`) handle
+`source: compact` by calling `work hook-session-start`. The read-only
 handler resolves only the existing session cursor in the exact worktree and
 rebuilds a bounded briefing from its current Work ledger, even when the Work has
 not changed since the last briefing. It includes completion criteria, requirements,
@@ -825,14 +826,14 @@ point-in-time observation, not a lease over later tool or agent execution.
 Disabled reconciliation remains disabled; unavailable cursors or older CLIs
 produce no Work context and do not block the session. Unexpected CLI failures
 produce only a sanitized diagnostic, never raw stderr or prompt content.
-On a compact-source event, Work context comes first and supplemental ontology/
+On a compact-source event in Codex, Work context comes first and supplemental ontology/
 handoff context is bounded. Codex can still spill oversized output to a preview
 and file pointer; source retrieval remains part of recovery, and the byte/
 character budgets are not a claim of an exact tokenizer limit. Ordinary startup
 and explicit full-context debugging retain their existing output behavior.
 
 This path requires native hooks and updated generated adapters. It does not
-enable model API features or change Claude Code/Cursor event handling. Codex's
+enable model API features or change Cursor event handling. The client's
 conversation compaction retains task-local context; anamnesis restores the
 durable project/Work contract as complementary context, without claiming that
 injection proves the model consumed it.

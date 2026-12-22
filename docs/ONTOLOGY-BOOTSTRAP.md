@@ -1,7 +1,7 @@
-# Hybrid Ontology Bootstrap (v0.4)
+# Hybrid Ontology Bootstrap
 
-> Status: implemented in 0.4.0; expanded in 0.4.1 with nextjs,
-> nestjs, fastapi, multi-scope bootstrap output, and `--scope`.
+> Status: shipped. Sections 1 to 8 describe current behavior. Sections 9 to 11
+> keep the original test plan, rollout, and decisions as history.
 
 Two-layer generation of `.anamnesis/ontology/<fragment-id>.bootstrap.yaml`
 and `<fragment-id>.enriched.yaml` alongside the static fragment slice so
@@ -151,6 +151,7 @@ export interface Introspector {
 export class IntrospectorRegistry {
   register(i: Introspector): void;
   for(fragmentId: string): Introspector | undefined;
+  has(fragmentId: string): boolean;
   all(): Introspector[];
 }
 ```
@@ -164,21 +165,21 @@ The bootstrap command:
 
 ---
 
-## 5. Built-in introspectors (v0.4 first cut)
+## 5. Built-in introspectors
 
 | Fragment | Source files | Extracted facts |
 |---|---|---|
-| `k8s` | `**/*.yaml` (kind: Namespace, Service, Ingress, Deployment, StatefulSet) | namespaces, services (name/ns/type/ports/selector), ingresses (host/paths), workloads (kind/name/ns/image) |
-| `prisma` | `**/schema.prisma` | datasource, generator, models (name + fields + relations) |
-| `nextjs` | `app/**/page.tsx?` and `pages/**/*.tsx?` | routes (file path → URL), dynamic segments, layouts |
-| `nestjs` | `**/*.controller.ts` (regex first cut, ts-morph later) | controllers, route prefixes, HTTP/SSE handler verbs/paths |
-| `fastapi` | `**/*.py` (regex on `@app.get/post/...` and `@router.*`) | routers, paths, methods |
+| `k8s` | `**/*.yaml` (kind: Namespace, Service, Ingress, Deployment, StatefulSet, DaemonSet, Job, CronJob) | namespaces, services (name/ns/type/ports/selector), ingresses (host/paths), workloads (kind/name/ns/image) |
+| `prisma` | `**/schema.prisma` | datasource, generator, models (name + fields + relations), enums |
+| `nextjs` | App Router `page`/`route` files, Pages Router files, and middleware (`.js`, `.jsx`, `.ts`, `.tsx`, `.mdx`) | routes (router, kind, URL path, file, HTTP methods), middleware files |
+| `nestjs` | `.ts`, `.tsx`, `.js`, `.jsx` source with controller decorators (regex scan) | controllers, route prefixes, HTTP/SSE handler verbs/paths |
+| `fastapi` | `**/*.py` (regex on `@app.get/post/...`, `@router.*`, and `include_router`) | apps, routers, paths, methods, router includes |
 
 Each lives at `cli/src/introspectors/<fragment-id>.ts` and registers
 itself via `registerBuiltinIntrospectors(registry)`.
 
-**Out of scope for first cut**: `docker-compose` (defer; low signal),
-`python-uv` (introspection covered by `fastapi` if installed).
+**No introspector**: every other fragment, including `docker-compose` (low
+signal) and `python-uv` (covered by `fastapi` if installed).
 
 ---
 
@@ -192,7 +193,7 @@ itself via `registerBuiltinIntrospectors(registry)`.
 # .anamnesis/ontology/k8s.enriched.yaml instead.
 #
 # schema_version: anamnesis.bootstrap.v1
-# generator: anamnesis@0.7.0 introspector=k8s
+# generator: anamnesis@1.39.0 introspector=k8s
 
 facts:
   namespaces:
@@ -212,12 +213,12 @@ facts:
 generator:
   introspector: k8s
   name: anamnesis
-  version: 0.7.0
+  version: 1.39.0
 schema_version: anamnesis.bootstrap.v1
 ```
 
 `bootstrap.yaml` files are regenerable Layer A outputs. Re-running
-`bootstrap` refreshes them; `update --apply` doesn't touch them because it
+`bootstrap` refreshes them; `apply` doesn't touch them because it
 only owns fragment-rendered surfaces. `status` / `doctor` report when an
 applicable installed fragment is missing bootstrap or enrichment files, or
 when the existing bootstrap output no longer matches the current
@@ -333,7 +334,7 @@ Stable enriched conventions:
 
 - `init` flow: after fragment install, runs bootstrap automatically.
   `--no-bootstrap` skips this pass.
-- `update` flow: doesn't auto-rerun bootstrap (would clobber user
+- `apply` flow: doesn't auto-rerun bootstrap (would clobber user
   edits if they touched `.bootstrap.yaml` despite warnings). User runs
   `bootstrap` explicitly when project shape changes.
 - `status` flow: reports whether installed fragments have their static
@@ -344,20 +345,15 @@ Stable enriched conventions:
 
 ---
 
-## 9. Test strategy
+## 9. Tests
 
-- **Unit**: each introspector against a synthetic project fixture
-  (`__fixtures__/k8s-sample/`, `__fixtures__/prisma-sample/`, etc.).
-  Assert exact YAML output.
-- **Integration**: `init --apply` on a fixture monorepo with k8s +
-  prisma + nextjs. Assert bootstrap files created in expected scopes.
-- **Drift**: modify fixture file, assert `status` / `doctor` report stale
-  bootstrap output, then re-run bootstrap and assert hash bumps.
-- Aim: +30 tests minimum.
+Tests are co-located with the implementation as `*.test.ts` under
+`cli/src/introspectors/` and `cli/src/commands/`. They build temporary project
+fixtures at run time.
 
 ---
 
-## 10. Phased rollout
+## 10. Phased rollout (history)
 
 | Phase | Deliverable | Tests | Status |
 |---|---|---|---|
@@ -373,7 +369,7 @@ should be evidence-driven, not added just to fill out a catalog.
 
 ---
 
-## 11. Open questions
+## 11. Resolved questions
 
 - **Layer B re-runs**: resolved in base v7 as append-safe merge by stable
   entry IDs, `supersedes` for replacement designs, and `open_questions` for
@@ -384,5 +380,5 @@ should be evidence-driven, not added just to fill out a catalog.
 - **Stable ordering**: introspector output must be deterministic to
   avoid spurious drift. Use sorted keys, sorted arrays where order is
   not semantic.
-- **Schema versioning**: resolved for current v0.6 scope with
+- **Schema versioning**: resolved in 0.6 with
   `anamnesis.bootstrap.v1` and `anamnesis.enriched.v1`.

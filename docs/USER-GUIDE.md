@@ -24,7 +24,13 @@ Initialize a project:
 cd /path/to/your/project
 anamnesis init --dry-run
 anamnesis init --tools all --allow-exec-adapters
+anamnesis hooks codex trust --dry-run
 ```
+
+The last command applies only when you use Codex. Codex does not run a
+project's hooks until you trust them. Review the preview, then run
+`anamnesis hooks codex trust --apply`. See
+[Codex runtime trust](REPAIR.md#codex-runtime-trust).
 
 Run `init` once per project. Omit `--tools all` to use the default tool selection.
 The document flags below are alternatives for that initial invocation; do not
@@ -42,9 +48,103 @@ anamnesis init --enhance-docs --allow-exec-adapters
 without replacing user prose. When an agent performs setup, the
 `anamnesis-init` skill maps one documentation choice to these flags.
 
+### Personal files in a shared repository
+
+In a shared repository, keep the team's `AGENTS.md` and `CLAUDE.md` unchanged
+and put the managed regions in personal files instead:
+
+```bash
+anamnesis init --agents-md-path .anamnesis/AGENTS.md --claude-md-path CLAUDE.local.md
+printf '%s\n' Agentfile .anamnesis/ CLAUDE.local.md >> .git/info/exclude
+anamnesis apply --dry-run
+```
+
+`apply`, `status`, and `doctor` read the same paths from
+`settings.agents_md_path` and `settings.claude_md_path` in the Agentfile.
+
+Codex reads only `AGENTS.md`. When `tools` includes `codex`, `agents_md_path`
+must stay `AGENTS.md`, and `init` and `apply` reject any other value. You can
+still move `claude_md_path`.
+
+Changing either path turns on personal path mode:
+
+- `init` sets `settings.ontology_file` to `.anamnesis/system_graph.yaml`, so the
+  project ontology draft stays out of the shared root. An Agentfile written by
+  an earlier release can keep `system_graph.yaml`; `doctor` then reports a
+  `system-graph-location` warning and names the file to move.
+- `--allow-exec-adapters` still gates hooks, commands, and skills. With the
+  flag, anamnesis writes them under `.claude/` only where git ignores the path
+  and does not track it. Hooks are registered in `.claude/settings.local.json`
+  instead of the shared `.claude/settings.json`.
+- Codex native hooks are not registered, because `.codex/hooks.json` and
+  `.codex/config.toml` are shared project files. `apply` and `doctor` show a
+  warning when the Codex tool is on.
+
+To enable Claude Code hooks, commands, and skills in this mode, add `.claude/`
+to `.git/info/exclude`:
+
+```bash
+printf '%s\n' .claude/ >> .git/info/exclude
+anamnesis apply --allow-exec-adapters
+```
+
+anamnesis does not change the project's `.gitignore`, `.claude/settings.json`,
+or any other file that git tracks in this mode. It records the hook entries it
+adds in `.anamnesis/claude-settings-local.json` and later removes only those
+exact entries. A hook that `.claude/settings.json` already registers is not
+added again. Organization policies such as `allowManagedHooksOnly` or
+`disableAllHooks` can still block these hooks.
+
+If you change a path later, `apply` writes the regions to the new file, leaves
+the old blocks in place, and prints which blocks to delete by hand. It prints
+this only for an old file directly in the project root or directly in
+`.anamnesis/`.
+
+The path rules and the full personal path mode contract are in section 4.6 of
+the [Agentfile specification](../specs/agentfile.md).
+
+### Personal instructions
+
+Keep shared constraints in the repository's `AGENTS.md`. Put personal rules in
+`~/.anamnesis/instructions/common.md`, outside the checkout. Preview first, then
+sync after each edit:
+
+```bash
+anamnesis context user-instructions
+anamnesis context user-instructions --apply
+```
+
+`~/.claude/CLAUDE.md` receives an import of the file. `~/.codex/AGENTS.md`
+receives a managed copy. Both commands print JSON. Read these fields before you
+apply:
+
+| Field | Meaning |
+| --- | --- |
+| `missing` | `~/.claude` or `~/.codex` does not exist, so that client is skipped |
+| `differentProfile` | `CODEX_HOME` points to another profile whose `AGENTS.md` does not link to `~/.codex/AGENTS.md` |
+| `differentClaudeProfile` | `CLAUDE_CONFIG_DIR` points to another profile whose `CLAUDE.md` does not contain the line `@~/.claude/CLAUDE.md` |
+| `overrides` | An `AGENTS.override.md` shadows the Codex user file |
+| `changed` | Files that differ from the current personal rules |
+| `duplicateProjectLines` | Line numbers in the project's root `AGENTS.md` that match a personal rule |
+
+`--apply` stops when a profile differs, when an override exists, or when neither
+directory exists. It also stops when someone edited the managed block by hand.
+Restart the client session to pick up changes.
+
+The command compares the project's root `AGENTS.md` after it normalizes
+whitespace, and ignores headings and lines shorter than 20 characters in your
+personal file. `projectBytes` reports the size of that `AGENTS.md`. The command
+never rewrites project rules. Review differences in scope and obligations before
+you treat similar instructions as duplicates.
+
+To remove the integration, delete only the marked `anamnesis:user` blocks from
+the two home files. Keep `common.md` until both are removed. Each home file is
+replaced separately. If a run is interrupted, preview again before you retry.
+
 ## Active Work defaults and opt-out
 
-Fresh `anamnesis init` projects materialize an active Work profile:
+When you have no user-level Work policy, a fresh `anamnesis init` writes an
+active Work profile to the Agentfile:
 
 ```yaml
 settings:
@@ -74,8 +174,22 @@ settings:
     preset: off
 ```
 
-Existing Agentfiles that omit these settings retain the legacy all-off
-behavior. Review the generated Agentfile in the installation Git diff and set
+To use one policy in every project, store it in `~/.anamnesis/settings.yaml`:
+
+```bash
+anamnesis context policy configure --scope user --preset recommended --dry-run
+anamnesis context policy configure --scope user --preset recommended
+```
+
+The recommended preset also turns on the
+[periodic checkpoint](HOOKS.md) for Claude Code every 20 minutes. Each value in an
+Agentfile overrides the user value. An Agentfile that omits `work_policy` uses
+the user policy, and with no user policy the Work features stay off. When a user
+policy exists, `init` does not write `work_policy` to the Agentfile. Add
+`--project-policy` to keep a copy in the project.
+
+`work_prompt_capture` is an Agentfile setting only, and it is off when omitted.
+Review the generated Agentfile in the installation Git diff and set
 `work_prompt_capture.preset: off` if prompt staging is not wanted. Executable
 hooks and skills remain a separate supply-chain boundary and require
 `--allow-exec-adapters`; init output states whether that native automation is
@@ -153,12 +267,14 @@ your-project/
 │   ├── ontology/*.bootstrap.yaml
 │   ├── task-harnesses/
 │   ├── handoff/
-│   └── work-units/
+│   ├── work-units/
+│   ├── codex-instructions/
+│   └── codex-native-hooks/
 ├── .claude/hooks,commands,skills/
+├── .claude/settings.json
 ├── .codex/config.toml
 ├── .codex/hooks.json
 ├── .codex/skills/
-├── .anamnesis/codex-native-hooks/
 └── .cursor/rules/
 ```
 
@@ -181,6 +297,13 @@ owned by anamnesis.
 | `anamnesis context query "<terms>"` | Retrieve exact context source pointers |
 | `anamnesis context diagnose` | Find handoff, ontology, document, and evidence issues |
 | `anamnesis context resume` | Print a compact resume bundle |
+| `anamnesis context policy configure --scope user` | Set the user-level Work policy and checkpoint |
+| `anamnesis context user-instructions` | Preview or sync personal instructions |
+| `anamnesis work status --work <id>` | Read the requirements and progress of a Work |
+| `anamnesis monitor` | Watch Work, agents, and shells in a second terminal |
+| `anamnesis checkpoint show` | Show the resolved periodic checkpoint settings |
+| `anamnesis autopilot hooks` | Print the Codex Autopilot hook configuration |
+| `anamnesis hooks codex trust --dry-run` | Preview Codex hook trust for this project |
 | `anamnesis ontology bootstrap` | Refresh deterministic Layer A project facts |
 | `anamnesis gc --dry-run` | Preview bounded context and handoff cleanup |
 | `anamnesis promote` | Lift a project-local capability into a reusable fragment |
@@ -191,7 +314,8 @@ commands are documented in [RELEASING.md](RELEASING.md).
 ### Human output modes
 
 Primary lifecycle and health commands use a consistent
-`verdict → exceptions → actions` layout. The default view keeps safety-relevant
+`verdict → exceptions → actions` layout. `anamnesis monitor` is the exception:
+it is an interactive full-screen view. The default view keeps safety-relevant
 warnings and repair commands but collapses healthy inventories and provenance.
 Add `--verbose` to supported lifecycle, health, hooks, and Work commands when
 you need fragment lists, hook commands and hashes, evidence history, file
@@ -234,7 +358,7 @@ capabilities with `anamnesis promote`; authoring details are in
 | Ontology | SessionStart hook | Native SessionStart wrapper + fallback | Rules instruction |
 | Executable hook | `.claude/hooks/` | Native wrappers and optional git bridge | Rules fallback |
 | Skill | `.claude/skills/` | `.codex/skills/` + fallback | Rules fallback |
-| Slash command | `.claude/commands/` | `AGENTS.md` fallback | Rules fallback |
+| Slash command | `.claude/commands/` | `AGENTS.md` pointer + `.anamnesis/codex-instructions/` | Rules fallback |
 | Task harness | `.anamnesis/task-harnesses/` | Same | Same |
 
 The tools do not expose identical native UI. anamnesis targets behavioral
@@ -264,3 +388,6 @@ boundaries.
 - [AGENT-SWITCHING-GUIDE.md](AGENT-SWITCHING-GUIDE.md) — cross-agent continuity
 - [ROADMAP.md](ROADMAP.md) — current delivery status
 - [REPAIR.md](REPAIR.md) — repair playbook
+- [HOOKS.md](HOOKS.md): hook events, checkpoint, and limits
+- [MONITOR.md](MONITOR.md): terminal monitor
+- [AUTOPILOT.md](AUTOPILOT.md): Codex Autopilot

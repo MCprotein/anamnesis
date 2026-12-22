@@ -1,6 +1,7 @@
 # Agent Task Benchmarks
 
-Status: v1.7 retrieval- and behavior-aware model-dependent benchmark harness.
+Status: current harness for model-dependent measurements. For results, see
+[results by model](BENCHMARKS.md#results-by-model).
 
 This file is separate from [`BENCHMARKS.md`](BENCHMARKS.md). Deterministic
 benchmark reports measure context surfaces on disk. Agent task benchmarks
@@ -147,7 +148,11 @@ non-regression. Equal-information and resilience scenarios remain separate in
 the artifact; prompts, model answers, fixture bodies, stderr, and host paths
 are not committed.
 
-The current published strict `gpt-5.6-luna` run passed: Work reduced average
+Both evaluators accept `--agent claude --model <id>` for Claude Code. The Claude
+5.6 results are in [`claude-5-6`](benchmark-evidence/claude-5-6/README.md).
+`gpt-6.3-astra` has not been measured with this harness.
+
+The published strict Codex run used `gpt-5.6-luna` and passed: Work reduced average
 total tokens by 50.30% and elapsed time by 44.19%, with 100% enabled completion
 and gate correctness plus 100% requirement, status, and summary recall. The aggregate
 artifact includes 153 invocations: 108 initial calls plus 45 bounded

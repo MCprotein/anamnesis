@@ -196,6 +196,8 @@ Commands:
                                  [--work ID] [--for PT8H] [--session ID]
                                  [--terminal TARGET for Orca follow-ups]
   autopilot plan                --ready ID,... [--approval ID,...] [--waiting ID,...]
+                                [--external-approval WORK:ITEM,...]
+                                [--external-waiting WORK:ITEM,...]
   autopilot watch               Attach or reconnect Watch [--session ID] [--terminal TARGET]
   autopilot off | status        Cancel or inspect Autopilot [--session ID]
   autopilot hooks               Print Codex user hook configuration

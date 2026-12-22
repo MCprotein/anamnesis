@@ -22,12 +22,17 @@ or broad model-intelligence claims.
 
 ## Current README Claims
 
+The README states the first group itself. It links to the deterministic suites
+in the other rows and does not repeat their numbers.
+
 | README claim | Evidence | Boundary |
 |---|---|---|
+| Work reduced total tokens in short handoffs: `claude-opus-5-6` −43.1%, `claude-sonnet-5-6` −40.4%, `gpt-5.6-luna` −50.3% | `docs/benchmark-evidence/claude-5-6/`, `docs/benchmark-evidence/work-agent-ab/` | Sanitized short handoffs; no comparison between models; savings in daily use not measured; no reliable saving for Claude 5.6 delegation and review |
+| `gpt-6.3-astra` has no token benchmark | `docs/benchmark-evidence/claude-5-6/` | Only instruction loading and skill selection were checked; do not carry over GPT-6 Astra or GPT-5.6 numbers |
 | anamnesis installs always-loaded project context, ontology, handoff instructions, and adapter surfaces | `README.md` quickstart, `docs/DOGFOOD.md`, `npm run release:check` | Supported for built-in/local fragments only |
 | The same Agentfile and fragments render to Claude Code, Codex, and Cursor | `docs/ADAPTER-PARITY.md`, `docs/SWITCHING-SCENARIOS.md`, adapter tests, `docs/DOGFOOD.md` | User-facing continuity parity, not identical native UI |
 | A fresh agent can continue without a bespoke "read these files first" prompt | `docs/AGENT-SWITCHING-GUIDE.md`, `docs/SWITCHING-SCENARIOS.md`, `cli/src/adapters/switching.test.ts` | Requires installed surfaces and current handoff/ontology state |
-| Stack-specific concerns are detected from project files | `rulebook.md`, fragment catalog in `README.md`, rulebook tests | Limited to bundled trigger rules and local/project files |
+| Stack-specific concerns are detected from project files | `rulebook.md`, `fragments/README.md`, rulebook tests | Limited to bundled trigger rules and local/project files |
 | User-authored files are preserved | `docs/DOGFOOD.md`, `docs/REPAIR.md`, update/applier tests | Managed regions can update; user-modified files are surfaced and skipped |
 | Layer A ontology is deterministic and Layer B enrichment is agent-authored | `docs/ONTOLOGY-BOOTSTRAP.md`, `docs/BENCHMARKS.md`, `docs/DESIGN.md` | Do not claim fully automatic deep ontology for every framework |
 | Sanitized Next.js adoption evidence improved 3 scorecard dimensions with 0 regressions | `docs/BENCHMARKS.md`, `docs/BENCHMARK-GALLERY.md`, `docs/benchmark-evidence/public-shapes.jsonl` | One public-safe frontend adoption path, not ecosystem-wide proof |

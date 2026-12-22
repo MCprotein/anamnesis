@@ -34,7 +34,7 @@ tools:
 
 fragments:
   - id: k8s
-    version: 1
+    version: 2
 ```
 
 ---
@@ -66,12 +66,12 @@ fragments:
       namespace_style: workload-per-namespace
 
   - id: prisma
-    version: 1
+    version: 3
     params:
       schema_path: prisma/schema.prisma
 
   - id: nextjs
-    version: 1
+    version: 2
     adapters:
       claude-code: true
       codex: false     # Next.js 어댑터는 CC 에서만 활성
@@ -145,10 +145,10 @@ overrides:
 | 키 | 타입 | 필수 | 설명 |
 |---|---|---|---|
 | `id` | `string` | ✅ | 라이브러리의 fragment id (예: `prisma`) |
-| `version` | `int` | ✅ | 설치된 fragment 버전. `update` 가 참조 |
+| `version` | `int` | ✅ | 설치된 fragment 버전. `apply` 가 참조 |
 | `params` | `object` | ⛔ | fragment 파라미터 값. 현재 렌더링에 쓰지 않는다(아래 참고) |
 | `adapters` | partial `object<tool, bool>` | ⛔ | 어댑터별 활성/비활성 오버라이드. 필요한 도구만 적는다. 기본: `tools` 전부 활성 |
-| `pinned` | `bool` | ⛔ | `true` 면 `update` 가 자동 bump 하지 않고 `fragments/<id>/.versions/<version>/`(base 는 `base/.versions/<version>/`) 에서 해당 버전을 렌더링. `update --bump-pinned` 로만 명시적 bump |
+| `pinned` | `bool` | ⛔ | `true` 면 `apply` 가 자동 bump 하지 않고 `fragments/<id>/.versions/<version>/`(base 는 `base/.versions/<version>/`) 에서 해당 버전을 렌더링. `apply --bump-pinned` 로만 명시적 bump |
 
 `adapters` 는 fragment entry 단위의 렌더링 게이트다. 값이 없거나
 `true` 인 어댑터는 활성이고, `false` 인 어댑터는 해당 fragment 의 모든
@@ -157,11 +157,11 @@ capability 렌더링을 건너뛴다. capability 자체의 `adapters_supported` 
 fragment capability 가 Cursor 렌더러를 지원하지 않으면 출력되지 않는다.
 
 이미 이전에 생성된 managed file/region 을 삭제하는 의미는 아니다. 어댑터를
-끄면 이후 `update`/`doctor` 렌더 계획에서 제외되고, 기존 산출물 정리는 별도
+끄면 이후 `apply`/`doctor` 렌더 계획에서 제외되고, 기존 산출물 정리는 별도
 repair/migration 단계에서 다룬다.
 
 `params` 는 아직 렌더링에 쓰지 않는다. parser 는 `params` 값이 객체인지만
-검사한다. `init`, `update`, `status`, `doctor` 의 렌더 계획은 렌더러에 빈
+검사한다. `init`, `apply`, `status`, `doctor` 의 렌더 계획은 렌더러에 빈
 `params` 를 넘긴다. fragment manifest(`fragment.yaml`)에는
 params 를 선언하는 필드가 없다. 그래서 위 예시의 `params` 값은 현재
 출력에 영향을 주지 않는다.
@@ -190,8 +190,42 @@ rulebook 이 `declined` 에 있는 fragment 를 매칭해도 **다시 제안하�
 | `max_warm_handoff_archives` | `int` | `5` | active reference 가 없을 때 warm 으로 취급할 최신 handoff archive 개수. 0 = 자동 최신 archive fallback 없음 |
 | `max_cold_handoff_age_days` | `int` | `90` | cold handoff archive 가 review 후보가 되는 age budget |
 | `max_handoff_bytes` | `int` | `524288` | `.anamnesis/handoff` 전체 byte budget. 초과 시 `status`/`doctor`/`context diagnose`/`gc` 가 경고 또는 후보를 보고 |
-| `work_policy` | `WorkPolicyConfig` | 새 init: `adaptive` reconciliation + `advisory` review + `auto` delegation; 생략 시 legacy 전체 `off` | v2 전용 Work reconciliation/review/delegation 정책. 각 기능은 명시적 `off`로 비활성화할 수 있다. 해결된 정책은 Work contract revision에 snapshot으로 고정하며 live Agentfile 변경은 drift로 보고 |
-| `work_prompt_capture` | `WorkPromptCaptureConfig` | 새 init: `{ preset: bounded }`; 생략 시 legacy `{ preset: off }` | v2 전용 UserPrompt 임시 보존 정책. `bounded`이면 exact decoded text를 private stage에 저장하며, 명시적 allocation/provisional/discard 전에는 Work source로 만들지 않음. 설치 Git diff에서 검토하고 원하지 않으면 `off`로 설정 |
+| `work_policy` | `WorkPolicyConfig` | 새 init: `adaptive` reconciliation + `advisory` review + `auto` delegation(사용자 정책이 있으면 쓰지 않음); 생략 시 사용자 `settings.yaml` 값, 그것도 없으면 전체 `off` | v2 전용 Work reconciliation/review/delegation 정책. 각 기능은 명시적 `off`로 비활성화할 수 있다. 해결된 정책은 Work contract revision에 snapshot으로 고정하며 live Agentfile 변경은 drift로 보고 |
+| `checkpoint` | `CheckpointConfig` | 생략 시 사용자 `settings.yaml` 값, 그것도 없으면 `{ enabled: false }` | v2 전용 주기 점검 설정. 아래 "사용자 설정과 우선순위" 참고 |
+| `work_prompt_capture` | `WorkPromptCaptureConfig` | 새 init: `{ preset: bounded }`; 생략 시 `{ preset: off }` | v2 전용 UserPrompt 임시 보존 정책. `bounded`이면 exact decoded text를 private stage에 저장하며, 명시적 allocation/provisional/discard 전에는 Work source로 만들지 않음. 설치 Git diff에서 검토하고 원하지 않으면 `off`로 설정 |
+
+#### 사용자 설정과 우선순위
+
+`work_policy`와 `checkpoint`는 `~/.anamnesis/settings.yaml`에도 쓸 수 있다.
+값은 제품 기본값, 사용자 설정, 프로젝트 Agentfile 순서로 필드마다 합친다.
+뒤의 값이 앞의 값을 이긴다. `work_prompt_capture`는 Agentfile에만 쓴다.
+
+```bash
+anamnesis context policy configure --scope user --preset recommended --dry-run
+anamnesis context policy configure --scope user --preset recommended
+```
+
+사용자 정책이 있으면 `init`은 Agentfile에 `work_policy`를 쓰지 않는다.
+프로젝트에도 남기려면 `init --project-policy`를 쓴다.
+
+`checkpoint` 필드는 다음과 같다.
+
+| 키 | 타입 | 기본값 | 설명 |
+|---|---|---|---|
+| `enabled` | `bool` | `false` | 주기 점검 사용 여부 |
+| `interval` | `string` | `PT20M` | 점검 간격. 최소 `PT1M` |
+| `prompt` | `string` | 내장 점검 문구 | 점검 때 넣는 문구. 최대 4,000자 |
+| `stop_continue` | `bool` | `false` | 점검 시각이 지난 뒤 멈추려 할 때 한 번 붙잡을지 여부 |
+| `wake_timer` | `bool` | `true` | 백그라운드 깨우기 타이머 안내 여부 |
+| `max_unproductive` | `int` | `3` | 진척 없는 점검의 허용 횟수. 최대 100 |
+| `max_idle_wakes` | `int` | `6` | 진척 없는 깨우기의 허용 횟수. 최대 1000 |
+
+CLI 1.26 이하는 `settings.checkpoint`가 있는 Agentfile을 거부한다. 팀원의 CLI
+버전이 섞여 있으면 `checkpoint`는 사용자 `settings.yaml`에 둔다. 해석된 값은
+`anamnesis checkpoint show`로 확인한다. 동작과 도구별 지원 범위는
+[HOOKS.md](../docs/HOOKS.md)와 [ADAPTER-PARITY.md](../docs/ADAPTER-PARITY.md)를 따른다.
+
+#### 문서 경로
 
 `agents_md_path`와 `claude_md_path`는 `init`, `apply`, `status`, `doctor`가
 모두 따른다. 처음 설치할 때는 `anamnesis init --agents-md-path <path>
@@ -251,7 +285,7 @@ stage ID와 제어 문구만 노출한다. Agentfile 정책이 capture 여부와
 |---|---|---|---|
 | `file` | `string` | ✅ | 대상 파일 |
 | `region_id` | `string` | ✅ | 리전 id |
-| `locked` | `bool` | ⛔ | 사용자 소유권 힌트. 현재 update hard-lock 은 아님; 실제 보호는 manifest drift detection 이 담당 |
+| `locked` | `bool` | ⛔ | 사용자 소유권 힌트. 현재 `apply` hard-lock 은 아님; 실제 보호는 manifest drift detection 이 담당 |
 | `reason` | `string` | ⛔ | 로그용 |
 
 `FileOverride` — 파일 전체를 사용자 소유로 선언:
@@ -259,7 +293,7 @@ stage ID와 제어 문구만 노출한다. Agentfile 정책이 capture 여부와
 | 키 | 타입 | 필수 | 설명 |
 |---|---|---|---|
 | `path` | `string` | ✅ | 파일 경로 |
-| `locked` | `bool` | ⛔ | 사용자 소유권 힌트. 현재 update hard-lock 은 아님; 실제 보호는 manifest drift detection 이 담당 |
+| `locked` | `bool` | ⛔ | 사용자 소유권 힌트. 현재 `apply` hard-lock 은 아님; 실제 보호는 manifest drift detection 이 담당 |
 
 ---
 
@@ -268,7 +302,7 @@ stage ID와 제어 문구만 노출한다. Agentfile 정책이 capture 여부와
 검증은 두 층으로 나뉜다. `parseAgentfile` 은 파일 하나만 보고 판단할
 수 있는 schema / semantic 오류를 거부한다. fragment library, rulebook,
 manifest, filesystem 상태가 필요한 검증은 `status`, `doctor`, `init`,
-`update` 같은 command 레이어가 담당한다.
+`apply` 같은 command 레이어가 담당한다.
 
 ### 5.1 Parser-level hard errors
 
@@ -287,7 +321,8 @@ manifest, filesystem 상태가 필요한 검증은 `status`, `doctor`, `init`,
 11. YAML 문법 오류 또는 필드 타입 오류
 12. 해당 version 스키마가 모르는 필드. `params` 는 fragment 별 자유
     입력으로 열려 있지만, 그 외 top-level / nested object 는 strict 하게
-    검증한다. `work_policy`와 `work_prompt_capture`는 v2에서만 허용한다.
+    검증한다. `work_policy`, `checkpoint`, `work_prompt_capture`는 v2에서만
+    허용한다.
 
 ### 5.2 Library/project-aware diagnostics
 
@@ -297,10 +332,13 @@ manifest, filesystem 상태가 필요한 검증은 `status`, `doctor`, `init`,
 - 존재하지 않는 `fragments[].id`
 - pinned fragment archive 누락 또는 archive 내부 version 불일치
 - 설치된 fragment 의 버전이 라이브러리의 최신보다 낮음
-- `scopes[].path` 가 실제로 존재하지 않음
+- `scopes[].extends` cycle
 - `declined` 에 있는데 현재 rulebook 과 매칭되지 않는 stale declined
   entry
-- `overrides.regions[].region_id` 가 실제 manifest 에 없음
+
+다음 두 가지는 현재 진단하지 않는다. 없는 `scopes[].path` 는 `apply` 가
+새로 만든다. manifest 에 없는 `overrides.regions[].region_id` 는 보고하지
+않는다.
 
 `status` 는 가능한 한 drift / update / stale 상태를 구조적으로
 보고하고, `doctor` 는 사용자가 실행할 수 있는 repair guidance 를 붙인다.
@@ -327,7 +365,7 @@ version bump 또는 명시적 parser-policy 변경과 compatibility test 가 필
 
 ### 6.2 마이그레이션
 
-`anamnesis update` / `apply` 는 schema migration 이 필요하면 렌더링을 중단하고 먼저 migration 을 실행하도록 안내한다. 자동 변환하지 않는다.
+`anamnesis apply` 는 schema migration 이 필요하면 렌더링을 중단하고 먼저 migration 을 실행하도록 안내한다. 자동 변환하지 않는다.
 
 ```bash
 anamnesis migrate agentfile          # v1 → v2 diff 미리보기
@@ -339,7 +377,8 @@ anamnesis migrate agentfile --apply  # 백업 후 실제 변환
 
 ### 6.3 하위 호환
 
-v0.1 에서는 **v0.x 전체를 실험적** 으로 간주. 안정성 보장은 v1.0 부터.
+v1 schema 는 CLI v1.0 에서 고정했다. 현재 CLI 는 v1 과 v2 를 모두 읽고, v1 은
+명시적 migration 으로만 v2 로 바꾼다.
 
 ---
 
@@ -350,9 +389,9 @@ v0.1 에서는 **v0.x 전체를 실험적** 으로 간주. 안정성 보장은 v
 | 시점 | 동작 |
 |---|---|
 | `anamnesis init` | 신규 생성. 자동 탐지한 fragments 와 의존성 반영. `declined` 는 사용자가 별도 편집 가능. |
-| `anamnesis update --apply` | 버전 bump 반영. `declined` 는 유지. |
+| `anamnesis apply` | 버전 bump 반영. `declined` 는 유지. 이전 명령 `update --apply` 는 호환용으로만 남아 있다. |
 | `anamnesis promote` | 라이브러리에 fragment 를 생성/보완하며 소비자 Agentfile 은 자동 수정하지 않음. 설치하려면 `fragments[]` 에 명시적으로 추가. |
-| 사용자 직접 편집 | 허용. 다음 `update` 시 검증. |
+| 사용자 직접 편집 | 허용. 다음 `apply` 시 검증. |
 
 ---
 
@@ -379,31 +418,31 @@ v0.1 에서는 **v0.x 전체를 실험적** 으로 간주. 안정성 보장은 v
 
 **초기 (init)**:
 ```yaml
-version: 1
+version: 2
 project: { name: backend-api }
 tools: [claude-code]
 fragments:
   - { id: nestjs, version: 1 }
 ```
 
-**prisma 도입 후 (status/update → suggest → Agentfile 확장)**:
+**prisma 도입 후 (status/apply → suggest → Agentfile 확장)**:
 ```yaml
-version: 1
+version: 2
 project: { name: backend-api }
 tools: [claude-code]
 fragments:
   - { id: nestjs, version: 1 }
-  - { id: prisma, version: 1, params: { schema_path: prisma/schema.prisma } }
+  - { id: prisma, version: 3, params: { schema_path: prisma/schema.prisma } }
 ```
 
 **Codex 팀 합류 (tools 확장)**:
 ```yaml
-version: 1
+version: 2
 project: { name: backend-api }
 tools: [claude-code, codex]
 fragments:
   - { id: nestjs, version: 1 }
-  - { id: prisma, version: 1, params: { schema_path: prisma/schema.prisma } }
+  - { id: prisma, version: 3, params: { schema_path: prisma/schema.prisma } }
 declined:
   - { id: nextjs, reason: backend-only, declined_at: 2026-05-01 }
 ```

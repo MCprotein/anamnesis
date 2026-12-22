@@ -57,15 +57,22 @@ Known implications:
   lock-scoped cursor mutation and a bounded boundary-ID FIFO make
   concurrent/retried events idempotent. Cursor still has no equivalent native
   lifecycle event.
+- After compaction, both Claude Code (`work-compact-resume.mjs`) and Codex
+  (`session-start.mjs`) restore the linked Work. Both clients ignore subagent
+  events in the Work hooks.
 - The periodic checkpoint (`checkpoint` in `settings.yaml` or Agentfile
   `settings`) is native on Claude Code only. `PostToolBatch`
   injects the configured prompt after the interval, the dedicated `Stop`
   wrapper holds one stop for a check unless a linked Work is closed or waits
   for the user (opt-in `stop_continue` in `settings.yaml`), and `anamnesis checkpoint wait` is the background
-  wake timer. Codex and Cursor have no equivalent batch boundary or block
-  decision wiring yet; there the user or agent can run
+  wake timer. The project hooks for Codex and Cursor do not deliver this
+  checkpoint; there the user or agent can run
   `anamnesis checkpoint wait` by hand. The table below is generated from
   `CHECKPOINT_ADAPTER_SUPPORT` in `cli/src/adapters/parity.ts`.
+- Codex has a separate feature, [Codex Autopilot](AUTOPILOT.md). Its user-level
+  hooks can continue a turn at `Stop` for one linked Work. The user installs
+  them from `anamnesis autopilot hooks`; `init` and `apply` do not. The table
+  below does not cover Autopilot.
 
 <!-- adapter-parity:checkpoint:start -->
 | Adapter | Batch injection | Stop continue | Wake timer |

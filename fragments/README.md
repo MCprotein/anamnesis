@@ -45,7 +45,7 @@ Executable or agent-action capabilities (`executable_hook`, `skill`,
 `slash_command`) may declare `side_effects` in `fragment.yaml`: `read-only`,
 `local-write`, `repo-external-write`, `git-hook`, `network`,
 `credential-touching`, or `external-production`. These declarations are
-rendered into fallback surfaces and feed later safety diagnostics.
+rendered into fallback surfaces and feed the safety diagnostics in `doctor`.
 
 `implemented` means the fragment can install project memory and ontology
 snippets. It does not imply deep deterministic ontology bootstrap support.

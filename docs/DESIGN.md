@@ -83,7 +83,7 @@ native surface 는 다르다. 목표는 **사용자 관점의 동일성**이다:
 1. **Context-first** — 생성되는 파일은 소스 코드가 아니라 "에이전트가 읽을 지식" 이다.
 2. **Ontology as memory substrate** — 사람이 설명하지 않아도 agent 가 프로젝트 구조와 관계를 찾을 수 있도록 structured reference 를 유지한다.
 3. **Tool-agnostic core** — 내부는 도구 중립 (content + capabilities), 출력단에서만 도구별 어댑터가 렌더링.
-4. **Lifecycle, not one-shot** — init 은 시작일 뿐. update·status·doctor·promote 로 계속 진화.
+4. **Lifecycle, not one-shot** — init 은 시작일 뿐. apply·status·doctor·promote 로 계속 진화.
 5. **Agent-switch continuity** — 어떤 에이전트로 바꿔도 같은 맥락과 현재 작업 상태를 받아야 한다.
 6. **Project-local promotion** — 프로젝트에서 유용한 조각은 라이브러리로 승격 가능. 양방향 흐름.
 
@@ -118,7 +118,7 @@ native surface 는 다르다. 목표는 **사용자 관점의 동일성**이다:
 |---|------------|------|---------|------------|-------------|
 | 1 | `project_memory` | 항상 로드되는 자유 형식 맥락 | `AGENTS.md` + `CLAUDE.md` entrypoint + optional `.claude/` surfaces | `AGENTS.md` | `AGENTS.md` |
 | 2 | `ontology` | 구조화된 레퍼런스 (불변 관계) | SessionStart 훅 주입 | native SessionStart wrapper + AGENTS.md fallback | rules 지시문 |
-| 3 | `executable_hook` | 이벤트 기반 자동 실행 | `.claude/hooks/` + `settings.json` | native wrappers for Codex-supported events; git hook + LLM 지시문 fallback | git hook + LLM 지시문 |
+| 3 | `executable_hook` | 이벤트 기반 자동 실행 | `.claude/hooks/` + `settings.json` | native wrappers for Codex-supported events; git hook + LLM 지시문 fallback | rules 지시문 |
 | 4 | `skill` | 재사용 가능한 작업 절차 | `.claude/skills/<name>/SKILL.md` | `.codex/skills/<name>/SKILL.md` + AGENTS.md fallback | rules 로 fallback |
 | 5 | `slash_command` | 사용자 호출 커맨드 | `.claude/commands/*.md` | AGENTS.md 섹션으로 fallback | rules 로 fallback |
 | 6 | `task_harness` | 목표·범위·증거·테스트·rubric 작업 계약 | `.anamnesis/task-harnesses/*.yaml` 검색 대상 | `.anamnesis/task-harnesses/*.yaml` 검색 대상 | `.anamnesis/task-harnesses/*.yaml` 검색 대상 |
@@ -169,15 +169,15 @@ fragments/prisma/
 │   ├── agents.snippet.md      # AGENTS.md 에 삽입될 섹션
 │   └── ontology.snippet.yaml  # .anamnesis/ontology/<id>.yaml 로 렌더링될 조각
 └── adapters/
-    ├── claude-code/
-    │   ├── hooks/prisma-validate.sh
-    │   ├── settings.patch.json
-    │   └── skills/...
-    ├── codex/                 # 대부분 content 로 해결되지만 필요 시 override
-    └── cursor/                # v0.2 이후
+    └── claude-code/
+        └── hooks/prisma-validate.sh
 ```
 
-`fragment.yaml` 스키마:
+hook 등록은 CLI가 `.claude/settings.json`과 `.codex/hooks.json`에 직접
+병합한다. fragment 는 등록 파일을 따로 두지 않는다. Codex 전용 원본이 필요한
+fragment 만 `adapters/codex/`를 둔다. 예: `base`.
+
+`fragment.yaml` 스키마(필드를 모두 보이는 예시이며 실제 prisma 파일과 다르다):
 
 ```yaml
 id: prisma
@@ -214,7 +214,7 @@ owns:                          # 이 fragment 가 소유·관리하는 리전/�
 
 **Fragment 의존성** — `requires`, `conflicts`,
 `capabilities[].adapters_supported` 로 표현. `requires` 는 문자열 id 또는
-`{ id, min_version }` 항목을 받는다. `init` / `update` 는 누락된 의존
+`{ id, min_version }` 항목을 받는다. `init` / `apply` 는 누락된 의존
 fragment 를 가능한 경우 자동 포함하고, `status` / `doctor` 는 누락, 최소
 버전 미달, pinned 버전 차단, cycle 을 렌더 전에 보고한다. 충돌 시
 `agentfile` 에서 명시적 선택 필요.
@@ -226,8 +226,7 @@ capability (`executable_hook`, `skill`, `slash_command`) 는 선택적으로
 `external-production` 이다. 선언값은 renderer action 으로 전파되고,
 Codex/Cursor fallback 문서와 Codex native shell wrapper metadata 에
 표시된다. 선언이 없는 `executable_hook` 은 보수적으로 `local-write` 로
-취급한다. `doctor`/`status` 의 위험 진단은 이 metadata 를 입력으로 삼되,
-진단 규칙 자체는 별도 보안 하드닝 단계에서 확장한다.
+취급한다. `doctor`/`status` 의 위험 진단은 이 metadata 를 입력으로 쓴다.
 
 자동 탐지 조건은 `fragment.yaml` 이 아니라 `rulebook.md` 가 소유한다.
 이 분리는 로컬/번들 fragment 와 v0.9 registry discovery 를 같은
@@ -236,16 +235,16 @@ suggestion pipeline 으로 다루기 위한 현재 계약이다. 원격 registry
 
 ### 4.4 Rulebook
 
-`rulebook.md` 는 **자동 탐지 → fragment 선택 후보** 매핑이다. `init`은 일치한 fragment와 base/의존성을 자동 선택하고, `init --dry-run`으로 계획을 확인할 수 있다. `--dry-run` 없는 `init`은 실제로 설치한다. 기존 프로젝트의 `update`는 새 후보를 보고하며 자동 추가하지 않는다.
+`rulebook.md` 는 **자동 탐지 → fragment 선택 후보** 매핑이다. `init`은 일치한 fragment와 base/의존성을 자동 선택하고, `init --dry-run`으로 계획을 확인할 수 있다. `--dry-run` 없는 `init`은 실제로 설치한다. 기존 프로젝트의 `apply`는 새 후보를 보고하며 자동 추가하지 않는다.
 
 ```markdown
 ## prisma
-- trigger: `package_json_has: "@prisma/client"`
+- trigger: `any: [package_json_has: "@prisma/client", file_exists: prisma/schema.prisma]`
 - suggest: fragments/prisma
 - reason: schema drift 사고 빈번, 전용 검증 훅 필요
 
 ## k8s
-- trigger: `any: [dir_exists: k8s, any_yaml_contains: "apiVersion:"]`
+- trigger: `dir_exists: k8s`
 - suggest: fragments/k8s
 ```
 
@@ -256,7 +255,7 @@ CLI의 `init`에는 fragment별 대화형 승인 단계가 없다. apply된 선�
 프로젝트 루트에 기본 생성되는 `Agentfile`이 **단일 진실의 소스**다. 기존 `agentfile.yaml`/`agentfile.yml` 이름도 탐색 시 지원한다.
 
 ```yaml
-version: 1
+version: 2
 project:
   name: example-service
   scopes:                      # monorepo 지원
@@ -270,7 +269,7 @@ tools:                         # 활성화할 어댑터
 
 fragments:
   - id: prisma
-    version: 1
+    version: 3
     params:
       schema_path: prisma/schema.prisma
   - id: k8s
@@ -282,7 +281,7 @@ declined:
     reason: 이 repo 는 backend-only
 ```
 
-`Agentfile` 이라는 이름은 **Dockerfile 과 같은 계열**의 1급 설정 파일임을 시사한다. 확장자는 `.yaml` 로 두되, 바이너리 차원에서 `Agentfile` 도 수용.
+`Agentfile` 이라는 이름은 **Dockerfile 과 같은 계열**의 1급 설정 파일임을 시사한다. 기본 이름에는 확장자가 없고 내부 포맷은 YAML 이다.
 
 ---
 
@@ -324,21 +323,22 @@ declined:
 11. 계획된 파일과 manifest 를 적용
 12. 결과 요약. 자동 커밋이나 commit 여부 프롬프트는 없음
 
-### 5.2 `anamnesis update`
+### 5.2 `anamnesis apply`
 
 라이브러리 개선 · 프로젝트 드리프트 양쪽 모두 처리.
 
-- 기본 `--dry-run`. `--apply` 로만 실제 적용.
+- `apply --dry-run` 으로 미리 보고 `apply` 로 적용한다. 이전 명령 `update` 는
+  기본이 미리 보기이고 `--apply` 로 적용하는 호환용 명령이다.
 - `--allow-exec-adapters` 없으면 실행 가능 파일(hooks/commands/skills 스크립트) 덮어쓰기 차단.
 - 동작:
-  1. `agentfile.yaml` 읽기
+  1. `Agentfile` 읽기
   2. 각 fragment 의 현재 라이브러리 버전 vs 프로젝트에 적용된 버전 비교
   3. 프로젝트 파일 해시 vs manifest 의 `last_applied_hash` 비교 → 사용자 수정 감지
   4. **세 축의 diff 프레젠테이션**:
      - 신규 fragment (라이브러리에 추가됨, 프로젝트 미설치)
      - 갱신 fragment (버전 올라감)
-     - 사용자 수정 감지 fragment (local override 로 승격 권유)
-  5. git 스타일 patch preview, `--apply` 확정
+     - 사용자 수정 감지 리전/파일 (보존하고 라이브러리 갱신을 건너뜀)
+  5. `--dry-run` 이 아니면 계획을 적용
 
 ### 5.3 `anamnesis promote`
 
@@ -442,14 +442,14 @@ manifest 해시 단위로 관리:
 
 ### 6.4 백업
 
-`--apply` 전에 자동 백업:
+`apply` 가 파일을 바꾸기 전에 자동 백업:
 
 ```
 .anamnesis/backups/{ISO timestamp}/
 ```
 
 `settings.backup_retention` controls lifecycle cleanup for those backup
-directories during `update --apply`: keep the newest N backup directories,
+directories during `apply`: keep the newest N backup directories,
 or keep all backups when set to `0`.
 
 단 Codex 지적대로 백업 디렉토리는 **최후의 안전망**. 주 UX 는 `git diff` 프리뷰와 사용자 수정 승격. 백업은 "실수로 눌렀을 때만" 쓴다.
@@ -458,16 +458,16 @@ or keep all backups when set to `0`.
 
 ## 7. 보안 모델
 
-`.claude/hooks/`·`.claude/commands/`·`.claude/skills/`·`.codex/skills/`·`.codex/hooks.json`·`.cursor/rules/` 는 에이전트 동작을 바꾸는 표면이다. 라이브러리 update 로 이걸 덮는 것은 **supply-chain 리스크**.
+`.claude/hooks/`·`.claude/commands/`·`.claude/skills/`·`.codex/skills/`·`.codex/hooks.json`·`.cursor/rules/` 는 에이전트 동작을 바꾸는 표면이다. 라이브러리 갱신으로 이걸 덮는 것은 **supply-chain 리스크**.
 
 ### 7.1 실행 어댑터 분리
 
-`update` 는 기본적으로 **컨텐츠(AGENTS.md·ontology) 만 갱신**. 실행 가능 파일은 `--allow-exec-adapters` 명시 플래그 없으면 건드리지 않는다.
+`apply` 는 기본적으로 **컨텐츠(AGENTS.md·ontology) 만 갱신**. 실행 가능 파일은 `--allow-exec-adapters` 명시 플래그 없으면 건드리지 않는다.
 
 ```bash
-anamnesis update                          # 컨텐츠만
-anamnesis update --apply                  # 컨텐츠만 실제 적용
-anamnesis update --apply --allow-exec-adapters  # 훅/커맨드/스킬 스크립트 포함
+anamnesis apply --dry-run               # 미리 보기
+anamnesis apply                         # 컨텐츠만 실제 적용
+anamnesis apply --allow-exec-adapters   # 훅/커맨드/스킬 스크립트 포함
 ```
 
 ### 7.2 Codex native hook 런타임 신뢰
@@ -495,9 +495,11 @@ main worktree hook source를 선택할 수 있다. 이때 runtime source가
 호환되지 않으면 설치와 갱신은 계속 가능하지만 trust 상태는 `unknown`으로
 남고 자동 수정은 하지 않는다.
 
-### 7.3 Fragment 서명 (v0.2+)
+### 7.3 Fragment 서명
 
-커뮤니티 fragment 를 받기 시작하면 서명·체크섬·pinning 필요. v0.1 은 로컬 라이브러리만 쓰니까 연기.
+원격 fragment 의 서명 검증은 구현하지 않았다. 현재 fragment 는 npm 패키지와
+로컬 라이브러리의 신뢰 경계를 따른다. 제안된 계약은
+[FRAGMENT-SIGNING.md](FRAGMENT-SIGNING.md)에 있다.
 
 ### 7.4 Hook 실행 권한
 
@@ -521,7 +523,9 @@ anamnesis/
 ├── fragments/                 # stack-specific fragment bundles
 ├── rulebook.md                # parsed trigger rules
 ├── cli/src/
-│   ├── index.ts               # CLI dispatch
+│   ├── index.ts               # CLI entrypoint
+│   ├── cli/ · dispatch/       # argument parsing, help, command dispatch
+│   ├── report/                # terminal output
 │   ├── api.ts                 # supported public TypeScript exports
 │   ├── core/                  # schemas, rendering, storage, policies
 │   ├── commands/              # command implementations
@@ -546,7 +550,10 @@ anamnesis/
 │   ├── work-inputs/           # private immutable source events
 │   ├── work-prompt-stage/     # bounded private prompt staging
 │   ├── work-cursors/          # disposable session pointers
-│   └── backups/               # update 전 백업
+│   ├── codex-instructions/    # Codex fallback 절차 원문
+│   ├── codex-native-hooks/    # Codex native hook wrapper
+│   ├── codex-hooks/           # Codex git-hook bridge
+│   └── backups/               # apply 전 백업
 ├── .claude/                   # Claude Code 어댑터 산출물
 │   ├── hooks/
 │   ├── skills/
@@ -556,7 +563,6 @@ anamnesis/
 ├── .codex/                    # Codex native config + skills
 │   ├── hooks.json
 │   └── skills/
-├── .anamnesis/codex-hooks/    # Codex git-hook bridge
 ├── CLAUDE.md                  # Claude Code entrypoint redirecting to AGENTS.md
 ├── system_graph.yaml          # legacy / optional user-managed ontology
 └── (기타 프로젝트 파일)
@@ -581,7 +587,7 @@ summary.
 
 - ✅ = 네이티브 자동 동작
 - 🟡 = best-effort, LLM 지시문 + 외부 fallback
-- ❌ = 지원 불가 (limitations.md 에 명시)
+- ❌ = 지원 불가 (ADAPTER-PARITY.md 에 명시)
 
 **원칙**: 각 어댑터가 지원 못 하는 capability 는 무시하지 않고 생성된
 지침과 진단 출력에서 한계를 드러낸다. "Codex 에선 이 훅이 네이티브로

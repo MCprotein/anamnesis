@@ -7,7 +7,11 @@ and supported Node.js version are defined in [package.json](../package.json).
 
 | Path | Responsibility |
 | --- | --- |
-| `src/index.ts` | CLI parsing, command dispatch, help and reporting |
+| `src/index.ts` | CLI entrypoint; routes each command to `src/dispatch/` |
+| `src/cli/` | Argument parsing, flag specification and help text |
+| `src/dispatch/` | One module per command group; maps flags to commands and reports |
+| `src/report/` | Human-readable terminal output |
+| `src/monitor_hook.ts`, `src/night_hook.ts` | Hook entrypoints for the monitor and Codex Autopilot |
 | `src/api.ts` | Public programmatic API |
 | `src/commands/` | Setup, apply/update, context, Work, diagnostics, benchmarks and other commands |
 | `src/core/` | Schemas, fragment loading, render plans, managed writes, context indexing and Work state |

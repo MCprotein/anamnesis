@@ -8,17 +8,17 @@ upgrade, adapter expansion, or manual edit.
 ```bash
 anamnesis status
 anamnesis doctor
-anamnesis update --dry-run --allow-exec-adapters
+anamnesis apply --dry-run --allow-exec-adapters
 ```
 
 If the dry-run is acceptable:
 
 ```bash
-anamnesis update --apply --allow-exec-adapters
+anamnesis apply --allow-exec-adapters
 anamnesis doctor
 ```
 
-`update --apply` backs up files before updating them. Backups live under
+`apply` backs up files before updating them. Backups live under
 `.anamnesis/backups/<timestamp>/`, and `settings.backup_retention` controls how
 many backup directories are kept.
 
@@ -30,25 +30,25 @@ target.
 
 Use this sequence:
 
-1. Run `anamnesis update --dry-run --allow-exec-adapters`.
+1. Run `anamnesis apply --dry-run --allow-exec-adapters`.
 2. Compare the current file with the planned content in the dry-run output.
 3. If the local edit is intentional, keep it and accept the warning.
 4. If the library version should win, manually merge the wanted library content
-   into the file, then re-run `anamnesis update --apply --allow-exec-adapters`.
+   into the file, then re-run `anamnesis apply --allow-exec-adapters`.
 
-Do not expect `update` to overwrite user-modified files automatically.
+Do not expect `apply` to overwrite user-modified files automatically.
 
 If `status` reports a partial upgrade, the Agentfile fragment version was
 intentionally left behind because one or more managed surfaces were preserved.
 Resolve the listed `user-modified` or `blocked` targets, then re-run
-`anamnesis update --apply --allow-exec-adapters`.
+`anamnesis apply --allow-exec-adapters`.
 
 ## Missing Hook Registration
 
 If `doctor` reports a `.claude/settings.json` hook registration is missing:
 
 ```bash
-anamnesis update --apply --allow-exec-adapters
+anamnesis apply --allow-exec-adapters
 anamnesis doctor
 ```
 
@@ -56,7 +56,7 @@ If the hook file itself is `user-modified`, review or merge that file first.
 anamnesis only registers hooks it owns through `create`, `update`, or `noop`
 planned changes.
 
-If `doctor` reports missing Codex native hook config, use the same update
+If `doctor` reports missing Codex native hook config, use the same `apply`
 command. anamnesis merges `.codex/config.toml` and `.codex/hooks.json`
 structurally and preserves non-anamnesis hook entries.
 
@@ -123,8 +123,8 @@ tools:
 Then run:
 
 ```bash
-anamnesis update --dry-run --allow-exec-adapters
-anamnesis update --apply --allow-exec-adapters
+anamnesis apply --dry-run --allow-exec-adapters
+anamnesis apply --allow-exec-adapters
 anamnesis status
 ```
 
@@ -136,14 +136,14 @@ fragment intentionally will not render for that adapter.
 When `status` reports `update-available`, run:
 
 ```bash
-anamnesis update --dry-run --allow-exec-adapters
+anamnesis apply --dry-run --allow-exec-adapters
 ```
 
 If a fragment is pinned, it will not bump automatically. Use:
 
 ```bash
-anamnesis update --dry-run --bump-pinned --allow-exec-adapters
-anamnesis update --apply --bump-pinned --allow-exec-adapters
+anamnesis apply --dry-run --bump-pinned --allow-exec-adapters
+anamnesis apply --bump-pinned --allow-exec-adapters
 ```
 
 Pinned bumps should be reviewed because they intentionally move a previously

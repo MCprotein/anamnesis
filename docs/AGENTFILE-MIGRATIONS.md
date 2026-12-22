@@ -3,8 +3,9 @@
 This document defines the current behavior of `anamnesis migrate agentfile`.
 The supported target is Agentfile v2. The built-in `v1-to-v2-work-policy`
 migration changes `version: 1` to `version: 2`, preserving existing field
-values. It does not add or enable Work policies or prompt capture. V2 permits
-those optional settings; existing projects without them retain legacy-off behavior.
+values. It does not add or enable Work policies, checkpoints, or prompt capture.
+V2 permits those optional settings. Without them, `work_policy` and `checkpoint`
+fall back to `~/.anamnesis/settings.yaml` and then to off. Prompt capture stays off.
 
 The original v1.0 freeze needed no transform. That historical decision is
 recorded in [AGENTFILE-V1-FREEZE.md](AGENTFILE-V1-FREEZE.md).
@@ -25,8 +26,8 @@ anamnesis migrate agentfile --json   # machine-readable plan/result
 anamnesis migrate agentfile --to 2   # optional explicit target schema
 ```
 
-Default behavior must be non-writing. This follows `update` and keeps
-migrations reviewable.
+Default behavior must be non-writing. This differs from `anamnesis apply`, which
+writes unless you pass `--dry-run`, and keeps migrations reviewable.
 
 ## Safety Contract
 
@@ -40,7 +41,7 @@ migrations reviewable.
   explicitly changes that field.
 - The command must never auto-commit. Commit automation, if ever supported,
   belongs outside schema migration.
-- The command must not run `init`, `update`, `doctor`, `ontology bootstrap`, or
+- The command must not run `init`, `apply`, `doctor`, `ontology bootstrap`, or
   adapter renderers as a side effect.
 
 ## Migration Records
@@ -104,9 +105,8 @@ Field-specific compatibility rules:
 - `fragments[].adapters`: preserve the stable field. It now has parser,
   render, and diagnostic semantics.
 - `overrides.regions[].locked` and `overrides.files[].locked`: treat as
-  ownership metadata, not hard update locks. If hard locks are needed before
-  v1.0, implement them explicitly or add a new field rather than changing the
-  current meaning silently.
+  ownership metadata, not hard update locks. If hard locks are ever needed, add
+  a new field rather than changing the current meaning silently.
 - `settings.commit_on_apply`: keep as a v1 reserved no-op. If removed in a
   later schema, migration must delete only this key and preserve the rest of
   `settings`.
@@ -132,7 +132,7 @@ The current command is covered by `cli/src/commands/migrate.test.ts`:
 
 ## Apply/update boundary
 
-`anamnesis apply` and `anamnesis update` check the migration plan before
+`anamnesis apply` and the deprecated `anamnesis update` check the migration plan before
 rendering. If it changes the Agentfile, they stop and direct the user to
 `anamnesis migrate agentfile --apply`. Migration itself never renders
 adapters; run the normal project apply workflow afterward.
