@@ -12,6 +12,8 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+## [1.38.0] — 2026-12-22
+
 ### Added
 
 - `anamnesis monitor` shows more about Claude Code activity: the reasoning effort, `(bg)` for agents that run in the background and `(monitor)` for Monitor tasks. The activity tab uses two lines for each row and shows the command of a shell next to its description. Press `a` or `s`, or click a title, to fold a panel. `--once` still hides commands.
