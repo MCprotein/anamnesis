@@ -61,8 +61,11 @@ const stop = (id: string, target: string, minutes: number) => [
 		},
 	),
 ];
+// The state and name only. Other tests check the (bg) and (monitor) marks.
 const states = (rows: string[]) =>
-	rows.map((r) => r.split(" · ").slice(0, 1).join()).sort();
+	rows
+		.map((r) => r.split(" · ")[0]!.replace(/ \((?:bg|monitor)\)$/, ""))
+		.sort();
 const read = () => claudeUsage(home)([root], now);
 
 it("stops a teammate by name and shows it again after a resume", async () => {

@@ -748,3 +748,64 @@ it("moves the fold targets of the activity tab with the scroll", () => {
 	click(v, sample, 5, y, 24);
 	expect([...v.folded]).toEqual(["s"]);
 });
+
+it("keeps Work folded after the newest one ends", () => {
+	const v = initial();
+	v.page = 1;
+	const newer = { ...unit, id: "newer", title: "새 Work" };
+	const both = { ...data, units: [newer, unit] };
+	const draw = (sample: Snapshot) => render(sample, v, "P", 92, 40, "now");
+	draw(both);
+	v.unit = unit.id;
+	navigate(v, both, "return", 40);
+	draw(both);
+	navigate(v, both, "return", 40);
+	draw(both);
+	expect(v.opened.has(unit.id)).toBe(false);
+	draw({ ...data, units: [{ ...newer, lifecycle: "completed" }, unit] });
+	expect(v.opened.has(unit.id)).toBe(false);
+});
+
+it("keeps the scrolled rows still when a new Work appears above", () => {
+	const items = Array.from({ length: 60 }, (_, i) => ({
+		...unit.items[0]!,
+		id: "r" + i,
+		status: "pending",
+	})) as Unit["items"];
+	const old = { ...unit, items, ids: [] };
+	const newer = { ...old, id: "newer", title: "새 Work" };
+	const v = initial();
+	v.page = 1;
+	const draw = (units: Unit[]) =>
+		render({ ...data, units }, v, "P", 92, 24, "now").map(strip);
+	draw([old]);
+	for (let i = 0; i < 30; i++) {
+		navigate(v, { ...data, units: [old] }, "down", 24);
+		draw([old]);
+	}
+	const before = draw([old]);
+	expect(v.treeScroll).toBeGreaterThan(0);
+	expect(draw([newer, old])).toEqual(before);
+	expect(v.opened.has("newer")).toBe(true);
+	expect(draw([old])).toEqual(before);
+});
+
+it("keeps every count of a narrow activity panel", () => {
+	const counts = "작업중 12 / 대기 10 / 세션 미확인 3 / 전체 30";
+	const sample = {
+		...data,
+		sub: ["Claude 서브에이전트  " + counts],
+		shell: [],
+	};
+	for (const w of [40, 80, 113, 120, 170]) {
+		const v = initial();
+		v.page = 2;
+		const lines = render(sample, v, "P", w, 40, "now").map(strip);
+		const text = lines.join("\n");
+		// A narrow panel can wrap in the middle of a word.
+		const plain = text.replace(/[│╭╮╰╯─\s]/g, "");
+		for (const part of ["작업중12", "대기10", "전체30"])
+			expect(plain).toContain(part);
+		expect(lines.find((l) => l.includes("에이전트  /"))).toContain("╮");
+	}
+});

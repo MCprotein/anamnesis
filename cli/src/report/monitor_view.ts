@@ -188,8 +188,10 @@ export function initial() {
 			filter?: number;
 		}[],
 		opened: new Set<string>(),
-		// Work that was opened once by itself. A later fold by the user stays.
+		// Work that was open before. It never opens by itself again.
 		shown: new Set<string>(),
+		// The first line of each Work, to keep the view still when Work is added.
+		starts: new Map<string, number>(),
 		folded: new Set<string>(),
 		details: new Set<string>(),
 		filters: new Map<string, number>(),
@@ -396,16 +398,18 @@ function group(
 	limit: number,
 	folded?: boolean,
 ) {
-	// The counts of Claude Code go to the title and leave a row for an agent.
 	const [first = "", ...others] = list;
+	const name =
+		(folded === undefined ? "" : folded ? "[ ▸ ] " : "[ ▾ ] ") + title;
 	const counts = first.match(
 		/^Claude (?:서브에이전트|셸·모니터) {2}(.*)$/,
 	)?.[1];
-	const rows = counts ? others : list;
-	const full =
-		(folded === undefined ? "" : folded ? "[ ▸ ] " : "[ ▾ ] ") +
-		title +
-		(counts ? "  ·  " + counts : "");
+	// The counts of Claude Code go to the title and leave a row for an agent.
+	// In a narrow panel they stay a row, so that no count is cut.
+	const both = name + "  ·  " + counts;
+	const fits = !!counts && size(both) <= w - 5;
+	const full = fits ? both : name;
+	const rows = fits ? others : counts ? [counts, ...others] : list;
 	const lines = [
 		row(
 			w,
@@ -577,6 +581,7 @@ export function render(
 		v.treeScroll = 0;
 	}
 	v.unit = u?.id ?? "";
+	for (const id of v.opened) v.shown.add(id);
 	const newest = list.find((i) => i.lifecycle !== "error")?.id;
 	if (newest && !v.shown.has(newest)) {
 		v.shown.add(newest);
@@ -992,7 +997,9 @@ export function render(
 			),
 		);
 		if (!list.length) body.push(row(w, [muted, " 진행 중인 Work 없음"]));
+		const starts = new Map<string, number>();
 		for (const entry of list) {
+			starts.set(entry.id, body.length);
 			const open = v.opened.has(entry.id),
 				current = entry === u;
 			const items = tasks(entry, v);
@@ -1148,6 +1155,10 @@ export function render(
 				"진척 추정은 검증됨 100%, 검증 대기 70%, 진행 중 30%, 대기 0%로 계산합니다. 막힘과 면제는 검증 완료와 진척 추정에서 뺍니다. ★는 큰 목표입니다.",
 			))
 				body.push(row(w, [muted, " " + part]));
+		const before = v.starts.get(v.unit);
+		if (v.treeScroll && before !== undefined)
+			v.treeScroll += starts.get(v.unit)! - before;
+		v.starts = starts;
 		if (v.reveal) {
 			if (selected < v.treeScroll) v.treeScroll = selected;
 			if (selected >= v.treeScroll + h) v.treeScroll = selected - h + 1;

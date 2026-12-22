@@ -121,10 +121,9 @@ model outside the tail can be missed.
 
 Background shells and Monitor tasks show their description, and `(monitor)`
 marks a Monitor task. The activity tab adds up to 300 characters of the
-command. Without a description, the interactive screen shows up to 120
-characters of the command as the name. A command can contain sensitive
-arguments. `--once` and redirected output never show the command, only the
-program name when there is no description. The monitor cannot stop an agent
+command, which can contain sensitive arguments. Without a description, the
+program name is the title. The overview, `--once` and redirected output never
+show the command. The monitor cannot stop an agent
 or a shell. Stop it in the Claude Code session that owns it.
 Notifications distinguish completion, failure and stops. Without an end, a
 shell of a running session counts as running. Without a running session it

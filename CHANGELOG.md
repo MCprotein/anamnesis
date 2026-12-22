@@ -20,6 +20,7 @@ Older entries live in `docs/changelog/`:
 ### Changed
 
 - `anamnesis monitor` lists Work by creation time, newest first, instead of by the last change. The Work tab opens the newest Work once. `--once` uses the same order.
+- The overview names a shell without a description by its program. It showed the start of the command before.
 - Goals are no longer mixed into the requirement filters. Use the goal row or the `g` filter.
 
 ### Fixed

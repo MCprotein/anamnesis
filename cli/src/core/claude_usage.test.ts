@@ -308,7 +308,7 @@ it("links Bash and Monitor results and shows failed notices", async () => {
 	const { shells } = await claudeUsage(home, undefined, true)([root], now);
 	expect(shells.ended).toEqual([
 		"[실패] 테스트 실행\n11:59:00 → 12:00:00 (1m0s)\nwatch logs",
-		"[실패] watch logs (monitor)\n11:59:00 → 12:00:00 (1m0s)",
+		"[실패] watch (monitor)\n11:59:00 → 12:00:00 (1m0s)\nwatch logs",
 	]);
 	const report = (await claudeUsage(home)([root], now)).shells.ended;
 	expect(report).toEqual([
@@ -432,8 +432,66 @@ it("ends a teammate that accepted a shutdown until it works again", async () => 
 	const first = (await claudeUsage(home)([root], now)).agents;
 	expect(first.live).toHaveLength(0);
 	expect(first.ended[0]).toContain("[완료] mate");
+	const result = (extra: object) => ({
+		type: "user",
+		timestamp: ago(20),
+		message: { content: [{ type: "tool_result", tool_use_id: "t", ...extra }] },
+	});
+	const text = answer(true);
+	Object.assign(text.message.content[0]!.input, {
+		message: JSON.stringify({ type: "shutdown_response", approve: true }),
+	});
+	for (const last of [answer(true), text]) {
+		put(file + ".jsonl", [reply("x", 30, 1), last, result({})], 20);
+		expect((await claudeUsage(home)([root], now)).agents.ended).toHaveLength(1);
+	}
+	put(file + ".jsonl", [answer(true), result({ is_error: true })], 20);
+	expect((await claudeUsage(home)([root], now)).agents.live).toHaveLength(1);
 	put(file + ".jsonl", [reply("x", 30, 1), answer(false)], 20);
 	expect((await claudeUsage(home)([root], now)).agents.live).toHaveLength(1);
 	put(file + ".jsonl", [answer(true), reply("y", 1, 1)], 1);
 	expect((await claudeUsage(home)([root], now)).agents.live).toHaveLength(1);
+});
+
+it("names a shell without a description by its program, never its arguments", async () => {
+	const inputs = {
+		aaaaaa: { command: "curl -H SECRET x" },
+		bbbbbb: { ws: { url: "wss://h/p?token=SECRET" } },
+	};
+	put(
+		"s1.jsonl",
+		Object.entries(inputs).flatMap(([id, input]) => [
+			{
+				type: "assistant",
+				timestamp: ago(2),
+				message: {
+					content: [
+						{
+							type: "tool_use",
+							name: input && "ws" in input ? "Monitor" : "Bash",
+							id,
+							input,
+						},
+					],
+				},
+			},
+			{
+				...shellStart(id, 1),
+				message: { content: [{ tool_use_id: id }] },
+				toolUseResult: { backgroundTaskId: id },
+			},
+		]),
+	);
+	const rows = (await claudeUsage(home, undefined, true)([root], now)).shells
+		.live;
+	expect(rows.map((r) => r.split("\n")[0]!.replace(/^\[.*?\] /, ""))).toEqual([
+		"curl",
+		"Monitor bbbbbb (monitor)",
+	]);
+	expect(rows.map((r) => r.split("\n")[2])).toEqual([
+		"curl -H SECRET x",
+		"wss://h/p?token=SECRET",
+	]);
+	const report = (await claudeUsage(home)([root], now)).shells.live;
+	expect(report.join()).not.toContain("SECRET");
 });

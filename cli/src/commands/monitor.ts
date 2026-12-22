@@ -137,7 +137,10 @@ function works(root: string, cache: Map<string, Unit>) {
 			} catch {}
 			unitsData.push({
 				created,
-				error: clean(error instanceof Error ? error.message : error),
+				error: clean(error instanceof Error ? error.message : error).slice(
+					0,
+					300,
+				),
 				id,
 				stamp: "",
 				title: id,

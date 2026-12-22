@@ -111,7 +111,7 @@ function object(value: unknown): Json | undefined {
 		: undefined;
 }
 const estimated = "종료 추정";
-// A command can hold a secret, so a plain report names only the program.
+// A command can hold a secret, so the name of a shell is only its program.
 const program = (command: unknown) =>
 	typeof command === "string"
 		? (command
@@ -242,6 +242,14 @@ function* transcripts(
 		if (entry.isDirectory()) yield* walk(path.join(projects, entry.name));
 }
 
+function acceptsShutdown(message: unknown) {
+	let reply = object(message);
+	if (typeof message === "string" && message.includes("shutdown_response"))
+		try {
+			reply = object(JSON.parse(message));
+		} catch {}
+	return reply?.type === "shutdown_response" && reply.approve === true;
+}
 function clean(value: unknown, limit = 48) {
 	if (typeof value !== "string") return "";
 	return Array.from(
@@ -398,12 +406,8 @@ export function claudeUsage(
 						calls.set(block.id, {
 							label:
 								clean(input?.description, 120) ||
-								clean(commands ? command : program(command), 120),
-							// Without a description the label is the command already.
-							command:
-								commands && clean(input?.description)
-									? clean(command, 300)
-									: undefined,
+								clean(program(input?.command), 120),
+							command: commands ? clean(command, 300) : undefined,
 							monitor: block.name === "Monitor",
 							target:
 								block.name === "TaskStop" ? clean(input?.task_id, 200) : "",
@@ -599,6 +603,7 @@ export function claudeUsage(
 				};
 				const pending = new Map<string, string>();
 				let beforeResults: number | undefined;
+				let leaving: string | undefined;
 				const pos = Math.max(0, stat.size - headBytes);
 				const n = fs.readSync(fd, buf, 0, headBytes, pos);
 				const lines = buf.toString("utf8", 0, n).split("\n");
@@ -650,17 +655,22 @@ export function claudeUsage(
 								blocks.at(-1)?.type !== "thinking");
 						tail.turnEnd = ended && Number.isFinite(at) ? at : undefined;
 						tail.outcome = interrupted ? "중지" : failed ? "실패" : "완료";
-						// A teammate that accepts a shutdown leaves at once, so this call
-						// is its last line and gets no result.
-						const reply = object(
-							object(blocks.find((b) => b?.name === "SendMessage")?.input)
-								?.message,
-						);
-						tail.left =
-							reply?.type === "shutdown_response" && reply.approve === true
-								? tail.last
-								: undefined;
 						if (ended) pending.clear();
+						// A teammate that accepts a shutdown leaves at once. Only the
+						// result of that call can follow it.
+						const call = blocks.find((b) => b?.name === "SendMessage");
+						if (acceptsShutdown(object(call?.input)?.message)) {
+							leaving = call.id;
+							tail.left = at;
+						} else if (
+							!leaving ||
+							blocks.length !== 1 ||
+							blocks[0]?.tool_use_id !== leaving ||
+							blocks[0].is_error === true
+						) {
+							leaving = undefined;
+							tail.left = undefined;
+						}
 					} catch {}
 				}
 				tail.tool = [...pending.values()].at(-1);
