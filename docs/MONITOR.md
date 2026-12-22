@@ -21,6 +21,9 @@ The Work view opens the newest unit once. In Work, click a title or
 press Enter to expand or fold its rows in place. Multiple units and evidence
 sections can stay open. Use ↑/↓ or j/k to select rows and n/p to jump between
 units. Esc folds the focused detail or moves up to its parent.
+A line with a background color is always a Work title, and the selected one is
+blue. The rows inside an open Work are indented, with one line at the left from
+the title to `Work 접기`.
 Each unit starts with unfinished rows. Click its filter directly or use t (all),
 u (unfinished), b (blocked), v (awaiting verification) or g (goals). The six
 status counts include waived tasks and show goals separately. The completion
