@@ -201,6 +201,8 @@ export interface EvaluateReconciliationDueInput {
 	confirmed_fingerprint: string | null;
 	/** Latest confirmed or explicitly unconfirmed delivery observation. */
 	last_observed_fingerprint?: string | null;
+	/** Repeat unchanged open Work after this long. Omit or null to never repeat. */
+	refresh_unchanged_after_ms?: number | null;
 }
 
 export interface ReconciliationDueDecision {
@@ -244,9 +246,30 @@ export function evaluateReconciliationDue(
 			reasons: [],
 		};
 	}
+	// Unchanged content is normally still in the session context, so repeating it
+	// only costs tokens. The caller may allow a slow refresh, because compaction
+	// recovery can fail without a trace. A longer configured silence still wins.
+	if (!changed) {
+		const maxSilence = reconciliation.due_after.max_silence;
+		const refresh =
+			input.refresh_unchanged_after_ms != null &&
+			maxSilence !== null &&
+			input.lifecycle === "open" &&
+			input.last_confirmed_at !== null &&
+			Date.parse(input.now) - Date.parse(input.last_confirmed_at) >=
+				Math.max(
+					input.refresh_unchanged_after_ms,
+					parseIsoDurationMilliseconds(maxSilence),
+				);
+		return {
+			due: refresh,
+			visible_emission: refresh,
+			auto_continue: refresh,
+			reasons: refresh ? ["max_silence"] : [],
+		};
+	}
 	const reasons: ReconciliationDueDecision["reasons"] = [];
 	if (
-		changed &&
 		input.trigger !== null &&
 		reconciliation.triggers.includes(input.trigger)
 	) {

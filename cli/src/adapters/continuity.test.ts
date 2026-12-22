@@ -147,6 +147,16 @@ describe("cross-agent context continuity acceptance", () => {
       legacyMatchers: ["Edit"],
     });
 
+    const compactResume = fileByPath(
+      actions,
+      ".claude/hooks/work-compact-resume.mjs",
+    );
+    expect(compactResume.mode).toBe(0o755);
+    expect(compactResume.settingsHook).toEqual({
+      event: "SessionStart",
+      matcher: "compact",
+    });
+
     const workBoundary = fileByPath(
       actions,
       ".claude/hooks/work-post-tool-batch.mjs",

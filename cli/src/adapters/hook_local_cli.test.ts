@@ -45,7 +45,29 @@ interface HookCase {
 	payload: (cwd: string) => Record<string, unknown>;
 }
 
+function writeCursor(cwd: string, client: HookClient): void {
+	const digest = createHash("sha256")
+		.update(`${client}\0session-1`, "utf8")
+		.digest("hex");
+	const cursor = path.join(
+		cwd,
+		".anamnesis",
+		"work-cursors",
+		`hook_${digest}.yaml`,
+	);
+	fs.mkdirSync(path.dirname(cursor), { recursive: true });
+	fs.writeFileSync(cursor, "{}\n");
+}
+
 const cases: HookCase[] = [
+	{
+		name: "work-compact-resume.mjs",
+		client: HookClient.Claude,
+		source: "base/adapters/claude-code/hooks/work-compact-resume.mjs",
+		bash: false,
+		prepare: (cwd) => writeCursor(cwd, HookClient.Claude),
+		payload: (cwd) => ({ cwd, source: "compact", session_id: "session-1" }),
+	},
 	{
 		name: "work-checkpoint-stop.mjs",
 		client: HookClient.Claude,
@@ -87,19 +109,7 @@ const cases: HookCase[] = [
 		client: HookClient.Codex,
 		source: "base/adapters/codex/hooks/work-post-tool-use.mjs",
 		bash: false,
-		prepare: (cwd) => {
-			const digest = createHash("sha256")
-				.update("codex\0session-1", "utf8")
-				.digest("hex");
-			const cursor = path.join(
-				cwd,
-				".anamnesis",
-				"work-cursors",
-				`hook_${digest}.yaml`,
-			);
-			fs.mkdirSync(path.dirname(cursor), { recursive: true });
-			fs.writeFileSync(cursor, "{}\n");
-		},
+		prepare: (cwd) => writeCursor(cwd, HookClient.Codex),
 		payload: (cwd) => ({
 			cwd,
 			session_id: "session-1",

@@ -393,13 +393,10 @@ describe("reconciliation due evaluation", () => {
 				meaningful_actions_since_confirmed: 99,
 				current_fingerprint: base.confirmed_fingerprint,
 			}),
-		).toMatchObject({
-			due: true,
-			reasons: ["meaningful_actions", "max_silence"],
-		});
+		).toMatchObject({ due: false, reasons: [] });
 	});
 
-	it("allows the same observed fingerprint to become due again by silence", () => {
+	it("never repeats the same observed fingerprint by silence or trigger", () => {
 		const fingerprint = sha256("same");
 		expect(
 			evaluateReconciliationDue({
@@ -414,7 +411,43 @@ describe("reconciliation due evaluation", () => {
 				confirmed_fingerprint: null,
 				last_observed_fingerprint: fingerprint,
 			}),
-		).toMatchObject({ due: true, reasons: ["max_silence"] });
+		).toMatchObject({ due: false, reasons: [] });
+	});
+
+	it("refreshes unchanged Work only when allowed, open, and old enough", () => {
+		const fingerprint = sha256("same");
+		const input = {
+			policy: frequent,
+			lifecycle: "open" as const,
+			safe_boundary: true,
+			trigger: null,
+			now: "2026-08-13T01:00:00.000Z",
+			last_confirmed_at: "2026-08-13T00:00:00.000Z",
+			meaningful_actions_since_confirmed: 0,
+			current_fingerprint: fingerprint,
+			confirmed_fingerprint: fingerprint,
+			refresh_unchanged_after_ms: 3_600_000,
+		};
+		const due = (extra: Partial<Parameters<typeof evaluateReconciliationDue>[0]>) =>
+			evaluateReconciliationDue({ ...input, ...extra }).due;
+		expect(evaluateReconciliationDue(input)).toMatchObject({
+			due: true,
+			reasons: ["max_silence"],
+		});
+		expect(due({ now: "2026-08-13T00:59:59.999Z" })).toBe(false);
+		expect(due({ refresh_unchanged_after_ms: null })).toBe(false);
+		expect(due({ last_confirmed_at: null })).toBe(false);
+		expect(due({ lifecycle: "completed" })).toBe(false);
+		const silence = (max_silence: string | null) => ({
+			reconciliation: {
+				...frequent.reconciliation,
+				due_after: { ...frequent.reconciliation.due_after, max_silence },
+			},
+		});
+		expect(due({ policy: silence(null) })).toBe(false);
+		const slow = { policy: silence("PT4H") };
+		expect(due({ ...slow, now: "2026-08-13T03:59:59.999Z" })).toBe(false);
+		expect(due({ ...slow, now: "2026-08-13T04:00:00.000Z" })).toBe(true);
 	});
 
 	it("is clock-rollback safe, off is silent, and terminal Works never auto-continue", () => {

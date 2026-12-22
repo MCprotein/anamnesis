@@ -225,8 +225,8 @@ describe("foreground Work UserPromptSubmit hook", () => {
 			reason: "non_requirement",
 		});
 
-		// A background-task notification arrives in the same user prompt. It is
-		// staged under its own token, so it is still classified, not blocked.
+		// More user text arrives on the same prompt_id. It is staged under its
+		// own token, so it is still classified, not blocked.
 		const notification = () =>
 			handleWorkUserPromptSubmit({
 				project_root: root,
@@ -234,7 +234,7 @@ describe("foreground Work UserPromptSubmit hook", () => {
 				payload: claudePayload(
 					"claude-session",
 					"prompt-1",
-					"<task-notification>done</task-notification>",
+					"also fix the changelog",
 				),
 				now: "2026-08-14T00:00:02.000Z",
 			});
@@ -245,6 +245,67 @@ describe("foreground Work UserPromptSubmit hook", () => {
 		const replay = notification();
 		expect(replay.context ?? "").not.toContain("could not safely stage");
 		expect(replay.context ?? "").not.toContain("cap_");
+	});
+
+	it("does not ask to classify a Claude background task notification", () => {
+		const root = projectRoot("frequent", "off", true);
+		const note = [
+			"<task-notification>",
+			"<task-id>a1</task-id>",
+			"<status>completed</status>",
+			"</task-notification>",
+		].join("\n");
+		const submit = (
+			client: "claude-code" | "codex",
+			prompt: string,
+			id: string,
+		) =>
+			handleWorkUserPromptSubmit({
+				project_root: root,
+				client,
+				payload:
+					client === "codex"
+						? codexPayload("notice", id, prompt)
+						: claudePayload("notice", id, prompt),
+				now: "2026-08-14T00:00:00.000Z",
+			});
+		// No cursor: neither classification nor onboarding.
+		expect(submit("claude-code", note, "p1")).toMatchObject({
+			status: "not_due",
+			context: null,
+		});
+		// User text, a second envelope, or an incomplete one stays classified.
+		const classified = [
+			`${note}\nfix the README`,
+			`${note}\nfix the README\n${note}`,
+			"<task-notification>fix the README</task-notification>",
+			"<task-notification>\n<task-id>a1</task-id>\nfix the README\n</task-notification>",
+			"<task-notification>\nfix <task-id> and <status> parsing\n</task-notification>",
+		];
+		for (const [index, prompt] of classified.entries()) {
+			expect(
+				captureToken(submit("claude-code", prompt, `q${index}`).context),
+			).toMatch(/^cap_/);
+		}
+		expect(captureToken(submit("codex", note, "t1").context)).toMatch(/^cap_/);
+		// A linked session still learns about changed Work, without a stage.
+		seed(root, "claude-code", "notice");
+		const linked = submit("claude-code", note, "p2");
+		expect(linked.status).toBe("briefing_due");
+		expect(linked.context).not.toContain("cap_");
+		expect(submit("claude-code", note, "p3")).toMatchObject({
+			status: "not_due",
+			context: null,
+		});
+		// A notification never triggers the hourly refresh of unchanged Work.
+		expect(
+			handleWorkUserPromptSubmit({
+				project_root: root,
+				client: "claude-code",
+				payload: claudePayload("notice", "p4", note),
+				now: "2026-08-14T05:00:00.000Z",
+			}),
+		).toMatchObject({ status: "not_due", context: null });
 	});
 
 	it("preserves every same-turn Codex delivery without treating capture identity as Work authority", () => {
@@ -301,7 +362,7 @@ describe("foreground Work UserPromptSubmit hook", () => {
 			reason: "capture_staged",
 			context: expect.stringContaining(captureId),
 		});
-		expect(result.context).toContain("records one outcome for it before repository writes");
+		expect(result.context).toContain("Record one outcome before repository writes");
 		expect(readStagedWorkPrompt(state.state_root, captureId)).toBeDefined();
 	});
 
@@ -403,32 +464,31 @@ describe("foreground Work UserPromptSubmit hook", () => {
 		expect(result).toMatchObject({
 			status: "capture_staged",
 			reason: "capture_staged",
-			context: expect.stringContaining("Opaque stage token"),
+			context: expect.stringContaining("Stage token: cap_"),
 		});
 		expect(
 			fs.existsSync(path.join(root, ".anamnesis/work-prompt-stage")),
 		).toBe(true);
 	});
 
-	it("preserves capture and exact rebind guidance when quoted native IDs exhaust the briefing budget", () => {
+	it("keeps capture, exact rebind guidance and the briefing within the limit for quoted native IDs", () => {
 		const root = projectRoot("frequent", "off", true);
 		const sessionId = "'".repeat(512);
 		const cursorId = seed(root, "codex", sessionId);
 		const state = resolveWorkStateRoot(root);
 		const cursor = readWorkCursor(state.state_root, cursorId).cursor!;
 		writeWorkCursorAtomic(state.state_root, { ...cursor, client_session_ref: null });
-		const before = readWorkCursor(state.state_root, cursorId).cursor;
 		const result = handleWorkUserPromptSubmit({
 			project_root: root, client: "codex",
 			payload: codexPayload(sessionId, "turn-1", "private staged prompt"),
 		});
-		expect(result.status).toBe("capture_staged");
+		expect(result.status).toBe("briefing_due");
 		expect(result.context).toContain("until explicit rebind");
 		expect(result.context).toContain(`--client-session-ref '${sessionId.replaceAll("'", `'"'"'`)}'`);
 		expect(result.context!.length).toBeLessThanOrEqual(8_000);
 		expect(result.context).not.toContain("private staged prompt");
 		expect(readStagedWorkPrompt(state.state_root, captureToken(result.context))?.body).toEqual(Buffer.from("private staged prompt"));
-		expect(readWorkCursor(state.state_root, cursorId).cursor).toEqual(before);
+		expect(readWorkCursor(state.state_root, cursorId).cursor?.client_session_ref).toBeNull();
 	});
 
 	it("preserves Claude onboarding without a native compact binding flag", () => {
@@ -474,7 +534,7 @@ describe("foreground Work UserPromptSubmit hook", () => {
 		).toMatchObject({ status: "not_due", reason: "policy_off", context: null });
 	});
 
-	it("briefs first resume, dedupes retries, and permits unchanged cadence later", () => {
+	it("briefs first resume, dedupes retries, and refreshes unchanged content only hourly", () => {
 		const root = projectRoot();
 		const cursorId = seed(root, "codex", "session-a");
 		const first = handleWorkUserPromptSubmit({
@@ -509,7 +569,18 @@ describe("foreground Work UserPromptSubmit hook", () => {
 				payload: codexPayload("session-a", "turn-3"),
 				now: "2026-08-13T00:05:00.000Z",
 			}),
-		).toMatchObject({ status: "briefing_due" });
+		).toMatchObject({ status: "not_due", context: null });
+		const later = (id: string, now: string) =>
+			handleWorkUserPromptSubmit({
+				project_root: root,
+				client: "codex",
+				payload: codexPayload("session-a", id),
+				now,
+			}).status;
+		// A failed compaction recovery is repaired by one refresh per hour.
+		expect(later("turn-4", "2026-08-13T00:59:59.999Z")).toBe("not_due");
+		expect(later("turn-5", "2026-08-13T01:00:00.000Z")).toBe("briefing_due");
+		expect(later("turn-6", "2026-08-13T01:30:00.000Z")).toBe("not_due");
 		const cursor = readWorkCursor(
 			resolveWorkStateRoot(root).state_root,
 			cursorId,
@@ -868,7 +939,7 @@ describe("foreground Work UserPromptSubmit hook", () => {
 		);
 	});
 
-	it("allows the same fingerprint after the meaningful-action cadence", () => {
+	it("does not repeat the same fingerprint after the meaningful-action cadence", () => {
 		const root = projectRoot();
 		const cursorId = seed(root, "codex", "action-session");
 		expect(
@@ -906,7 +977,7 @@ describe("foreground Work UserPromptSubmit hook", () => {
 				payload: codexPayload("action-session", "turn-2"),
 				now: "2026-08-13T00:00:02.000Z",
 			}).status,
-		).toBe("briefing_due");
+		).toBe("not_due");
 	});
 
 	it("briefs changed Work before the interval and isolates two sessions", () => {
@@ -1463,7 +1534,7 @@ describe("same-turn Work post-tool hook", () => {
 		).toMatchObject({ meaningful_actions_since_confirmed: 2 });
 	});
 
-	it("uses max silence after an unconfirmed prompt injection and never retains secrets", () => {
+	it("counts silence from the last injection, only for changed Work, and never retains secrets", () => {
 		const root = projectRoot();
 		seed(root, "codex", "silence-session");
 		expect(
@@ -1475,6 +1546,29 @@ describe("same-turn Work post-tool hook", () => {
 			}).status,
 		).toBe("briefing_due");
 		const secret = "POST_TOOL_SECRET_91f1";
+		const post = (tool: string, now: string) =>
+			handleWorkPostToolBoundary({
+				project_root: root,
+				client: "codex",
+				payload: postToolPayload("silence-session", "turn-1", tool),
+				now,
+			}).status;
+		expect(post("tool-same", "2026-08-13T00:30:00.000Z")).toBe("not_due");
+		amendWork(
+			mutation(root, {
+				event_id: "evt_silence_amend",
+				occurred_at: "2026-08-13T00:01:00.000Z",
+				expected_head: statusWork({ project_root: root, work_id: "wu_hook" })
+					.projection.ledger_head,
+				draft: draft("src_amend", "same_unit", true),
+				source_stdin: {
+					...mutation(root).source_stdin!,
+					event_id: "src_amend",
+					body: Buffer.from("amend"),
+				},
+			}),
+		);
+		expect(post("tool-early", "2026-08-13T00:04:59.999Z")).toBe("not_due");
 		const due = handleWorkPostToolBoundary({
 			project_root: root,
 			client: "codex",

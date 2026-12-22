@@ -187,6 +187,30 @@ export function renderWorkExecutionPacket(
 }
 
 /**
+ * Compaction recovery is fail-open and may not be installed. A user prompt
+ * therefore repeats unchanged Work context this long after the last briefing.
+ * Policies without `max_silence` never repeat it.
+ */
+const UNCHANGED_BRIEFING_REFRESH_MS = 60 * 60 * 1000;
+
+/**
+ * Claude Code submits background task completions through UserPromptSubmit.
+ * They carry no user requirement, so there is nothing to classify. Any text
+ * outside the single envelope, or an envelope without the harness layout, keeps
+ * the normal path. The payload has no origin field, so a pasted exact copy of a
+ * notification is also skipped.
+ */
+function isClaudeTaskNotification(prompt: string): boolean {
+	const text = prompt.trim();
+	const close = "</task-notification>";
+	return (
+		/^<task-notification>\n<task-id>[\w-]+<\/task-id>\n/.test(text) &&
+		/\n<(status|summary)>[^\n]+<\/\1>\n/.test(text) &&
+		text.indexOf(close) === text.length - close.length
+	);
+}
+
+/**
  * Foreground UserPromptSubmit service. When explicitly enabled, the decoded
  * prompt is staged privately for one token-bound classification decision. Raw
  * text is never returned, logged, or used in a visible identifier.
@@ -202,6 +226,10 @@ export function handleWorkUserPromptSubmit(
 		parsed.value.sessionId,
 		parsed.value.boundaryStableId,
 	);
+	// A notification needs no classification, but the background work may have
+	// changed the ledger, so the briefing below is still evaluated.
+	const isNotification =
+		input.client !== "codex" && isClaudeTaskNotification(parsed.value.prompt);
 	let state: ReturnType<typeof resolveWorkStateRoot>;
 	try {
 		state = resolveWorkStateRoot(input.project_root, input.state_root);
@@ -209,12 +237,9 @@ export function handleWorkUserPromptSubmit(
 		return unavailable("cursor_unavailable", cursorId, boundaryId);
 	}
 	const now = input.now ?? new Date().toISOString();
-	const capture = stagePromptAtBoundary(
-		input,
-		state.state_root,
-		parsed.value,
-		now,
-	);
+	const capture: PromptCaptureResult = isNotification
+		? { status: "disabled" }
+		: stagePromptAtBoundary(input, state.state_root, parsed.value, now);
 	if (capture.status === "failed") {
 		return {
 			...unavailable("capture_unavailable", cursorId, boundaryId),
@@ -243,6 +268,9 @@ export function handleWorkUserPromptSubmit(
 			);
 		}
 		if (!read.cursor || read.status === "switched") {
+			if (isNotification) {
+				return result("not_due", "not_due", cursorId, boundaryId);
+			}
 			if (!projectReconciliationEnabled(input.project_root)) {
 				return withCapture(
 					result("not_due", "policy_off", cursorId, boundaryId),
@@ -331,21 +359,18 @@ export function handleWorkUserPromptSubmit(
 					captureContext,
 				);
 			}
-			const sameObservedFingerprint =
-				effectiveObservation?.delivery.fingerprint ===
-				briefing.semantic_fingerprint;
-			const actionsAtObservation = sameObservedFingerprint
-				? effectiveObservation.meaningful_actions_observed
-				: 0;
+			// Cadence counts from the last injection, whatever its content was.
+			const actionsAtObservation =
+				effectiveObservation?.meaningful_actions_observed ?? 0;
 			const decision = evaluateReconciliationDue({
 				policy,
 				lifecycle: projection.lifecycle,
 				safe_boundary: true,
 				trigger: "work_resume",
 				now,
-				last_confirmed_at: sameObservedFingerprint
-					? effectiveObservation.injected_at
-					: reconciliation.last_reconciled_at,
+				last_confirmed_at:
+					effectiveObservation?.injected_at ??
+					reconciliation.last_reconciled_at,
 				meaningful_actions_since_confirmed: Math.max(
 					0,
 					reconciliation.meaningful_actions_since_confirmed -
@@ -356,6 +381,9 @@ export function handleWorkUserPromptSubmit(
 				last_observed_fingerprint:
 					effectiveObservation?.delivery.fingerprint ??
 					reconciliation.confirmed_delivery_fingerprint,
+				refresh_unchanged_after_ms: isNotification
+					? null
+					: UNCHANGED_BRIEFING_REFRESH_MS,
 			});
 			if (!decision.due) {
 				return withCapture(
@@ -554,20 +582,17 @@ export function handleWorkPostToolBoundary(
 					);
 					let nextReconciliation = countedReconciliation;
 					const observation = reconciliation.injected_unconfirmed;
-					const sameObservedFingerprint =
-						observation?.delivery.fingerprint === briefing.semantic_fingerprint;
-					const actionsAtObservation = sameObservedFingerprint
-						? observation.meaningful_actions_observed
-						: 0;
+					// Cadence counts from the last injection, whatever its content was.
+					const actionsAtObservation =
+						observation?.meaningful_actions_observed ?? 0;
 					const decision = evaluateReconciliationDue({
 						policy,
 						lifecycle: projection.lifecycle,
 						safe_boundary: true,
 						trigger: null,
 						now,
-						last_confirmed_at: sameObservedFingerprint
-							? observation.injected_at
-							: reconciliation.last_reconciled_at,
+						last_confirmed_at:
+							observation?.injected_at ?? reconciliation.last_reconciled_at,
 						meaningful_actions_since_confirmed: Math.max(
 							0,
 							nextCount - actionsAtObservation,
@@ -801,14 +826,13 @@ function stagedBody(
 
 function renderPromptClassificationContext(captureId: string): string {
 	return [
-		"Anamnesis staged this user prompt for Work classification. This project's Work policy records one outcome for it before repository writes or external effects.",
-		`Opaque stage token: ${captureId} (a local locator for <token> below; it carries no user authority, and the current cursor does not determine the Work).`,
-		"Outcomes and their commands (draft formats: `anamnesis work --help`):",
-		"- Same Work: `anamnesis work status --work <exact-work-id> --json`, a strict accepted/same_unit contract draft using `@staged`, then `anamnesis work prompt allocate-same --stage <token> --work <id> --draft <file> --expected-head <ledger-head> --expected-contract-revision <n> --expected-contract-hash <hash>`.",
-		"- New Work: a strict accepted/new_unit contract draft using `@staged`, then `anamnesis work prompt allocate-new --stage <token> --work <new-id> --draft <file>`.",
-		"- Ambiguous boundary: a strict provisional/needs_user boundary draft, `anamnesis work prompt retain --stage <token> --draft <file>`, then its one boundary question to the user.",
-		"- Interruption (e.g. a side question) or non-requirement: `anamnesis work prompt discard --stage <token> --reason interruption|non_requirement`.",
-		"The prompt text is already in this turn's user message; the staged bytes are not needed in commands, logs, or summaries.",
+		"Anamnesis staged this user prompt for Work classification. Record one outcome before repository writes or external effects.",
+		`Stage token: ${captureId} (a locator, not user authority; the current cursor does not determine the Work).`,
+		"Outcomes (draft formats: `anamnesis work --help`):",
+		"- Same Work: read `anamnesis work status --work <id> --json`, draft accepted/same_unit with `@staged`, then `anamnesis work prompt allocate-same --stage <token> --work <id> --draft <file> --expected-head <ledger-head> --expected-contract-revision <n> --expected-contract-hash <hash>`.",
+		"- New Work: draft accepted/new_unit with `@staged`, then `anamnesis work prompt allocate-new --stage <token> --work <new-id> --draft <file>`.",
+		"- Ambiguous: draft provisional/needs_user, `anamnesis work prompt retain --stage <token> --draft <file>`, then ask its one boundary question.",
+		"- Side question or non-requirement: `anamnesis work prompt discard --stage <token> --reason interruption|non_requirement`.",
 	].join("\n");
 }
 
