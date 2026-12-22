@@ -244,12 +244,16 @@ it("does not show a teammate name that is stored as the agent type", async () =>
 		name: "SECRET",
 		spawnedAgentType: "SECRET",
 	});
+	meta("dddddd", {});
+	meta("eeeeee", { name: "SECRET" });
+	meta("ffffff", { agentType: ["SECRET"], name: "SECRET" });
 	const { agents } = await claudeUsage(home)([root], now);
 	const text = agents.running.join();
-	expect(agents.running).toHaveLength(3);
+	expect(agents.running).toHaveLength(6);
 	expect(text).toContain("Claude teammate · 작업 중 추정 · aaaaaa");
 	expect(text).toContain("Claude general-purpose · 작업 중 추정 · bbbbbb");
-	expect(text).toContain("Claude agent · 작업 중 추정 · cccccc");
+	for (const id of ["cccccc", "dddddd", "eeeeee", "ffffff"])
+		expect(text).toContain("Claude agent · 작업 중 추정 · " + id);
 	expect(text).not.toContain("SECRET");
 });
 
@@ -270,10 +274,14 @@ it.skipIf(process.getuid?.() === 0 || process.platform === "win32")(
 	async () => {
 		put("s1.jsonl", [reply("a", 3, 70)]);
 		const locked = path.join(home, "projects", "-a-locked");
-		fs.mkdirSync(locked, { mode: 0o000 });
-		const u = await claudeUsage(home)([root], now);
-		fs.chmodSync(locked, 0o700);
-		expect(u).toMatchObject({ available: true, partial: true });
-		expect(u.five.local.net).toBe(100);
+		fs.mkdirSync(locked);
+		fs.writeFileSync(path.join(locked, "s2.jsonl"), "");
+		for (const mode of [0o000, 0o400]) {
+			fs.chmodSync(locked, mode);
+			const u = await claudeUsage(home)([root], now);
+			fs.chmodSync(locked, 0o700);
+			expect(u).toMatchObject({ available: true, partial: true });
+			expect(u.five.local.net).toBe(100);
+		}
 	},
 );

@@ -99,7 +99,13 @@ function* transcripts(
 				entry.name.endsWith(".jsonl") &&
 				(!sub || entry.name.startsWith("agent-"))
 			) {
-				const stat = fs.lstatSync(file, { throwIfNoEntry: false });
+				let stat: fs.Stats | undefined;
+				try {
+					stat = fs.lstatSync(file, { throwIfNoEntry: false });
+				} catch {
+					// A folder can be listed but not entered.
+					unreadable();
+				}
 				if (stat?.isFile() && stat.mtimeMs > since) yield { file, stat, sub };
 			}
 		}
@@ -350,10 +356,15 @@ export function claudeUsage(
 						const meta = JSON.parse(fs.readFileSync(metaFile, "utf8"));
 						// A teammate can have its own name as the type.
 						const type =
-							meta.agentType === meta.name
+							typeof meta.name === "string" && meta.agentType === meta.name
 								? (meta.spawnedAgentType ?? "teammate")
 								: meta.agentType;
-						if (type !== meta.name && safeLabel.test(type)) label = type;
+						if (
+							typeof type === "string" &&
+							type !== meta.name &&
+							safeLabel.test(type)
+						)
+							label = type;
 						const done = fs.statSync(metaFile).mtimeMs;
 						// A later transcript write means that the agent was resumed.
 						if (meta.finished === true && stat.mtimeMs <= done + 2000)

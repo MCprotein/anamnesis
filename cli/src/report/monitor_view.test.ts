@@ -524,7 +524,7 @@ it("shows Claude usage without Codex usage and merges its activity rows", () => 
 	const text = render(partial, initial(), "P", 120, 40, "now")
 		.map(strip)
 		.join("\n");
-	expect(text).toContain("부분 집계");
+	expect(text).toMatch(/Claude .*비캐시 +100\/분.* · 부분 집계/);
 	expect(text).not.toContain("서브에이전트 25%");
 	expect(plain(sample)).toContain("Claude 비캐시/분(5분/15분) 프로젝트 100 / 33");
 	expect(plain(data)).not.toContain("Claude");
