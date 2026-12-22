@@ -318,7 +318,8 @@ Four points use the setting:
    present, and the value is still `false`, the hook holds the stop once
    (reason `evidence_missing`). The reason asks the agent to re-check each
    item with tools and to write the report again, with the re-check line, the
-   evidence line, and the prompt text. The missing-report check comes first,
+   evidence line, and the prompt text, and then to continue the task if work
+   remains. The missing-report check comes first,
    and both checks share the one-hold-per-turn rule. A question,
    `stop_hook_active`, a paused or disabled checkpoint, and a Work that waits
    for the user allow the stop as before. A pending file without

@@ -583,6 +583,7 @@ export function renderRearmReason(sessionId: string | null): string {
 	return [
 		"anamnesis checkpoint (Stop): no wake timer is running.",
 		CHECKPOINT_RECHECK_LINE,
+		"If work that you can do now remains, continue it.",
 		`If you are waiting for other work, run \`${checkpointWaitCommand(sessionId)}\` in the background and stop.`,
 	].join(" ");
 }

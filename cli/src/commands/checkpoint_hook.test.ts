@@ -474,7 +474,7 @@ describe("checkpoint Stop", () => {
 		const rearm = stop(root, env, { prompt_id: "prompt-2" });
 		expect(rearm.reason).toBe(CheckpointStopReason.RearmTimer);
 		expect(rearm.block_reason).toBe(
-			"anamnesis checkpoint (Stop): no wake timer is running. Re-check the current state with tools. Base every answer on what you find now, not on an earlier answer. If you are waiting for other work, run `anamnesis checkpoint wait --session 'session-1'` in the background and stop.",
+			"anamnesis checkpoint (Stop): no wake timer is running. Re-check the current state with tools. Base every answer on what you find now, not on an earlier answer. If work that you can do now remains, continue it. If you are waiting for other work, run `anamnesis checkpoint wait --session 'session-1'` in the background and stop.",
 		);
 		expect(stop(root, env, { prompt_id: "prompt-3" }).reason).toBe(
 			CheckpointStopReason.SameProgress,
