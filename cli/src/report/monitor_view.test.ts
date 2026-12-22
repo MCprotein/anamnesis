@@ -2,7 +2,15 @@ import { stripVTControlCharacters as strip } from "node:util";
 import { expect, it } from "vitest";
 import { plain, type Snapshot, type Unit } from "../commands/monitor.js";
 import { terminalInput } from "../dispatch/monitor.js";
-import { click, fit, initial, navigate, render } from "./monitor_view.js";
+import {
+	blinks,
+	click,
+	fit,
+	initial,
+	navigate,
+	phase,
+	render,
+} from "./monitor_view.js";
 
 const unit: Unit = {
 	id: "open",
@@ -592,14 +600,71 @@ it("keeps live workers above five released workers and colors Claude states", ()
 	expect(text.indexOf("active")).toBeGreaterThan(0);
 	expect(text.indexOf("active")).toBeLessThan(text.indexOf("released"));
 	for (const [state, color] of [
-		["작업중", 3],
+		["작업중", 46],
 		["대기", 80],
-		["완료", 34],
+		["완료", 245],
 		["실패", 1],
 	] as const)
 		expect(lines.find((l) => l.includes("[" + state + "]"))).toContain(
 			"38;5;" + color + "m●",
 		);
+});
+
+it("blinks only rows that work now and keeps their width", () => {
+	const sample = {
+		...data,
+		sub: ["[작업중] dev", "[작업중 추정] quiet", "[대기] mate", "[완료] old"],
+		shell: ["[작업중] build"],
+		agents: [
+			"미확인 → 진행 중 · claude · terminal · working · 4f6bb9",
+			"미확인 → 미확인 · claude · working-dir · idle · 4f6bb8",
+		],
+		terms: ["미확인 → 진행 중 · 10b8972 · claude · live · 연결"],
+	};
+	for (const page of [0, 2])
+		for (const w of [40, 170]) {
+			const v = initial();
+			v.page = page;
+			const lines = render(sample, v, "P", w, 60, "now");
+			const rows = lines.filter(blinks);
+			const text = rows.map(strip).join("\n");
+			expect(text.match(/\[작업중\]/g)).toHaveLength(2);
+			if (page === 2 && w > 40) {
+				expect(text).toContain("4f6bb9");
+				expect(text).not.toContain("4f6bb8");
+			}
+			for (const line of rows) {
+				expect(phase(line, "lit")).toBe(line);
+				expect(phase(line, "dim")).toContain("38;5;22m●");
+				expect(phase(line, "late")).toContain("38;5;215m●");
+				expect(phase(line, "dim")).not.toContain("38;5;46m");
+				expect(strip(phase(line, "dim"))).toBe(strip(line));
+			}
+		}
+});
+
+it("draws a gray dot for completed rows and a hollow one for unknown rows", () => {
+	const sample = {
+		...data,
+		sub: ["[완료] old", "[세션 미확인] lost", "[실패] bad"],
+		shell: ["12:51:11 → 12:51:12 · git · 호출 종료 · b97fef"],
+		workers: [
+			"미확인 → 미확인 · ctx_1 · succeeded · released · exited",
+			"미확인 → 미확인 · ctx_2 · failed · released · exited",
+		],
+	};
+	const v = initial();
+	v.page = 2;
+	const lines = render(sample, v, "P", 110, 50, "now");
+	const has = (name: string, mark: string) =>
+		expect(lines.find((l) => l.includes(name))).toContain(mark);
+	has("[완료]", "38;5;245m● ");
+	has("b97fef", "38;5;249m● ");
+	has("[세션 미확인]", "38;5;249m○ ");
+	has("ctx_1", "38;5;249m○ ");
+	has("ctx_2", "38;5;1m● ");
+	has("[실패]", "38;5;1m● ");
+	expect(lines.filter(blinks)).toEqual([]);
 });
 
 it("opens the newest Work once and keeps a later fold across refreshes", () => {

@@ -12,6 +12,15 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+### Changed
+
+- `anamnesis monitor` marks a row that works now with a green dot that blinks. A completed row has a gray dot, and a row with an unknown state or end has a hollow gray dot. The blink stops and turns amber when the data is more than 15 seconds old. Working agents come before waiting ones.
+
+### Fixed
+
+- A background shell no longer stays `작업중` after its teammate was stopped or left. Claude Code records no end for such a shell, so the monitor shows `종료 추정`.
+- `anamnesis monitor --once` reads all recent Claude Code transcripts. A project with large transcripts could show stopped teammates as waiting and miss shells.
+
 ## [1.38.0] — 2026-12-22
 
 ### Added

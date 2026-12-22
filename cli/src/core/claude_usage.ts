@@ -77,6 +77,8 @@ type AgentRow = Row & {
 	teammate: string;
 	last: number;
 	turnEnd?: number;
+	// When a teammate accepted a shutdown.
+	left?: number;
 };
 type Source = {
 	file: string;
@@ -285,7 +287,9 @@ function activity(rows: Row[], now: number, split: boolean): ClaudeActivity {
 				: 1
 			: b.finish
 				? -1
-				: (a.start ?? a.seen) - (b.start ?? b.seen),
+				: // The overview has few rows, so show the working ones first.
+					Number(!!a.waiting) - Number(!!b.waiting) ||
+					(a.start ?? a.seen) - (b.start ?? b.seen),
 	)) {
 		const end = r.finish?.end;
 		if (r.finish && result.ended.length >= 5) continue;
@@ -728,6 +732,7 @@ export function claudeUsage(
 			teammate: teammate ? String(meta.name) : "",
 			last,
 			turnEnd: tail.turnEnd,
+			left,
 			outcome: tail.outcome === "완료" ? undefined : tail.outcome,
 			// A fork copies the first lines of its parent.
 			start: meta.isFork && stat.birthtimeMs ? stat.birthtimeMs : tail.start,
@@ -883,6 +888,7 @@ export function claudeUsage(
 			} catch {
 				partial = true;
 			}
+		const stopped = new Map<string, number>();
 		for (const stop of stops) {
 			const row = team
 				.filter(
@@ -892,6 +898,8 @@ export function claudeUsage(
 						(r.start ?? r.last) <= stop.at,
 				)
 				.sort((a, b) => b.last - a.last)[0];
+			if (row)
+				stopped.set(row.file, Math.max(stop.at, stopped.get(row.file) ?? 0));
 			// A line after the stop means that the teammate works again.
 			if (row && row.last <= stop.at)
 				row.finish = { end: stop.at, status: "중지" };
@@ -940,6 +948,14 @@ export function claudeUsage(
 					row.finish = { end: limit, status: estimated };
 				if (!row.finish && s.start < started(s.session))
 					row.finish = { end: started(s.session), status: "세션 종료" };
+				// The shells of a teammate end with it, and no line records that. It
+				// can be resumed, so do not keep this end as a recorded one.
+				const gone = Math.max(
+					stopped.get(s.file) ?? 0,
+					owners.get(s.file)?.left ?? 0,
+				);
+				if (!row.finish && gone >= s.start)
+					row.finish = { end: gone, status: estimated };
 				// A running session reports the end of a shell. A dead one cannot.
 				if (row.session === "live") row.seen = now;
 				if (row.session === "ended")

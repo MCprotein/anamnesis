@@ -472,3 +472,66 @@ it("shows a command only on request and otherwise its program", async () => {
 	const full = await claudeUsage(home, undefined, true)([root], now);
 	expect(full.shells.live.join()).toContain("secret2");
 });
+
+it("ends the shells of a teammate that was stopped or left", async () => {
+	session("s1", process.pid);
+	const owner = (id: string, name: string, lines: object[], seen: number) =>
+		agent(
+			"s1/subagents/agent-" + id,
+			lines as ReturnType<typeof line>[],
+			mate(name),
+			seen,
+		);
+	const leave = line(20, {
+		content: [
+			{
+				type: "tool_use",
+				id: "bye",
+				name: "SendMessage",
+				input: { message: { type: "shutdown_response", approve: true } },
+			},
+		],
+	});
+	owner("a1", "stopped", [shellLine("stopped-1", 40)], 40);
+	// The stop ends the first shell. The teammate then starts another one.
+	owner("a2", "again", [shellLine("again-1", 40), shellLine("again-2", 5)], 5);
+	owner("a3", "left", [shellLine("left-1", 40), leave], 20);
+	owner("a4", "idle", [shellLine("idle-1", 40), line(30, done)], 30);
+	put(
+		"s1.jsonl",
+		[...stop("x", "stopped", 10), ...stop("y", "again@team", 10)],
+		10,
+	);
+	session("dead", deadPid);
+	agent("dead/subagents/agent-a5", [shellLine("dead-1", 40)], mate("dead"), 30);
+	const { shells } = await read();
+	expect(states(shells.live)).toEqual([
+		"[작업중] 셸 gain-2",
+		"[작업중] 셸 idle-1",
+	]);
+	expect(states(shells.ended)).toEqual([
+		"[세션 종료] 셸 dead-1",
+		"[종료 추정] 셸 gain-1",
+		"[종료 추정] 셸 left-1",
+		"[종료 추정] 셸 pped-1",
+	]);
+	expect(shells.ended.find((r) => r.includes("pped-1"))).toContain(
+		"→ 11:50:00",
+	);
+});
+
+it("lists working agents before waiting ones", async () => {
+	session("s1", process.pid);
+	agent("s1/subagents/agent-a1", [line(60, done)], mate("old"), 60);
+	agent(
+		"s1/subagents/agent-a2",
+		[line(1, { content: [{ type: "tool_use", id: "t", name: "Read" }] })],
+		mate("busy"),
+		1,
+	);
+	const { agents } = await read();
+	expect(agents.live.map((r) => r.split(" · ")[0])).toEqual([
+		"[작업중] busy (bg)",
+		"[대기] old (bg)",
+	]);
+});
