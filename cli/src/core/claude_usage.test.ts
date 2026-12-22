@@ -265,7 +265,7 @@ it("keeps agents outside the byte budget and uses the last turn", async () => {
 	expect(agents.live).toHaveLength(10);
 	expect(agents.waiting).toBe(1);
 	expect(agents.live.join()).toContain(
-		"[대기] dev0 · general-purpose · opus-5-6 · 11:48:00 → 대기 (12m0s) · 검토 요청",
+		"[대기] dev0 · general-purpose · opus-5-6 (bg) · 11:48:00 → 대기 (12m0s) · 검토 요청",
 	);
 	expect(agents.ended[0]).toContain(
 		"[완료] dev1 · general-purpose · opus-5-6 · 11:48:00 → 11:58:00 (10m0s)",
@@ -306,10 +306,15 @@ it("links Bash and Monitor results and shows failed notices", async () => {
 		]),
 	);
 	const { shells } = await claudeUsage(home, undefined, true)([root], now);
-	expect(shells.ended.join()).toContain(
+	expect(shells.ended).toEqual([
+		"[실패] 테스트 실행\n11:59:00 → 12:00:00 (1m0s)\nwatch logs",
+		"[실패] watch logs (monitor)\n11:59:00 → 12:00:00 (1m0s)",
+	]);
+	const report = (await claudeUsage(home)([root], now)).shells.ended;
+	expect(report).toEqual([
 		"[실패] 테스트 실행 · 11:59:00 → 12:00:00 (1m0s)",
-	);
-	expect(shells.ended.join()).toContain("[실패] watch logs");
+		"[실패] watch (monitor) · 11:59:00 → 12:00:00 (1m0s)",
+	]);
 });
 
 it("ends a shell when the completion is read before the start", async () => {
@@ -372,4 +377,63 @@ it("keeps all live shells and only the latest five endings", async () => {
 	expect(shells.live[0]).toContain("open-7");
 	expect(shells.ended).toHaveLength(5);
 	expect(shells.ended[4]).toContain("[중지] 셸 done-4");
+});
+
+it("shows the effort and only the agents that were launched in the background", async () => {
+	const turn = (effort: string, minutes: number) => ({
+		...reply("m" + minutes, minutes, 1),
+		effort,
+	});
+	put("s1.jsonl", [
+		{
+			type: "user",
+			cwd: root,
+			timestamp: ago(80),
+			toolUseResult: { status: "async_launched", agentId: "agent1" },
+		},
+		{
+			type: "user",
+			cwd: root,
+			timestamp: ago(1),
+			toolUseResult: { status: "completed", agentId: "agent2" },
+		},
+	]);
+	put("s1/subagents/agent-agent1.jsonl", [turn("medium", 90), turn("high", 1)]);
+	put("s1/subagents/agent-agent2.jsonl", [turn("low", 1)]);
+	const { agents } = await claudeUsage(home)([root], now);
+	expect(agents.live).toHaveLength(2);
+	expect(agents.live[0]).toContain(
+		"[작업중] agent agent1 · high (bg) · 10:30:00 → 진행 (1h30m)",
+	);
+	expect(agents.live[1]).toContain("[작업중] agent agent2 · low · ");
+});
+
+it("ends a teammate that accepted a shutdown until it works again", async () => {
+	const answer = (approve: boolean) => ({
+		...reply("a", 20, 1),
+		message: {
+			stop_reason: "tool_use",
+			content: [
+				{
+					type: "tool_use",
+					id: "t",
+					name: "SendMessage",
+					input: { message: { type: "shutdown_response", approve } },
+				},
+			],
+		},
+	});
+	const file = "s1/subagents/agent-mate";
+	put(
+		file + ".meta.json",
+		JSON.stringify({ name: "mate", taskKind: "in_process_teammate" }),
+	);
+	put(file + ".jsonl", [reply("x", 30, 1), answer(true)], 20);
+	const first = (await claudeUsage(home)([root], now)).agents;
+	expect(first.live).toHaveLength(0);
+	expect(first.ended[0]).toContain("[완료] mate");
+	put(file + ".jsonl", [reply("x", 30, 1), answer(false)], 20);
+	expect((await claudeUsage(home)([root], now)).agents.live).toHaveLength(1);
+	put(file + ".jsonl", [answer(true), reply("y", 1, 1)], 1);
+	expect((await claudeUsage(home)([root], now)).agents.live).toHaveLength(1);
 });
