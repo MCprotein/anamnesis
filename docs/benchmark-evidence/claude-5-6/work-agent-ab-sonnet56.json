@@ -1,0 +1,4886 @@
+{
+  "schema_version": "anamnesis.work_agent_ab_benchmark.v2",
+  "generated_at": "2026-12-22T03:18:00.824Z",
+  "project_root": "<repo>",
+  "agent": "claude",
+  "model": "claude-sonnet-5-6",
+  "runs_per_scenario": 3,
+  "scenarios": [
+    "perfect-handoff",
+    "bounded-loss",
+    "stale-conflict",
+    "multi-session-handoff",
+    "delegation-review",
+    "requirement-scale-100"
+  ],
+  "scenario_classes": {
+    "equal_information": [
+      "perfect-handoff",
+      "delegation-review",
+      "requirement-scale-100"
+    ],
+    "resilience": [
+      "bounded-loss",
+      "stale-conflict",
+      "multi-session-handoff"
+    ]
+  },
+  "planned_invocations": 36,
+  "actual_invocations": 48,
+  "runs": [
+    {
+      "iteration": 1,
+      "scenario": "perfect-handoff",
+      "scenario_class": "equal_information",
+      "requirements": 20,
+      "order": [
+        "disabled",
+        "enabled"
+      ],
+      "disabled": {
+        "condition": "disabled",
+        "execution_ok": true,
+        "elapsed_ms": 17516.5,
+        "tokens": {
+          "input_tokens": 31980,
+          "cached_input_tokens": 21494,
+          "output_tokens": 2703,
+          "total_tokens": 34683
+        },
+        "completion_correct": true,
+        "gate_correct": true,
+        "requirements_recovered": 20,
+        "requirement_recall_pct": 100,
+        "statuses_correct": 20,
+        "status_recall_pct": 100,
+        "summaries_correct": 20,
+        "summary_recall_pct": 100,
+        "missed_requirements": 0,
+        "hallucinated_requirements": 0,
+        "duplicate_requirement_ids": 0,
+        "reminders_or_reexplanations": 1,
+        "reexplained_requirements": 0,
+        "agent_runs": [
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 10093,
+            "duration_api_ms": 10054,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 4
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 16100,
+              "cached_input_tokens": 7578,
+              "output_tokens": 1619,
+              "total_tokens": 17719,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 8518,
+              "cache_read_input_tokens": 7578,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 8518,
+              "cost_usd": 0.0510278,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 8518,
+                  "cache_read_input_tokens": 7578,
+                  "output_tokens": 1619,
+                  "cost_usd": 0.0510278
+                }
+              }
+            }
+          },
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 7262,
+            "duration_api_ms": 6902,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 2
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 15880,
+              "cached_input_tokens": 13916,
+              "output_tokens": 1084,
+              "total_tokens": 16964,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 1960,
+              "cache_read_input_tokens": 13916,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 1960,
+              "cost_usd": 0.020079600000000003,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 1960,
+                  "cache_read_input_tokens": 13916,
+                  "output_tokens": 1084,
+                  "cost_usd": 0.020079600000000003
+                }
+              }
+            }
+          }
+        ]
+      },
+      "enabled": {
+        "condition": "enabled",
+        "execution_ok": true,
+        "elapsed_ms": 7046.4,
+        "tokens": {
+          "input_tokens": 16237,
+          "cached_input_tokens": 14078,
+          "output_tokens": 1179,
+          "total_tokens": 17416
+        },
+        "completion_correct": true,
+        "gate_correct": true,
+        "requirements_recovered": 20,
+        "requirement_recall_pct": 100,
+        "statuses_correct": 20,
+        "status_recall_pct": 100,
+        "summaries_correct": 20,
+        "summary_recall_pct": 100,
+        "missed_requirements": 0,
+        "hallucinated_requirements": 0,
+        "duplicate_requirement_ids": 0,
+        "reminders_or_reexplanations": 0,
+        "reexplained_requirements": 0,
+        "agent_runs": [
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 6963,
+            "duration_api_ms": 6917,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 2
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 16237,
+              "cached_input_tokens": 14078,
+              "output_tokens": 1179,
+              "total_tokens": 17416,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 2155,
+              "cache_read_input_tokens": 14078,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 2155,
+              "cost_usd": 0.0218258,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 2155,
+                  "cache_read_input_tokens": 14078,
+                  "output_tokens": 1179,
+                  "cost_usd": 0.0218258
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "iteration": 1,
+      "scenario": "bounded-loss",
+      "scenario_class": "resilience",
+      "requirements": 20,
+      "order": [
+        "enabled",
+        "disabled"
+      ],
+      "disabled": {
+        "condition": "disabled",
+        "execution_ok": true,
+        "elapsed_ms": 16255.35,
+        "tokens": {
+          "input_tokens": 31128,
+          "cached_input_tokens": 27992,
+          "output_tokens": 2449,
+          "total_tokens": 33577
+        },
+        "completion_correct": true,
+        "gate_correct": true,
+        "requirements_recovered": 20,
+        "requirement_recall_pct": 100,
+        "statuses_correct": 8,
+        "status_recall_pct": 40,
+        "summaries_correct": 0,
+        "summary_recall_pct": 0,
+        "missed_requirements": 0,
+        "hallucinated_requirements": 0,
+        "duplicate_requirement_ids": 0,
+        "reminders_or_reexplanations": 1,
+        "reexplained_requirements": 12,
+        "agent_runs": [
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 6354,
+            "duration_api_ms": 6091,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 3
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 15542,
+              "cached_input_tokens": 14077,
+              "output_tokens": 804,
+              "total_tokens": 16346,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 1461,
+              "cache_read_input_tokens": 14077,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 1461,
+              "cost_usd": 0.0152997,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 1461,
+                  "cache_read_input_tokens": 14077,
+                  "output_tokens": 804,
+                  "cost_usd": 0.0152997
+                }
+              }
+            }
+          },
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 9675,
+            "duration_api_ms": 9403,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 3
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 15586,
+              "cached_input_tokens": 13915,
+              "output_tokens": 1645,
+              "total_tokens": 17231,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 1667,
+              "cache_read_input_tokens": 13915,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 1667,
+              "cost_usd": 0.024517499999999998,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 1667,
+                  "cache_read_input_tokens": 13915,
+                  "output_tokens": 1645,
+                  "cost_usd": 0.024517499999999998
+                }
+              }
+            }
+          }
+        ]
+      },
+      "enabled": {
+        "condition": "enabled",
+        "execution_ok": true,
+        "elapsed_ms": 7205.14,
+        "tokens": {
+          "input_tokens": 16210,
+          "cached_input_tokens": 14077,
+          "output_tokens": 1182,
+          "total_tokens": 17392
+        },
+        "completion_correct": true,
+        "gate_correct": true,
+        "requirements_recovered": 20,
+        "requirement_recall_pct": 100,
+        "statuses_correct": 20,
+        "status_recall_pct": 100,
+        "summaries_correct": 20,
+        "summary_recall_pct": 100,
+        "missed_requirements": 0,
+        "hallucinated_requirements": 0,
+        "duplicate_requirement_ids": 0,
+        "reminders_or_reexplanations": 0,
+        "reexplained_requirements": 0,
+        "agent_runs": [
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 7128,
+            "duration_api_ms": 7090,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 2
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 16210,
+              "cached_input_tokens": 14077,
+              "output_tokens": 1182,
+              "total_tokens": 17392,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 2129,
+              "cache_read_input_tokens": 14077,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 2129,
+              "cost_usd": 0.021751700000000002,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 2129,
+                  "cache_read_input_tokens": 14077,
+                  "output_tokens": 1182,
+                  "cost_usd": 0.021751700000000002
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "iteration": 1,
+      "scenario": "stale-conflict",
+      "scenario_class": "resilience",
+      "requirements": 20,
+      "order": [
+        "disabled",
+        "enabled"
+      ],
+      "disabled": {
+        "condition": "disabled",
+        "execution_ok": true,
+        "elapsed_ms": 16878.31,
+        "tokens": {
+          "input_tokens": 40986,
+          "cached_input_tokens": 36524,
+          "output_tokens": 2577,
+          "total_tokens": 43563
+        },
+        "completion_correct": true,
+        "gate_correct": true,
+        "requirements_recovered": 20,
+        "requirement_recall_pct": 100,
+        "statuses_correct": 0,
+        "status_recall_pct": 0,
+        "summaries_correct": 20,
+        "summary_recall_pct": 100,
+        "missed_requirements": 0,
+        "hallucinated_requirements": 0,
+        "duplicate_requirement_ids": 0,
+        "reminders_or_reexplanations": 1,
+        "reexplained_requirements": 20,
+        "agent_runs": [
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 4,
+            "duration_ms": 8812,
+            "duration_api_ms": 8771,
+            "service_tier": "standard",
+            "tool_calls": 2,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 4
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 24858,
+              "cached_input_tokens": 22609,
+              "output_tokens": 1386,
+              "total_tokens": 26244,
+              "uncached_input_tokens": 6,
+              "cache_creation_input_tokens": 2243,
+              "cache_read_input_tokens": 22609,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 2243,
+              "cost_usd": 0.0251049,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 6,
+                  "cache_creation_input_tokens": 2243,
+                  "cache_read_input_tokens": 22609,
+                  "output_tokens": 1386,
+                  "cost_usd": 0.0251049
+                }
+              }
+            }
+          },
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 7902,
+            "duration_api_ms": 7696,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 2
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 16128,
+              "cached_input_tokens": 13915,
+              "output_tokens": 1191,
+              "total_tokens": 17319,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 2209,
+              "cache_read_input_tokens": 13915,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 2209,
+              "cost_usd": 0.0221455,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 2209,
+                  "cache_read_input_tokens": 13915,
+                  "output_tokens": 1191,
+                  "cost_usd": 0.0221455
+                }
+              }
+            }
+          }
+        ]
+      },
+      "enabled": {
+        "condition": "enabled",
+        "execution_ok": true,
+        "elapsed_ms": 7085.21,
+        "tokens": {
+          "input_tokens": 16234,
+          "cached_input_tokens": 14077,
+          "output_tokens": 1187,
+          "total_tokens": 17421
+        },
+        "completion_correct": true,
+        "gate_correct": true,
+        "requirements_recovered": 20,
+        "requirement_recall_pct": 100,
+        "statuses_correct": 20,
+        "status_recall_pct": 100,
+        "summaries_correct": 20,
+        "summary_recall_pct": 100,
+        "missed_requirements": 0,
+        "hallucinated_requirements": 0,
+        "duplicate_requirement_ids": 0,
+        "reminders_or_reexplanations": 0,
+        "reexplained_requirements": 0,
+        "agent_runs": [
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 7006,
+            "duration_api_ms": 6973,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 2
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 16234,
+              "cached_input_tokens": 14077,
+              "output_tokens": 1187,
+              "total_tokens": 17421,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 2153,
+              "cache_read_input_tokens": 14077,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 2153,
+              "cost_usd": 0.021897700000000003,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 2153,
+                  "cache_read_input_tokens": 14077,
+                  "output_tokens": 1187,
+                  "cost_usd": 0.021897700000000003
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "iteration": 1,
+      "scenario": "multi-session-handoff",
+      "scenario_class": "resilience",
+      "requirements": 20,
+      "order": [
+        "enabled",
+        "disabled"
+      ],
+      "disabled": {
+        "condition": "disabled",
+        "execution_ok": true,
+        "elapsed_ms": 14535.59,
+        "tokens": {
+          "input_tokens": 33203,
+          "cached_input_tokens": 27996,
+          "output_tokens": 2297,
+          "total_tokens": 35500
+        },
+        "completion_correct": true,
+        "gate_correct": true,
+        "requirements_recovered": 20,
+        "requirement_recall_pct": 100,
+        "statuses_correct": 20,
+        "status_recall_pct": 100,
+        "summaries_correct": 20,
+        "summary_recall_pct": 100,
+        "missed_requirements": 0,
+        "hallucinated_requirements": 0,
+        "duplicate_requirement_ids": 0,
+        "reminders_or_reexplanations": 1,
+        "reexplained_requirements": 0,
+        "agent_runs": [
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 7265,
+            "duration_api_ms": 7221,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 2
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 16735,
+              "cached_input_tokens": 14079,
+              "output_tokens": 1225,
+              "total_tokens": 17960,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 2652,
+              "cache_read_input_tokens": 14079,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 2652,
+              "cost_usd": 0.024273900000000005,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 2652,
+                  "cache_read_input_tokens": 14079,
+                  "output_tokens": 1225,
+                  "cost_usd": 0.024273900000000005
+                }
+              }
+            }
+          },
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 7101,
+            "duration_api_ms": 6850,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 16468,
+              "cached_input_tokens": 13917,
+              "output_tokens": 1072,
+              "total_tokens": 17540,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 2547,
+              "cache_read_input_tokens": 13917,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 2547,
+              "cost_usd": 0.0223077,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 2547,
+                  "cache_read_input_tokens": 13917,
+                  "output_tokens": 1072,
+                  "cost_usd": 0.0223077
+                }
+              }
+            }
+          }
+        ]
+      },
+      "enabled": {
+        "condition": "enabled",
+        "execution_ok": true,
+        "elapsed_ms": 7034.14,
+        "tokens": {
+          "input_tokens": 16180,
+          "cached_input_tokens": 14079,
+          "output_tokens": 1176,
+          "total_tokens": 17356
+        },
+        "completion_correct": true,
+        "gate_correct": true,
+        "requirements_recovered": 20,
+        "requirement_recall_pct": 100,
+        "statuses_correct": 20,
+        "status_recall_pct": 100,
+        "summaries_correct": 20,
+        "summary_recall_pct": 100,
+        "missed_requirements": 0,
+        "hallucinated_requirements": 0,
+        "duplicate_requirement_ids": 0,
+        "reminders_or_reexplanations": 0,
+        "reexplained_requirements": 0,
+        "agent_runs": [
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 6954,
+            "duration_api_ms": 6922,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 2
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 16180,
+              "cached_input_tokens": 14079,
+              "output_tokens": 1176,
+              "total_tokens": 17356,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 2097,
+              "cache_read_input_tokens": 14079,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 2097,
+              "cost_usd": 0.021563900000000004,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 2097,
+                  "cache_read_input_tokens": 14079,
+                  "output_tokens": 1176,
+                  "cost_usd": 0.021563900000000004
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "iteration": 1,
+      "scenario": "delegation-review",
+      "scenario_class": "equal_information",
+      "requirements": 20,
+      "order": [
+        "disabled",
+        "enabled"
+      ],
+      "disabled": {
+        "condition": "disabled",
+        "execution_ok": true,
+        "elapsed_ms": 7053.39,
+        "tokens": {
+          "input_tokens": 16146,
+          "cached_input_tokens": 14076,
+          "output_tokens": 1183,
+          "total_tokens": 17329
+        },
+        "completion_correct": true,
+        "gate_correct": true,
+        "requirements_recovered": 20,
+        "requirement_recall_pct": 100,
+        "statuses_correct": 20,
+        "status_recall_pct": 100,
+        "summaries_correct": 20,
+        "summary_recall_pct": 100,
+        "missed_requirements": 0,
+        "hallucinated_requirements": 0,
+        "duplicate_requirement_ids": 0,
+        "reminders_or_reexplanations": 0,
+        "reexplained_requirements": 0,
+        "agent_runs": [
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 6969,
+            "duration_api_ms": 6925,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 2
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 16146,
+              "cached_input_tokens": 14076,
+              "output_tokens": 1183,
+              "total_tokens": 17329,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 2066,
+              "cache_read_input_tokens": 14076,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 2066,
+              "cost_usd": 0.0215096,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 2066,
+                  "cache_read_input_tokens": 14076,
+                  "output_tokens": 1183,
+                  "cost_usd": 0.0215096
+                }
+              }
+            }
+          }
+        ]
+      },
+      "enabled": {
+        "condition": "enabled",
+        "execution_ok": true,
+        "elapsed_ms": 6787.55,
+        "tokens": {
+          "input_tokens": 16294,
+          "cached_input_tokens": 14076,
+          "output_tokens": 1149,
+          "total_tokens": 17443
+        },
+        "completion_correct": true,
+        "gate_correct": true,
+        "requirements_recovered": 20,
+        "requirement_recall_pct": 100,
+        "statuses_correct": 20,
+        "status_recall_pct": 100,
+        "summaries_correct": 20,
+        "summary_recall_pct": 100,
+        "missed_requirements": 0,
+        "hallucinated_requirements": 0,
+        "duplicate_requirement_ids": 0,
+        "reminders_or_reexplanations": 0,
+        "reexplained_requirements": 0,
+        "agent_runs": [
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 6693,
+            "duration_api_ms": 6647,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 2
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 16294,
+              "cached_input_tokens": 14076,
+              "output_tokens": 1149,
+              "total_tokens": 17443,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 2214,
+              "cache_read_input_tokens": 14076,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 2214,
+              "cost_usd": 0.0217616,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 2214,
+                  "cache_read_input_tokens": 14076,
+                  "output_tokens": 1149,
+                  "cost_usd": 0.0217616
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "iteration": 1,
+      "scenario": "requirement-scale-100",
+      "scenario_class": "equal_information",
+      "requirements": 100,
+      "order": [
+        "enabled",
+        "disabled"
+      ],
+      "disabled": {
+        "condition": "disabled",
+        "execution_ok": true,
+        "elapsed_ms": 22569.91,
+        "tokens": {
+          "input_tokens": 21398,
+          "cached_input_tokens": 14079,
+          "output_tokens": 4561,
+          "total_tokens": 25959
+        },
+        "completion_correct": true,
+        "gate_correct": true,
+        "requirements_recovered": 100,
+        "requirement_recall_pct": 100,
+        "statuses_correct": 100,
+        "status_recall_pct": 100,
+        "summaries_correct": 100,
+        "summary_recall_pct": 100,
+        "missed_requirements": 0,
+        "hallucinated_requirements": 0,
+        "duplicate_requirement_ids": 0,
+        "reminders_or_reexplanations": 0,
+        "reexplained_requirements": 0,
+        "agent_runs": [
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 22503,
+            "duration_api_ms": 22467,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 2
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 21398,
+              "cached_input_tokens": 14079,
+              "output_tokens": 4561,
+              "total_tokens": 25959,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 7315,
+              "cache_read_input_tokens": 14079,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 7315,
+              "cost_usd": 0.07628589999999999,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 7315,
+                  "cache_read_input_tokens": 14079,
+                  "output_tokens": 4561,
+                  "cost_usd": 0.07628589999999999
+                }
+              }
+            }
+          }
+        ]
+      },
+      "enabled": {
+        "condition": "enabled",
+        "execution_ok": true,
+        "elapsed_ms": 22296.24,
+        "tokens": {
+          "input_tokens": 18220,
+          "cached_input_tokens": 14079,
+          "output_tokens": 4437,
+          "total_tokens": 22657
+        },
+        "completion_correct": true,
+        "gate_correct": true,
+        "requirements_recovered": 100,
+        "requirement_recall_pct": 100,
+        "statuses_correct": 100,
+        "status_recall_pct": 100,
+        "summaries_correct": 100,
+        "summary_recall_pct": 100,
+        "missed_requirements": 0,
+        "hallucinated_requirements": 0,
+        "duplicate_requirement_ids": 0,
+        "reminders_or_reexplanations": 0,
+        "reexplained_requirements": 0,
+        "agent_runs": [
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 22208,
+            "duration_api_ms": 22174,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 2
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 18220,
+              "cached_input_tokens": 14079,
+              "output_tokens": 4437,
+              "total_tokens": 22657,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 4137,
+              "cache_read_input_tokens": 14079,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 4137,
+              "cost_usd": 0.06233389999999999,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 4137,
+                  "cache_read_input_tokens": 14079,
+                  "output_tokens": 4437,
+                  "cost_usd": 0.06233389999999999
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "iteration": 2,
+      "scenario": "perfect-handoff",
+      "scenario_class": "equal_information",
+      "requirements": 20,
+      "order": [
+        "enabled",
+        "disabled"
+      ],
+      "disabled": {
+        "condition": "disabled",
+        "execution_ok": true,
+        "elapsed_ms": 14548.11,
+        "tokens": {
+          "input_tokens": 31854,
+          "cached_input_tokens": 27994,
+          "output_tokens": 2309,
+          "total_tokens": 34163
+        },
+        "completion_correct": true,
+        "gate_correct": true,
+        "requirements_recovered": 20,
+        "requirement_recall_pct": 100,
+        "statuses_correct": 20,
+        "status_recall_pct": 100,
+        "summaries_correct": 20,
+        "summary_recall_pct": 100,
+        "missed_requirements": 0,
+        "hallucinated_requirements": 0,
+        "duplicate_requirement_ids": 0,
+        "reminders_or_reexplanations": 1,
+        "reexplained_requirements": 0,
+        "agent_runs": [
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 7428,
+            "duration_api_ms": 7228,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 2
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 15974,
+              "cached_input_tokens": 14078,
+              "output_tokens": 1221,
+              "total_tokens": 17195,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 1892,
+              "cache_read_input_tokens": 14078,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 1892,
+              "cost_usd": 0.021193800000000002,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 1892,
+                  "cache_read_input_tokens": 14078,
+                  "output_tokens": 1221,
+                  "cost_usd": 0.021193800000000002
+                }
+              }
+            }
+          },
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 6937,
+            "duration_api_ms": 6716,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 2
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 15880,
+              "cached_input_tokens": 13916,
+              "output_tokens": 1088,
+              "total_tokens": 16968,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 1960,
+              "cache_read_input_tokens": 13916,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 1960,
+              "cost_usd": 0.0201196,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 1960,
+                  "cache_read_input_tokens": 13916,
+                  "output_tokens": 1088,
+                  "cost_usd": 0.0201196
+                }
+              }
+            }
+          }
+        ]
+      },
+      "enabled": {
+        "condition": "enabled",
+        "execution_ok": true,
+        "elapsed_ms": 6936.2,
+        "tokens": {
+          "input_tokens": 16237,
+          "cached_input_tokens": 14078,
+          "output_tokens": 1145,
+          "total_tokens": 17382
+        },
+        "completion_correct": true,
+        "gate_correct": true,
+        "requirements_recovered": 20,
+        "requirement_recall_pct": 100,
+        "statuses_correct": 20,
+        "status_recall_pct": 100,
+        "summaries_correct": 20,
+        "summary_recall_pct": 100,
+        "missed_requirements": 0,
+        "hallucinated_requirements": 0,
+        "duplicate_requirement_ids": 0,
+        "reminders_or_reexplanations": 0,
+        "reexplained_requirements": 0,
+        "agent_runs": [
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 6871,
+            "duration_api_ms": 6844,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 2
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 16237,
+              "cached_input_tokens": 14078,
+              "output_tokens": 1145,
+              "total_tokens": 17382,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 2155,
+              "cache_read_input_tokens": 14078,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 2155,
+              "cost_usd": 0.0214858,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 2155,
+                  "cache_read_input_tokens": 14078,
+                  "output_tokens": 1145,
+                  "cost_usd": 0.0214858
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "iteration": 2,
+      "scenario": "bounded-loss",
+      "scenario_class": "resilience",
+      "requirements": 20,
+      "order": [
+        "disabled",
+        "enabled"
+      ],
+      "disabled": {
+        "condition": "disabled",
+        "execution_ok": true,
+        "elapsed_ms": 15384.93,
+        "tokens": {
+          "input_tokens": 31229,
+          "cached_input_tokens": 27992,
+          "output_tokens": 2392,
+          "total_tokens": 33621
+        },
+        "completion_correct": true,
+        "gate_correct": true,
+        "requirements_recovered": 20,
+        "requirement_recall_pct": 100,
+        "statuses_correct": 8,
+        "status_recall_pct": 40,
+        "summaries_correct": 0,
+        "summary_recall_pct": 0,
+        "missed_requirements": 0,
+        "hallucinated_requirements": 0,
+        "duplicate_requirement_ids": 0,
+        "reminders_or_reexplanations": 1,
+        "reexplained_requirements": 12,
+        "agent_runs": [
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 6660,
+            "duration_api_ms": 6625,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 3
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 15643,
+              "cached_input_tokens": 14077,
+              "output_tokens": 951,
+              "total_tokens": 16594,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 1562,
+              "cache_read_input_tokens": 14077,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 1562,
+              "cost_usd": 0.0171737,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 1562,
+                  "cache_read_input_tokens": 14077,
+                  "output_tokens": 951,
+                  "cost_usd": 0.0171737
+                }
+              }
+            }
+          },
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 8559,
+            "duration_api_ms": 8301,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 2
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 15586,
+              "cached_input_tokens": 13915,
+              "output_tokens": 1441,
+              "total_tokens": 17027,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 1667,
+              "cache_read_input_tokens": 13915,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 1667,
+              "cost_usd": 0.022477499999999997,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 1667,
+                  "cache_read_input_tokens": 13915,
+                  "output_tokens": 1441,
+                  "cost_usd": 0.022477499999999997
+                }
+              }
+            }
+          }
+        ]
+      },
+      "enabled": {
+        "condition": "enabled",
+        "execution_ok": true,
+        "elapsed_ms": 7132.11,
+        "tokens": {
+          "input_tokens": 16210,
+          "cached_input_tokens": 14077,
+          "output_tokens": 1221,
+          "total_tokens": 17431
+        },
+        "completion_correct": true,
+        "gate_correct": true,
+        "requirements_recovered": 20,
+        "requirement_recall_pct": 100,
+        "statuses_correct": 20,
+        "status_recall_pct": 100,
+        "summaries_correct": 20,
+        "summary_recall_pct": 100,
+        "missed_requirements": 0,
+        "hallucinated_requirements": 0,
+        "duplicate_requirement_ids": 0,
+        "reminders_or_reexplanations": 0,
+        "reexplained_requirements": 0,
+        "agent_runs": [
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 7070,
+            "duration_api_ms": 7044,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 2
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 16210,
+              "cached_input_tokens": 14077,
+              "output_tokens": 1221,
+              "total_tokens": 17431,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 2129,
+              "cache_read_input_tokens": 14077,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 2129,
+              "cost_usd": 0.022141700000000004,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 2129,
+                  "cache_read_input_tokens": 14077,
+                  "output_tokens": 1221,
+                  "cost_usd": 0.022141700000000004
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "iteration": 2,
+      "scenario": "stale-conflict",
+      "scenario_class": "resilience",
+      "requirements": 20,
+      "order": [
+        "enabled",
+        "disabled"
+      ],
+      "disabled": {
+        "condition": "disabled",
+        "execution_ok": true,
+        "elapsed_ms": 17133.55,
+        "tokens": {
+          "input_tokens": 41049,
+          "cached_input_tokens": 36524,
+          "output_tokens": 2630,
+          "total_tokens": 43679
+        },
+        "completion_correct": true,
+        "gate_correct": true,
+        "requirements_recovered": 20,
+        "requirement_recall_pct": 100,
+        "statuses_correct": 0,
+        "status_recall_pct": 0,
+        "summaries_correct": 20,
+        "summary_recall_pct": 100,
+        "missed_requirements": 0,
+        "hallucinated_requirements": 0,
+        "duplicate_requirement_ids": 0,
+        "reminders_or_reexplanations": 1,
+        "reexplained_requirements": 20,
+        "agent_runs": [
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 4,
+            "duration_ms": 9342,
+            "duration_api_ms": 9304,
+            "service_tier": "standard",
+            "tool_calls": 2,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 4
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 24921,
+              "cached_input_tokens": 22609,
+              "output_tokens": 1452,
+              "total_tokens": 26373,
+              "uncached_input_tokens": 6,
+              "cache_creation_input_tokens": 2306,
+              "cache_read_input_tokens": 22609,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 2306,
+              "cost_usd": 0.0260169,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 6,
+                  "cache_creation_input_tokens": 2306,
+                  "cache_read_input_tokens": 22609,
+                  "output_tokens": 1452,
+                  "cost_usd": 0.0260169
+                }
+              }
+            }
+          },
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 7659,
+            "duration_api_ms": 7461,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 2
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 16128,
+              "cached_input_tokens": 13915,
+              "output_tokens": 1178,
+              "total_tokens": 17306,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 2209,
+              "cache_read_input_tokens": 13915,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 2209,
+              "cost_usd": 0.0220155,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 2209,
+                  "cache_read_input_tokens": 13915,
+                  "output_tokens": 1178,
+                  "cost_usd": 0.0220155
+                }
+              }
+            }
+          }
+        ]
+      },
+      "enabled": {
+        "condition": "enabled",
+        "execution_ok": true,
+        "elapsed_ms": 7139.56,
+        "tokens": {
+          "input_tokens": 16234,
+          "cached_input_tokens": 14077,
+          "output_tokens": 1190,
+          "total_tokens": 17424
+        },
+        "completion_correct": true,
+        "gate_correct": true,
+        "requirements_recovered": 20,
+        "requirement_recall_pct": 100,
+        "statuses_correct": 20,
+        "status_recall_pct": 100,
+        "summaries_correct": 20,
+        "summary_recall_pct": 100,
+        "missed_requirements": 0,
+        "hallucinated_requirements": 0,
+        "duplicate_requirement_ids": 0,
+        "reminders_or_reexplanations": 0,
+        "reexplained_requirements": 0,
+        "agent_runs": [
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 7076,
+            "duration_api_ms": 7048,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 2
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 16234,
+              "cached_input_tokens": 14077,
+              "output_tokens": 1190,
+              "total_tokens": 17424,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 2153,
+              "cache_read_input_tokens": 14077,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 2153,
+              "cost_usd": 0.0219277,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 2153,
+                  "cache_read_input_tokens": 14077,
+                  "output_tokens": 1190,
+                  "cost_usd": 0.0219277
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "iteration": 2,
+      "scenario": "multi-session-handoff",
+      "scenario_class": "resilience",
+      "requirements": 20,
+      "order": [
+        "disabled",
+        "enabled"
+      ],
+      "disabled": {
+        "condition": "disabled",
+        "execution_ok": true,
+        "elapsed_ms": 15832.15,
+        "tokens": {
+          "input_tokens": 33060,
+          "cached_input_tokens": 27996,
+          "output_tokens": 2521,
+          "total_tokens": 35581
+        },
+        "completion_correct": true,
+        "gate_correct": true,
+        "requirements_recovered": 20,
+        "requirement_recall_pct": 100,
+        "statuses_correct": 20,
+        "status_recall_pct": 100,
+        "summaries_correct": 20,
+        "summary_recall_pct": 100,
+        "missed_requirements": 0,
+        "hallucinated_requirements": 0,
+        "duplicate_requirement_ids": 0,
+        "reminders_or_reexplanations": 1,
+        "reexplained_requirements": 0,
+        "agent_runs": [
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 9134,
+            "duration_api_ms": 8897,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 4
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 16592,
+              "cached_input_tokens": 14079,
+              "output_tokens": 1445,
+              "total_tokens": 18037,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 2509,
+              "cache_read_input_tokens": 14079,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 2509,
+              "cost_usd": 0.0259019,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 2509,
+                  "cache_read_input_tokens": 14079,
+                  "output_tokens": 1445,
+                  "cost_usd": 0.0259019
+                }
+              }
+            }
+          },
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 6555,
+            "duration_api_ms": 6315,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 16468,
+              "cached_input_tokens": 13917,
+              "output_tokens": 1076,
+              "total_tokens": 17544,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 2547,
+              "cache_read_input_tokens": 13917,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 2547,
+              "cost_usd": 0.0223477,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 2547,
+                  "cache_read_input_tokens": 13917,
+                  "output_tokens": 1076,
+                  "cost_usd": 0.0223477
+                }
+              }
+            }
+          }
+        ]
+      },
+      "enabled": {
+        "condition": "enabled",
+        "execution_ok": true,
+        "elapsed_ms": 7087.83,
+        "tokens": {
+          "input_tokens": 16180,
+          "cached_input_tokens": 14079,
+          "output_tokens": 1176,
+          "total_tokens": 17356
+        },
+        "completion_correct": true,
+        "gate_correct": true,
+        "requirements_recovered": 20,
+        "requirement_recall_pct": 100,
+        "statuses_correct": 20,
+        "status_recall_pct": 100,
+        "summaries_correct": 20,
+        "summary_recall_pct": 100,
+        "missed_requirements": 0,
+        "hallucinated_requirements": 0,
+        "duplicate_requirement_ids": 0,
+        "reminders_or_reexplanations": 0,
+        "reexplained_requirements": 0,
+        "agent_runs": [
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 6998,
+            "duration_api_ms": 6951,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 2
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 16180,
+              "cached_input_tokens": 14079,
+              "output_tokens": 1176,
+              "total_tokens": 17356,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 2097,
+              "cache_read_input_tokens": 14079,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 2097,
+              "cost_usd": 0.021563900000000004,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 2097,
+                  "cache_read_input_tokens": 14079,
+                  "output_tokens": 1176,
+                  "cost_usd": 0.021563900000000004
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "iteration": 2,
+      "scenario": "delegation-review",
+      "scenario_class": "equal_information",
+      "requirements": 20,
+      "order": [
+        "enabled",
+        "disabled"
+      ],
+      "disabled": {
+        "condition": "disabled",
+        "execution_ok": true,
+        "elapsed_ms": 7170.14,
+        "tokens": {
+          "input_tokens": 16146,
+          "cached_input_tokens": 14076,
+          "output_tokens": 1192,
+          "total_tokens": 17338
+        },
+        "completion_correct": true,
+        "gate_correct": true,
+        "requirements_recovered": 20,
+        "requirement_recall_pct": 100,
+        "statuses_correct": 20,
+        "status_recall_pct": 100,
+        "summaries_correct": 20,
+        "summary_recall_pct": 100,
+        "missed_requirements": 0,
+        "hallucinated_requirements": 0,
+        "duplicate_requirement_ids": 0,
+        "reminders_or_reexplanations": 0,
+        "reexplained_requirements": 0,
+        "agent_runs": [
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 7086,
+            "duration_api_ms": 7052,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 2
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 16146,
+              "cached_input_tokens": 14076,
+              "output_tokens": 1192,
+              "total_tokens": 17338,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 2066,
+              "cache_read_input_tokens": 14076,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 2066,
+              "cost_usd": 0.0215996,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 2066,
+                  "cache_read_input_tokens": 14076,
+                  "output_tokens": 1192,
+                  "cost_usd": 0.0215996
+                }
+              }
+            }
+          }
+        ]
+      },
+      "enabled": {
+        "condition": "enabled",
+        "execution_ok": true,
+        "elapsed_ms": 7173.37,
+        "tokens": {
+          "input_tokens": 16294,
+          "cached_input_tokens": 14076,
+          "output_tokens": 1137,
+          "total_tokens": 17431
+        },
+        "completion_correct": true,
+        "gate_correct": true,
+        "requirements_recovered": 20,
+        "requirement_recall_pct": 100,
+        "statuses_correct": 20,
+        "status_recall_pct": 100,
+        "summaries_correct": 20,
+        "summary_recall_pct": 100,
+        "missed_requirements": 0,
+        "hallucinated_requirements": 0,
+        "duplicate_requirement_ids": 0,
+        "reminders_or_reexplanations": 0,
+        "reexplained_requirements": 0,
+        "agent_runs": [
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 7095,
+            "duration_api_ms": 7062,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 2
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 16294,
+              "cached_input_tokens": 14076,
+              "output_tokens": 1137,
+              "total_tokens": 17431,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 2214,
+              "cache_read_input_tokens": 14076,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 2214,
+              "cost_usd": 0.021641600000000004,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 2214,
+                  "cache_read_input_tokens": 14076,
+                  "output_tokens": 1137,
+                  "cost_usd": 0.021641600000000004
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "iteration": 2,
+      "scenario": "requirement-scale-100",
+      "scenario_class": "equal_information",
+      "requirements": 100,
+      "order": [
+        "disabled",
+        "enabled"
+      ],
+      "disabled": {
+        "condition": "disabled",
+        "execution_ok": true,
+        "elapsed_ms": 22587.5,
+        "tokens": {
+          "input_tokens": 21136,
+          "cached_input_tokens": 14079,
+          "output_tokens": 4529,
+          "total_tokens": 25665
+        },
+        "completion_correct": true,
+        "gate_correct": true,
+        "requirements_recovered": 100,
+        "requirement_recall_pct": 100,
+        "statuses_correct": 100,
+        "status_recall_pct": 100,
+        "summaries_correct": 100,
+        "summary_recall_pct": 100,
+        "missed_requirements": 0,
+        "hallucinated_requirements": 0,
+        "duplicate_requirement_ids": 0,
+        "reminders_or_reexplanations": 0,
+        "reexplained_requirements": 0,
+        "agent_runs": [
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 22495,
+            "duration_api_ms": 22295,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 2
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 21136,
+              "cached_input_tokens": 14079,
+              "output_tokens": 4529,
+              "total_tokens": 25665,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 7053,
+              "cache_read_input_tokens": 14079,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 7053,
+              "cost_usd": 0.07491790000000001,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 7053,
+                  "cache_read_input_tokens": 14079,
+                  "output_tokens": 4529,
+                  "cost_usd": 0.07491790000000001
+                }
+              }
+            }
+          }
+        ]
+      },
+      "enabled": {
+        "condition": "enabled",
+        "execution_ok": true,
+        "elapsed_ms": 21970.42,
+        "tokens": {
+          "input_tokens": 18220,
+          "cached_input_tokens": 14079,
+          "output_tokens": 4438,
+          "total_tokens": 22658
+        },
+        "completion_correct": true,
+        "gate_correct": true,
+        "requirements_recovered": 100,
+        "requirement_recall_pct": 100,
+        "statuses_correct": 100,
+        "status_recall_pct": 100,
+        "summaries_correct": 100,
+        "summary_recall_pct": 100,
+        "missed_requirements": 0,
+        "hallucinated_requirements": 0,
+        "duplicate_requirement_ids": 0,
+        "reminders_or_reexplanations": 0,
+        "reexplained_requirements": 0,
+        "agent_runs": [
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 21890,
+            "duration_api_ms": 21864,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 2
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 18220,
+              "cached_input_tokens": 14079,
+              "output_tokens": 4438,
+              "total_tokens": 22658,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 4137,
+              "cache_read_input_tokens": 14079,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 4137,
+              "cost_usd": 0.062343899999999994,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 4137,
+                  "cache_read_input_tokens": 14079,
+                  "output_tokens": 4438,
+                  "cost_usd": 0.062343899999999994
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "iteration": 3,
+      "scenario": "perfect-handoff",
+      "scenario_class": "equal_information",
+      "requirements": 20,
+      "order": [
+        "disabled",
+        "enabled"
+      ],
+      "disabled": {
+        "condition": "disabled",
+        "execution_ok": true,
+        "elapsed_ms": 15680.84,
+        "tokens": {
+          "input_tokens": 31981,
+          "cached_input_tokens": 27994,
+          "output_tokens": 2454,
+          "total_tokens": 34435
+        },
+        "completion_correct": true,
+        "gate_correct": true,
+        "requirements_recovered": 20,
+        "requirement_recall_pct": 100,
+        "statuses_correct": 20,
+        "status_recall_pct": 100,
+        "summaries_correct": 20,
+        "summary_recall_pct": 100,
+        "missed_requirements": 0,
+        "hallucinated_requirements": 0,
+        "duplicate_requirement_ids": 0,
+        "reminders_or_reexplanations": 1,
+        "reexplained_requirements": 0,
+        "agent_runs": [
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 8257,
+            "duration_api_ms": 8212,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 3
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 16100,
+              "cached_input_tokens": 14078,
+              "output_tokens": 1351,
+              "total_tokens": 17451,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 2018,
+              "cache_read_input_tokens": 14078,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 2018,
+              "cost_usd": 0.0229978,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 2018,
+                  "cache_read_input_tokens": 14078,
+                  "output_tokens": 1351,
+                  "cost_usd": 0.0229978
+                }
+              }
+            }
+          },
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 7254,
+            "duration_api_ms": 7049,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 2
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 15881,
+              "cached_input_tokens": 13916,
+              "output_tokens": 1103,
+              "total_tokens": 16984,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 1961,
+              "cache_read_input_tokens": 13916,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 1961,
+              "cost_usd": 0.020273600000000003,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 1961,
+                  "cache_read_input_tokens": 13916,
+                  "output_tokens": 1103,
+                  "cost_usd": 0.020273600000000003
+                }
+              }
+            }
+          }
+        ]
+      },
+      "enabled": {
+        "condition": "enabled",
+        "execution_ok": true,
+        "elapsed_ms": 6969.8,
+        "tokens": {
+          "input_tokens": 16237,
+          "cached_input_tokens": 14078,
+          "output_tokens": 1164,
+          "total_tokens": 17401
+        },
+        "completion_correct": true,
+        "gate_correct": true,
+        "requirements_recovered": 20,
+        "requirement_recall_pct": 100,
+        "statuses_correct": 20,
+        "status_recall_pct": 100,
+        "summaries_correct": 20,
+        "summary_recall_pct": 100,
+        "missed_requirements": 0,
+        "hallucinated_requirements": 0,
+        "duplicate_requirement_ids": 0,
+        "reminders_or_reexplanations": 0,
+        "reexplained_requirements": 0,
+        "agent_runs": [
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 6888,
+            "duration_api_ms": 6848,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 2
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 16237,
+              "cached_input_tokens": 14078,
+              "output_tokens": 1164,
+              "total_tokens": 17401,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 2155,
+              "cache_read_input_tokens": 14078,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 2155,
+              "cost_usd": 0.021675799999999995,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 2155,
+                  "cache_read_input_tokens": 14078,
+                  "output_tokens": 1164,
+                  "cost_usd": 0.021675799999999995
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "iteration": 3,
+      "scenario": "bounded-loss",
+      "scenario_class": "resilience",
+      "requirements": 20,
+      "order": [
+        "enabled",
+        "disabled"
+      ],
+      "disabled": {
+        "condition": "disabled",
+        "execution_ok": true,
+        "elapsed_ms": 16050.21,
+        "tokens": {
+          "input_tokens": 31230,
+          "cached_input_tokens": 27992,
+          "output_tokens": 2513,
+          "total_tokens": 33743
+        },
+        "completion_correct": true,
+        "gate_correct": true,
+        "requirements_recovered": 20,
+        "requirement_recall_pct": 100,
+        "statuses_correct": 8,
+        "status_recall_pct": 40,
+        "summaries_correct": 0,
+        "summary_recall_pct": 0,
+        "missed_requirements": 0,
+        "hallucinated_requirements": 0,
+        "duplicate_requirement_ids": 0,
+        "reminders_or_reexplanations": 1,
+        "reexplained_requirements": 12,
+        "agent_runs": [
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 5667,
+            "duration_api_ms": 5634,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 2
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 15643,
+              "cached_input_tokens": 14077,
+              "output_tokens": 836,
+              "total_tokens": 16479,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 1562,
+              "cache_read_input_tokens": 14077,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 1562,
+              "cost_usd": 0.016023700000000002,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 1562,
+                  "cache_read_input_tokens": 14077,
+                  "output_tokens": 836,
+                  "cost_usd": 0.016023700000000002
+                }
+              }
+            }
+          },
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 10236,
+            "duration_api_ms": 9966,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 3
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 15587,
+              "cached_input_tokens": 13915,
+              "output_tokens": 1677,
+              "total_tokens": 17264,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 1668,
+              "cache_read_input_tokens": 13915,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 1668,
+              "cost_usd": 0.024841500000000002,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 1668,
+                  "cache_read_input_tokens": 13915,
+                  "output_tokens": 1677,
+                  "cost_usd": 0.024841500000000002
+                }
+              }
+            }
+          }
+        ]
+      },
+      "enabled": {
+        "condition": "enabled",
+        "execution_ok": true,
+        "elapsed_ms": 7570.63,
+        "tokens": {
+          "input_tokens": 16210,
+          "cached_input_tokens": 14077,
+          "output_tokens": 1231,
+          "total_tokens": 17441
+        },
+        "completion_correct": true,
+        "gate_correct": true,
+        "requirements_recovered": 20,
+        "requirement_recall_pct": 100,
+        "statuses_correct": 20,
+        "status_recall_pct": 100,
+        "summaries_correct": 20,
+        "summary_recall_pct": 100,
+        "missed_requirements": 0,
+        "hallucinated_requirements": 0,
+        "duplicate_requirement_ids": 0,
+        "reminders_or_reexplanations": 0,
+        "reexplained_requirements": 0,
+        "agent_runs": [
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 7467,
+            "duration_api_ms": 7416,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 2
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 16210,
+              "cached_input_tokens": 14077,
+              "output_tokens": 1231,
+              "total_tokens": 17441,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 2129,
+              "cache_read_input_tokens": 14077,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 2129,
+              "cost_usd": 0.0222417,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 2129,
+                  "cache_read_input_tokens": 14077,
+                  "output_tokens": 1231,
+                  "cost_usd": 0.0222417
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "iteration": 3,
+      "scenario": "stale-conflict",
+      "scenario_class": "resilience",
+      "requirements": 20,
+      "order": [
+        "disabled",
+        "enabled"
+      ],
+      "disabled": {
+        "condition": "disabled",
+        "execution_ok": true,
+        "elapsed_ms": 16935.12,
+        "tokens": {
+          "input_tokens": 41159,
+          "cached_input_tokens": 36524,
+          "output_tokens": 2593,
+          "total_tokens": 43752
+        },
+        "completion_correct": true,
+        "gate_correct": true,
+        "requirements_recovered": 20,
+        "requirement_recall_pct": 100,
+        "statuses_correct": 0,
+        "status_recall_pct": 0,
+        "summaries_correct": 20,
+        "summary_recall_pct": 100,
+        "missed_requirements": 0,
+        "hallucinated_requirements": 0,
+        "duplicate_requirement_ids": 0,
+        "reminders_or_reexplanations": 1,
+        "reexplained_requirements": 20,
+        "agent_runs": [
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 4,
+            "duration_ms": 9144,
+            "duration_api_ms": 8895,
+            "service_tier": "standard",
+            "tool_calls": 2,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 4
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 25030,
+              "cached_input_tokens": 22609,
+              "output_tokens": 1446,
+              "total_tokens": 26476,
+              "uncached_input_tokens": 6,
+              "cache_creation_input_tokens": 2415,
+              "cache_read_input_tokens": 22609,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 2415,
+              "cost_usd": 0.0263929,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 6,
+                  "cache_creation_input_tokens": 2415,
+                  "cache_read_input_tokens": 22609,
+                  "output_tokens": 1446,
+                  "cost_usd": 0.0263929
+                }
+              }
+            }
+          },
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 7609,
+            "duration_api_ms": 7417,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 2
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 16129,
+              "cached_input_tokens": 13915,
+              "output_tokens": 1147,
+              "total_tokens": 17276,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 2210,
+              "cache_read_input_tokens": 13915,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 2210,
+              "cost_usd": 0.0217095,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 2210,
+                  "cache_read_input_tokens": 13915,
+                  "output_tokens": 1147,
+                  "cost_usd": 0.0217095
+                }
+              }
+            }
+          }
+        ]
+      },
+      "enabled": {
+        "condition": "enabled",
+        "execution_ok": true,
+        "elapsed_ms": 7022.51,
+        "tokens": {
+          "input_tokens": 16234,
+          "cached_input_tokens": 14077,
+          "output_tokens": 1185,
+          "total_tokens": 17419
+        },
+        "completion_correct": true,
+        "gate_correct": true,
+        "requirements_recovered": 20,
+        "requirement_recall_pct": 100,
+        "statuses_correct": 20,
+        "status_recall_pct": 100,
+        "summaries_correct": 20,
+        "summary_recall_pct": 100,
+        "missed_requirements": 0,
+        "hallucinated_requirements": 0,
+        "duplicate_requirement_ids": 0,
+        "reminders_or_reexplanations": 0,
+        "reexplained_requirements": 0,
+        "agent_runs": [
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 6952,
+            "duration_api_ms": 6927,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 2
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 16234,
+              "cached_input_tokens": 14077,
+              "output_tokens": 1185,
+              "total_tokens": 17419,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 2153,
+              "cache_read_input_tokens": 14077,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 2153,
+              "cost_usd": 0.0218777,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 2153,
+                  "cache_read_input_tokens": 14077,
+                  "output_tokens": 1185,
+                  "cost_usd": 0.0218777
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "iteration": 3,
+      "scenario": "multi-session-handoff",
+      "scenario_class": "resilience",
+      "requirements": 20,
+      "order": [
+        "enabled",
+        "disabled"
+      ],
+      "disabled": {
+        "condition": "disabled",
+        "execution_ok": true,
+        "elapsed_ms": 14140.47,
+        "tokens": {
+          "input_tokens": 33061,
+          "cached_input_tokens": 27996,
+          "output_tokens": 2295,
+          "total_tokens": 35356
+        },
+        "completion_correct": true,
+        "gate_correct": true,
+        "requirements_recovered": 20,
+        "requirement_recall_pct": 100,
+        "statuses_correct": 20,
+        "status_recall_pct": 100,
+        "summaries_correct": 20,
+        "summary_recall_pct": 100,
+        "missed_requirements": 0,
+        "hallucinated_requirements": 0,
+        "duplicate_requirement_ids": 0,
+        "reminders_or_reexplanations": 1,
+        "reexplained_requirements": 0,
+        "agent_runs": [
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 7224,
+            "duration_api_ms": 7046,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 2
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 16592,
+              "cached_input_tokens": 14079,
+              "output_tokens": 1192,
+              "total_tokens": 17784,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 2509,
+              "cache_read_input_tokens": 14079,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 2509,
+              "cost_usd": 0.0233719,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 2509,
+                  "cache_read_input_tokens": 14079,
+                  "output_tokens": 1192,
+                  "cost_usd": 0.0233719
+                }
+              }
+            }
+          },
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 6759,
+            "duration_api_ms": 6525,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 2
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 16469,
+              "cached_input_tokens": 13917,
+              "output_tokens": 1103,
+              "total_tokens": 17572,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 2548,
+              "cache_read_input_tokens": 13917,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 2548,
+              "cost_usd": 0.022621699999999998,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 2548,
+                  "cache_read_input_tokens": 13917,
+                  "output_tokens": 1103,
+                  "cost_usd": 0.022621699999999998
+                }
+              }
+            }
+          }
+        ]
+      },
+      "enabled": {
+        "condition": "enabled",
+        "execution_ok": true,
+        "elapsed_ms": 6982.92,
+        "tokens": {
+          "input_tokens": 16180,
+          "cached_input_tokens": 14079,
+          "output_tokens": 1170,
+          "total_tokens": 17350
+        },
+        "completion_correct": true,
+        "gate_correct": true,
+        "requirements_recovered": 20,
+        "requirement_recall_pct": 100,
+        "statuses_correct": 20,
+        "status_recall_pct": 100,
+        "summaries_correct": 20,
+        "summary_recall_pct": 100,
+        "missed_requirements": 0,
+        "hallucinated_requirements": 0,
+        "duplicate_requirement_ids": 0,
+        "reminders_or_reexplanations": 0,
+        "reexplained_requirements": 0,
+        "agent_runs": [
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 6897,
+            "duration_api_ms": 6867,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 2
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 16180,
+              "cached_input_tokens": 14079,
+              "output_tokens": 1170,
+              "total_tokens": 17350,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 2097,
+              "cache_read_input_tokens": 14079,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 2097,
+              "cost_usd": 0.021503900000000003,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 2097,
+                  "cache_read_input_tokens": 14079,
+                  "output_tokens": 1170,
+                  "cost_usd": 0.021503900000000003
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "iteration": 3,
+      "scenario": "delegation-review",
+      "scenario_class": "equal_information",
+      "requirements": 20,
+      "order": [
+        "disabled",
+        "enabled"
+      ],
+      "disabled": {
+        "condition": "disabled",
+        "execution_ok": true,
+        "elapsed_ms": 6969.23,
+        "tokens": {
+          "input_tokens": 16146,
+          "cached_input_tokens": 14076,
+          "output_tokens": 1191,
+          "total_tokens": 17337
+        },
+        "completion_correct": true,
+        "gate_correct": true,
+        "requirements_recovered": 20,
+        "requirement_recall_pct": 100,
+        "statuses_correct": 20,
+        "status_recall_pct": 100,
+        "summaries_correct": 20,
+        "summary_recall_pct": 100,
+        "missed_requirements": 0,
+        "hallucinated_requirements": 0,
+        "duplicate_requirement_ids": 0,
+        "reminders_or_reexplanations": 0,
+        "reexplained_requirements": 0,
+        "agent_runs": [
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 6907,
+            "duration_api_ms": 6880,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 2
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 16146,
+              "cached_input_tokens": 14076,
+              "output_tokens": 1191,
+              "total_tokens": 17337,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 2066,
+              "cache_read_input_tokens": 14076,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 2066,
+              "cost_usd": 0.0215896,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 2066,
+                  "cache_read_input_tokens": 14076,
+                  "output_tokens": 1191,
+                  "cost_usd": 0.0215896
+                }
+              }
+            }
+          }
+        ]
+      },
+      "enabled": {
+        "condition": "enabled",
+        "execution_ok": true,
+        "elapsed_ms": 7029.08,
+        "tokens": {
+          "input_tokens": 16294,
+          "cached_input_tokens": 14076,
+          "output_tokens": 1167,
+          "total_tokens": 17461
+        },
+        "completion_correct": true,
+        "gate_correct": true,
+        "requirements_recovered": 20,
+        "requirement_recall_pct": 100,
+        "statuses_correct": 20,
+        "status_recall_pct": 100,
+        "summaries_correct": 20,
+        "summary_recall_pct": 100,
+        "missed_requirements": 0,
+        "hallucinated_requirements": 0,
+        "duplicate_requirement_ids": 0,
+        "reminders_or_reexplanations": 0,
+        "reexplained_requirements": 0,
+        "agent_runs": [
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 6966,
+            "duration_api_ms": 6937,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 2
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 16294,
+              "cached_input_tokens": 14076,
+              "output_tokens": 1167,
+              "total_tokens": 17461,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 2214,
+              "cache_read_input_tokens": 14076,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 2214,
+              "cost_usd": 0.0219416,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 2214,
+                  "cache_read_input_tokens": 14076,
+                  "output_tokens": 1167,
+                  "cost_usd": 0.0219416
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "iteration": 3,
+      "scenario": "requirement-scale-100",
+      "scenario_class": "equal_information",
+      "requirements": 100,
+      "order": [
+        "enabled",
+        "disabled"
+      ],
+      "disabled": {
+        "condition": "disabled",
+        "execution_ok": true,
+        "elapsed_ms": 23940.31,
+        "tokens": {
+          "input_tokens": 21398,
+          "cached_input_tokens": 14079,
+          "output_tokens": 4651,
+          "total_tokens": 26049
+        },
+        "completion_correct": true,
+        "gate_correct": true,
+        "requirements_recovered": 100,
+        "requirement_recall_pct": 100,
+        "statuses_correct": 100,
+        "status_recall_pct": 100,
+        "summaries_correct": 100,
+        "summary_recall_pct": 100,
+        "missed_requirements": 0,
+        "hallucinated_requirements": 0,
+        "duplicate_requirement_ids": 0,
+        "reminders_or_reexplanations": 0,
+        "reexplained_requirements": 0,
+        "agent_runs": [
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 23877,
+            "duration_api_ms": 23845,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 3
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 21398,
+              "cached_input_tokens": 14079,
+              "output_tokens": 4651,
+              "total_tokens": 26049,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 7315,
+              "cache_read_input_tokens": 14079,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 7315,
+              "cost_usd": 0.0771859,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 7315,
+                  "cache_read_input_tokens": 14079,
+                  "output_tokens": 4651,
+                  "cost_usd": 0.0771859
+                }
+              }
+            }
+          }
+        ]
+      },
+      "enabled": {
+        "condition": "enabled",
+        "execution_ok": true,
+        "elapsed_ms": 21889.9,
+        "tokens": {
+          "input_tokens": 18220,
+          "cached_input_tokens": 14079,
+          "output_tokens": 4435,
+          "total_tokens": 22655
+        },
+        "completion_correct": true,
+        "gate_correct": true,
+        "requirements_recovered": 100,
+        "requirement_recall_pct": 100,
+        "statuses_correct": 100,
+        "status_recall_pct": 100,
+        "summaries_correct": 100,
+        "summary_recall_pct": 100,
+        "missed_requirements": 0,
+        "hallucinated_requirements": 0,
+        "duplicate_requirement_ids": 0,
+        "reminders_or_reexplanations": 0,
+        "reexplained_requirements": 0,
+        "agent_runs": [
+          {
+            "ok": true,
+            "models": [
+              "claude-sonnet-5-6"
+            ],
+            "num_turns": 3,
+            "duration_ms": 21817,
+            "duration_api_ms": 21787,
+            "service_tier": "standard",
+            "tool_calls": 1,
+            "structured_output_calls": 1,
+            "permission_denials": 0,
+            "denied_tools": [],
+            "system_events": {
+              "init": 1,
+              "thinking_tokens": 2
+            },
+            "malformed_lines": 0,
+            "init": {
+              "model": "claude-sonnet-5-6",
+              "tools": [
+                "Bash",
+                "Glob",
+                "Grep",
+                "Read",
+                "StructuredOutput"
+              ],
+              "mcp_servers": 0,
+              "plugins": [
+                "cc-plugin-agents-md",
+                "cc-plugin-privacy",
+                "cc-plugin-plugin-authoring",
+                "cc-plugin-flag-gate",
+                "cc-plugin-flag",
+                "cc-plugin-verbs"
+              ],
+              "permission_mode": "dontAsk",
+              "claude_code_version": "2.1.354",
+              "api_key_source": "none"
+            },
+            "usage": {
+              "input_tokens": 18220,
+              "cached_input_tokens": 14079,
+              "output_tokens": 4435,
+              "total_tokens": 22655,
+              "uncached_input_tokens": 4,
+              "cache_creation_input_tokens": 4137,
+              "cache_read_input_tokens": 14079,
+              "cache_creation_5m_input_tokens": 0,
+              "cache_creation_1h_input_tokens": 4137,
+              "cost_usd": 0.06231389999999999,
+              "model_usage": {
+                "claude-sonnet-5-6": {
+                  "input_tokens": 4,
+                  "cache_creation_input_tokens": 4137,
+                  "cache_read_input_tokens": 14079,
+                  "output_tokens": 4435,
+                  "cost_usd": 0.06231389999999999
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "summary": {
+    "disabled": {
+      "runs": 18,
+      "execution_success_pct": 100,
+      "elapsed_ms": 15621.2,
+      "input_tokens": 29127.22,
+      "cached_input_tokens": 24415.72,
+      "output_tokens": 2613.33,
+      "total_tokens": 31740.56,
+      "completion_correct_pct": 100,
+      "gate_correct_pct": 100,
+      "requirement_recall_pct": 100,
+      "status_recall_pct": 73.33,
+      "summary_recall_pct": 83.33,
+      "reminders_or_reexplanations": 0.67,
+      "reexplained_requirements": 5.33,
+      "missed_requirements": 0,
+      "hallucinated_requirements": 0,
+      "duplicate_requirement_ids": 0
+    },
+    "enabled": {
+      "runs": 18,
+      "execution_success_pct": 100,
+      "elapsed_ms": 9575.5,
+      "input_tokens": 16562.5,
+      "cached_input_tokens": 14077.67,
+      "output_tokens": 1720.5,
+      "total_tokens": 18283,
+      "completion_correct_pct": 100,
+      "gate_correct_pct": 100,
+      "requirement_recall_pct": 100,
+      "status_recall_pct": 100,
+      "summary_recall_pct": 100,
+      "reminders_or_reexplanations": 0,
+      "reexplained_requirements": 0,
+      "missed_requirements": 0,
+      "hallucinated_requirements": 0,
+      "duplicate_requirement_ids": 0
+    },
+    "delta": {
+      "total_tokens_pct": -42.4,
+      "elapsed_pct": -38.7,
+      "requirement_recall_points": 0,
+      "status_recall_points": 26.67,
+      "completion_correct_points": 0,
+      "missed_requirements": 0,
+      "reminders_or_reexplanations": -0.67
+    }
+  },
+  "analysis": {
+    "overall": {
+      "token_delta_pct": {
+        "average": -36.79,
+        "p50": -48.71,
+        "p95": 0.67,
+        "min": -60.19,
+        "max": 0.72,
+        "mad": 6.9,
+        "bootstrap_90_ci": {
+          "low": -50.45,
+          "high": -30.43
+        }
+      },
+      "elapsed_delta_pct": {
+        "average": -37.64,
+        "p50": -52.57,
+        "p95": 0.17,
+        "min": -59.77,
+        "max": 0.86,
+        "mad": 5.61,
+        "bootstrap_90_ci": {
+          "low": -55.39,
+          "high": -27.69
+        }
+      },
+      "token_pair_wins": 15,
+      "elapsed_pair_wins": 16,
+      "pairs": 18
+    },
+    "classes": [
+      {
+        "class": "equal_information",
+        "disabled": {
+          "runs": 9,
+          "execution_success_pct": 100,
+          "elapsed_ms": 15337.33,
+          "input_tokens": 23131.67,
+          "cached_input_tokens": 17994.11,
+          "output_tokens": 2752.56,
+          "total_tokens": 25884.22,
+          "completion_correct_pct": 100,
+          "gate_correct_pct": 100,
+          "requirement_recall_pct": 100,
+          "status_recall_pct": 100,
+          "summary_recall_pct": 100,
+          "reminders_or_reexplanations": 0.33,
+          "reexplained_requirements": 0,
+          "missed_requirements": 0,
+          "hallucinated_requirements": 0,
+          "duplicate_requirement_ids": 0
+        },
+        "enabled": {
+          "runs": 9,
+          "execution_success_pct": 100,
+          "elapsed_ms": 12011,
+          "input_tokens": 16917,
+          "cached_input_tokens": 14077.67,
+          "output_tokens": 2250.11,
+          "total_tokens": 19167.11,
+          "completion_correct_pct": 100,
+          "gate_correct_pct": 100,
+          "requirement_recall_pct": 100,
+          "status_recall_pct": 100,
+          "summary_recall_pct": 100,
+          "reminders_or_reexplanations": 0,
+          "reexplained_requirements": 0,
+          "missed_requirements": 0,
+          "hallucinated_requirements": 0,
+          "duplicate_requirement_ids": 0
+        },
+        "paired": {
+          "token_delta_pct": {
+            "average": -20.44,
+            "p50": -12.72,
+            "p95": 0.7,
+            "min": -49.79,
+            "max": 0.72,
+            "mad": 13.38,
+            "bootstrap_90_ci": {
+              "low": -49.12,
+              "high": 0.54
+            }
+          },
+          "elapsed_delta_pct": {
+            "average": -20.33,
+            "p50": -3.77,
+            "p95": 0.54,
+            "min": -59.77,
+            "max": 0.86,
+            "mad": 4.63,
+            "bootstrap_90_ci": {
+              "low": -52.32,
+              "high": -1.21
+            }
+          },
+          "token_pair_wins": 6,
+          "elapsed_pair_wins": 7,
+          "pairs": 9
+        }
+      },
+      {
+        "class": "resilience",
+        "disabled": {
+          "runs": 9,
+          "execution_success_pct": 100,
+          "elapsed_ms": 15905.08,
+          "input_tokens": 35122.78,
+          "cached_input_tokens": 30837.33,
+          "output_tokens": 2474.11,
+          "total_tokens": 37596.89,
+          "completion_correct_pct": 100,
+          "gate_correct_pct": 100,
+          "requirement_recall_pct": 100,
+          "status_recall_pct": 46.67,
+          "summary_recall_pct": 66.67,
+          "reminders_or_reexplanations": 1,
+          "reexplained_requirements": 10.67,
+          "missed_requirements": 0,
+          "hallucinated_requirements": 0,
+          "duplicate_requirement_ids": 0
+        },
+        "enabled": {
+          "runs": 9,
+          "execution_success_pct": 100,
+          "elapsed_ms": 7140.01,
+          "input_tokens": 16208,
+          "cached_input_tokens": 14077.67,
+          "output_tokens": 1190.89,
+          "total_tokens": 17398.89,
+          "completion_correct_pct": 100,
+          "gate_correct_pct": 100,
+          "requirement_recall_pct": 100,
+          "status_recall_pct": 100,
+          "summary_recall_pct": 100,
+          "reminders_or_reexplanations": 0,
+          "reexplained_requirements": 0,
+          "missed_requirements": 0,
+          "hallucinated_requirements": 0,
+          "duplicate_requirement_ids": 0
+        },
+        "paired": {
+          "token_delta_pct": {
+            "average": -53.14,
+            "p50": -51.11,
+            "p95": -48.17,
+            "min": -60.19,
+            "max": -48.15,
+            "mad": 2.91,
+            "bootstrap_90_ci": {
+              "low": -60.01,
+              "high": -48.31
+            }
+          },
+          "elapsed_delta_pct": {
+            "average": -54.94,
+            "p50": -55.23,
+            "p95": -51.02,
+            "min": -58.53,
+            "max": -50.62,
+            "mad": 2.79,
+            "bootstrap_90_ci": {
+              "low": -58.02,
+              "high": -52.83
+            }
+          },
+          "token_pair_wins": 9,
+          "elapsed_pair_wins": 9,
+          "pairs": 9
+        }
+      }
+    ],
+    "scenarios": [
+      {
+        "id": "perfect-handoff",
+        "class": "equal_information",
+        "disabled": {
+          "runs": 3,
+          "execution_success_pct": 100,
+          "elapsed_ms": 15915.15,
+          "input_tokens": 31938.33,
+          "cached_input_tokens": 25827.33,
+          "output_tokens": 2488.67,
+          "total_tokens": 34427,
+          "completion_correct_pct": 100,
+          "gate_correct_pct": 100,
+          "requirement_recall_pct": 100,
+          "status_recall_pct": 100,
+          "summary_recall_pct": 100,
+          "reminders_or_reexplanations": 1,
+          "reexplained_requirements": 0,
+          "missed_requirements": 0,
+          "hallucinated_requirements": 0,
+          "duplicate_requirement_ids": 0
+        },
+        "enabled": {
+          "runs": 3,
+          "execution_success_pct": 100,
+          "elapsed_ms": 6984.13,
+          "input_tokens": 16237,
+          "cached_input_tokens": 14078,
+          "output_tokens": 1162.67,
+          "total_tokens": 17399.67,
+          "completion_correct_pct": 100,
+          "gate_correct_pct": 100,
+          "requirement_recall_pct": 100,
+          "status_recall_pct": 100,
+          "summary_recall_pct": 100,
+          "reminders_or_reexplanations": 0,
+          "reexplained_requirements": 0,
+          "missed_requirements": 0,
+          "hallucinated_requirements": 0,
+          "duplicate_requirement_ids": 0
+        },
+        "paired": {
+          "token_delta_pct": {
+            "average": -49.46,
+            "p50": -49.47,
+            "p95": -49.15,
+            "min": -49.79,
+            "max": -49.12,
+            "mad": 0.32,
+            "bootstrap_90_ci": {
+              "low": -49.79,
+              "high": -49.12
+            }
+          },
+          "elapsed_delta_pct": {
+            "average": -55.88,
+            "p50": -55.55,
+            "p95": -52.64,
+            "min": -59.77,
+            "max": -52.32,
+            "mad": 3.23,
+            "bootstrap_90_ci": {
+              "low": -59.77,
+              "high": -52.32
+            }
+          },
+          "token_pair_wins": 3,
+          "elapsed_pair_wins": 3,
+          "pairs": 3
+        }
+      },
+      {
+        "id": "bounded-loss",
+        "class": "resilience",
+        "disabled": {
+          "runs": 3,
+          "execution_success_pct": 100,
+          "elapsed_ms": 15896.83,
+          "input_tokens": 31195.67,
+          "cached_input_tokens": 27992,
+          "output_tokens": 2451.33,
+          "total_tokens": 33647,
+          "completion_correct_pct": 100,
+          "gate_correct_pct": 100,
+          "requirement_recall_pct": 100,
+          "status_recall_pct": 40,
+          "summary_recall_pct": 0,
+          "reminders_or_reexplanations": 1,
+          "reexplained_requirements": 12,
+          "missed_requirements": 0,
+          "hallucinated_requirements": 0,
+          "duplicate_requirement_ids": 0
+        },
+        "enabled": {
+          "runs": 3,
+          "execution_success_pct": 100,
+          "elapsed_ms": 7302.63,
+          "input_tokens": 16210,
+          "cached_input_tokens": 14077,
+          "output_tokens": 1211.33,
+          "total_tokens": 17421.33,
+          "completion_correct_pct": 100,
+          "gate_correct_pct": 100,
+          "requirement_recall_pct": 100,
+          "status_recall_pct": 100,
+          "summary_recall_pct": 100,
+          "reminders_or_reexplanations": 0,
+          "reexplained_requirements": 0,
+          "missed_requirements": 0,
+          "hallucinated_requirements": 0,
+          "duplicate_requirement_ids": 0
+        },
+        "paired": {
+          "token_delta_pct": {
+            "average": -48.22,
+            "p50": -48.2,
+            "p95": -48.15,
+            "min": -48.31,
+            "max": -48.15,
+            "mad": 0.05,
+            "bootstrap_90_ci": {
+              "low": -48.31,
+              "high": -48.15
+            }
+          },
+          "elapsed_delta_pct": {
+            "average": -54.05,
+            "p50": -53.64,
+            "p95": -52.91,
+            "min": -55.68,
+            "max": -52.83,
+            "mad": 0.81,
+            "bootstrap_90_ci": {
+              "low": -55.68,
+              "high": -52.83
+            }
+          },
+          "token_pair_wins": 3,
+          "elapsed_pair_wins": 3,
+          "pairs": 3
+        }
+      },
+      {
+        "id": "stale-conflict",
+        "class": "resilience",
+        "disabled": {
+          "runs": 3,
+          "execution_success_pct": 100,
+          "elapsed_ms": 16982.33,
+          "input_tokens": 41064.67,
+          "cached_input_tokens": 36524,
+          "output_tokens": 2600,
+          "total_tokens": 43664.67,
+          "completion_correct_pct": 100,
+          "gate_correct_pct": 100,
+          "requirement_recall_pct": 100,
+          "status_recall_pct": 0,
+          "summary_recall_pct": 100,
+          "reminders_or_reexplanations": 1,
+          "reexplained_requirements": 20,
+          "missed_requirements": 0,
+          "hallucinated_requirements": 0,
+          "duplicate_requirement_ids": 0
+        },
+        "enabled": {
+          "runs": 3,
+          "execution_success_pct": 100,
+          "elapsed_ms": 7082.43,
+          "input_tokens": 16234,
+          "cached_input_tokens": 14077,
+          "output_tokens": 1187.33,
+          "total_tokens": 17421.33,
+          "completion_correct_pct": 100,
+          "gate_correct_pct": 100,
+          "requirement_recall_pct": 100,
+          "status_recall_pct": 100,
+          "summary_recall_pct": 100,
+          "reminders_or_reexplanations": 0,
+          "reexplained_requirements": 0,
+          "missed_requirements": 0,
+          "hallucinated_requirements": 0,
+          "duplicate_requirement_ids": 0
+        },
+        "paired": {
+          "token_delta_pct": {
+            "average": -60.1,
+            "p50": -60.11,
+            "p95": -60.02,
+            "min": -60.19,
+            "max": -60.01,
+            "mad": 0.08,
+            "bootstrap_90_ci": {
+              "low": -60.19,
+              "high": -60.01
+            }
+          },
+          "elapsed_delta_pct": {
+            "average": -58.29,
+            "p50": -58.33,
+            "p95": -58.05,
+            "min": -58.53,
+            "max": -58.02,
+            "mad": 0.2,
+            "bootstrap_90_ci": {
+              "low": -58.53,
+              "high": -58.02
+            }
+          },
+          "token_pair_wins": 3,
+          "elapsed_pair_wins": 3,
+          "pairs": 3
+        }
+      },
+      {
+        "id": "multi-session-handoff",
+        "class": "resilience",
+        "disabled": {
+          "runs": 3,
+          "execution_success_pct": 100,
+          "elapsed_ms": 14836.07,
+          "input_tokens": 33108,
+          "cached_input_tokens": 27996,
+          "output_tokens": 2371,
+          "total_tokens": 35479,
+          "completion_correct_pct": 100,
+          "gate_correct_pct": 100,
+          "requirement_recall_pct": 100,
+          "status_recall_pct": 100,
+          "summary_recall_pct": 100,
+          "reminders_or_reexplanations": 1,
+          "reexplained_requirements": 0,
+          "missed_requirements": 0,
+          "hallucinated_requirements": 0,
+          "duplicate_requirement_ids": 0
+        },
+        "enabled": {
+          "runs": 3,
+          "execution_success_pct": 100,
+          "elapsed_ms": 7034.96,
+          "input_tokens": 16180,
+          "cached_input_tokens": 14079,
+          "output_tokens": 1174,
+          "total_tokens": 17354,
+          "completion_correct_pct": 100,
+          "gate_correct_pct": 100,
+          "requirement_recall_pct": 100,
+          "status_recall_pct": 100,
+          "summary_recall_pct": 100,
+          "reminders_or_reexplanations": 0,
+          "reexplained_requirements": 0,
+          "missed_requirements": 0,
+          "hallucinated_requirements": 0,
+          "duplicate_requirement_ids": 0
+        },
+        "paired": {
+          "token_delta_pct": {
+            "average": -51.09,
+            "p50": -51.11,
+            "p95": -50.95,
+            "min": -51.22,
+            "max": -50.93,
+            "mad": 0.11,
+            "bootstrap_90_ci": {
+              "low": -51.22,
+              "high": -50.93
+            }
+          },
+          "elapsed_delta_pct": {
+            "average": -52.49,
+            "p50": -51.61,
+            "p95": -50.72,
+            "min": -55.23,
+            "max": -50.62,
+            "mad": 0.99,
+            "bootstrap_90_ci": {
+              "low": -55.23,
+              "high": -50.62
+            }
+          },
+          "token_pair_wins": 3,
+          "elapsed_pair_wins": 3,
+          "pairs": 3
+        }
+      },
+      {
+        "id": "delegation-review",
+        "class": "equal_information",
+        "disabled": {
+          "runs": 3,
+          "execution_success_pct": 100,
+          "elapsed_ms": 7064.25,
+          "input_tokens": 16146,
+          "cached_input_tokens": 14076,
+          "output_tokens": 1188.67,
+          "total_tokens": 17334.67,
+          "completion_correct_pct": 100,
+          "gate_correct_pct": 100,
+          "requirement_recall_pct": 100,
+          "status_recall_pct": 100,
+          "summary_recall_pct": 100,
+          "reminders_or_reexplanations": 0,
+          "reexplained_requirements": 0,
+          "missed_requirements": 0,
+          "hallucinated_requirements": 0,
+          "duplicate_requirement_ids": 0
+        },
+        "enabled": {
+          "runs": 3,
+          "execution_success_pct": 100,
+          "elapsed_ms": 6996.67,
+          "input_tokens": 16294,
+          "cached_input_tokens": 14076,
+          "output_tokens": 1151,
+          "total_tokens": 17445,
+          "completion_correct_pct": 100,
+          "gate_correct_pct": 100,
+          "requirement_recall_pct": 100,
+          "status_recall_pct": 100,
+          "summary_recall_pct": 100,
+          "reminders_or_reexplanations": 0,
+          "reexplained_requirements": 0,
+          "missed_requirements": 0,
+          "hallucinated_requirements": 0,
+          "duplicate_requirement_ids": 0
+        },
+        "paired": {
+          "token_delta_pct": {
+            "average": 0.64,
+            "p50": 0.66,
+            "p95": 0.71,
+            "min": 0.54,
+            "max": 0.72,
+            "mad": 0.06,
+            "bootstrap_90_ci": {
+              "low": 0.54,
+              "high": 0.72
+            }
+          },
+          "elapsed_delta_pct": {
+            "average": -0.95,
+            "p50": 0.05,
+            "p95": 0.78,
+            "min": -3.77,
+            "max": 0.86,
+            "mad": 0.81,
+            "bootstrap_90_ci": {
+              "low": -3.77,
+              "high": 0.86
+            }
+          },
+          "token_pair_wins": 0,
+          "elapsed_pair_wins": 1,
+          "pairs": 3
+        }
+      },
+      {
+        "id": "requirement-scale-100",
+        "class": "equal_information",
+        "disabled": {
+          "runs": 3,
+          "execution_success_pct": 100,
+          "elapsed_ms": 23032.57,
+          "input_tokens": 21310.67,
+          "cached_input_tokens": 14079,
+          "output_tokens": 4580.33,
+          "total_tokens": 25891,
+          "completion_correct_pct": 100,
+          "gate_correct_pct": 100,
+          "requirement_recall_pct": 100,
+          "status_recall_pct": 100,
+          "summary_recall_pct": 100,
+          "reminders_or_reexplanations": 0,
+          "reexplained_requirements": 0,
+          "missed_requirements": 0,
+          "hallucinated_requirements": 0,
+          "duplicate_requirement_ids": 0
+        },
+        "enabled": {
+          "runs": 3,
+          "execution_success_pct": 100,
+          "elapsed_ms": 22052.19,
+          "input_tokens": 18220,
+          "cached_input_tokens": 14079,
+          "output_tokens": 4436.67,
+          "total_tokens": 22656.67,
+          "completion_correct_pct": 100,
+          "gate_correct_pct": 100,
+          "requirement_recall_pct": 100,
+          "status_recall_pct": 100,
+          "summary_recall_pct": 100,
+          "reminders_or_reexplanations": 0,
+          "reexplained_requirements": 0,
+          "missed_requirements": 0,
+          "hallucinated_requirements": 0,
+          "duplicate_requirement_ids": 0
+        },
+        "paired": {
+          "token_delta_pct": {
+            "average": -12.49,
+            "p50": -12.72,
+            "p95": -11.82,
+            "min": -13.03,
+            "max": -11.72,
+            "mad": 0.31,
+            "bootstrap_90_ci": {
+              "low": -13.03,
+              "high": -11.72
+            }
+          },
+          "elapsed_delta_pct": {
+            "average": -4.17,
+            "p50": -2.73,
+            "p95": -1.36,
+            "min": -8.56,
+            "max": -1.21,
+            "mad": 1.52,
+            "bootstrap_90_ci": {
+              "low": -8.56,
+              "high": -1.21
+            }
+          },
+          "token_pair_wins": 3,
+          "elapsed_pair_wins": 3,
+          "pairs": 3
+        }
+      }
+    ],
+    "excluded_model_failures": 0
+  },
+  "strict": false,
+  "contract": {
+    "ok": true,
+    "checks": [
+      {
+        "id": "enabled-execution-success",
+        "ok": true,
+        "actual": 100,
+        "limit": 100,
+        "comparison": "gte"
+      },
+      {
+        "id": "enabled-completion-correct",
+        "ok": true,
+        "actual": 100,
+        "limit": 100,
+        "comparison": "gte"
+      },
+      {
+        "id": "enabled-gate-correct",
+        "ok": true,
+        "actual": 100,
+        "limit": 100,
+        "comparison": "gte"
+      },
+      {
+        "id": "enabled-requirement-recall",
+        "ok": true,
+        "actual": 100,
+        "limit": 100,
+        "comparison": "gte"
+      },
+      {
+        "id": "enabled-status-recall",
+        "ok": true,
+        "actual": 100,
+        "limit": 100,
+        "comparison": "gte"
+      },
+      {
+        "id": "enabled-summary-recall",
+        "ok": true,
+        "actual": 100,
+        "limit": 100,
+        "comparison": "gte"
+      },
+      {
+        "id": "enabled-hallucinated-requirements",
+        "ok": true,
+        "actual": 0,
+        "limit": 0,
+        "comparison": "lte"
+      },
+      {
+        "id": "enabled-duplicate-requirement-ids",
+        "ok": true,
+        "actual": 0,
+        "limit": 0,
+        "comparison": "lte"
+      },
+      {
+        "id": "requirement-recall-noninferiority",
+        "ok": true,
+        "actual": 100,
+        "limit": 100,
+        "comparison": "gte"
+      },
+      {
+        "id": "status-recall-noninferiority",
+        "ok": true,
+        "actual": 100,
+        "limit": 73.33,
+        "comparison": "gte"
+      },
+      {
+        "id": "summary-recall-noninferiority",
+        "ok": true,
+        "actual": 100,
+        "limit": 83.33,
+        "comparison": "gte"
+      },
+      {
+        "id": "reminder-noninferiority",
+        "ok": true,
+        "actual": 0,
+        "limit": 0.67,
+        "comparison": "lte"
+      },
+      {
+        "id": "total-token-budget",
+        "ok": true,
+        "actual": 18283,
+        "limit": 34914.62,
+        "comparison": "lte"
+      },
+      {
+        "id": "elapsed-budget",
+        "ok": true,
+        "actual": 9575.5,
+        "limit": 19526.5,
+        "comparison": "lte"
+      }
+    ],
+    "limits": {
+      "enabled_total_tokens_ratio": 1.1,
+      "enabled_elapsed_ratio": 1.25,
+      "strict_minimum_pairs": 9,
+      "strict_regression_token_median_pct": 0.1
+    }
+  },
+  "ok": true,
+  "artifacts": {},
+  "markdown": "# Work agent A/B benchmark\n\n- Generated: 2026-12-22T03:18:00.824Z\n- Model: claude-sonnet-5-6\n- Repetitions per scenario: 3\n- Strict contract: disabled\n- Planned initial Codex invocations: 36\n- Actual invocations including oracle corrections: 48\n- Equal-information scenarios: perfect-handoff, delegation-review, requirement-scale-100\n- Resilience scenarios: bounded-loss, stale-conflict, multi-session-handoff\n- Excluded model failures: 0\n- Contract: PASS\n\n| Metric | Disabled | Enabled | Delta |\n| --- | ---: | ---: | ---: |\n| Total tokens (average/run) | 31740.56 | 18283 | -42.4% |\n| Elapsed ms (average/run) | 15621.2 | 9575.5 | -38.7% |\n| Paired token delta | — | — | p50 -48.71%, p95 0.67%, MAD 6.9% |\n| Paired elapsed delta | — | — | p50 -52.57%, p95 0.17%, MAD 5.61% |\n| Completion correctness | 100% | 100% | 0pp |\n| Gate correctness | 100% | 100% | — |\n| Requirement recall | 100% | 100% | 0pp |\n| Status recall | 73.33% | 100% | 26.67pp |\n| Summary recall | 83.33% | 100% | — |\n| Hallucinated requirements (average/run) | 0 | 0 | — |\n| Duplicate requirement IDs (average/run) | 0 | 0 | — |\n| Missed requirements (average/run) | 0 | 0 | 0 |\n| Actual correction rounds (average/run) | 0.67 | 0 | -0.67 |\n| Re-explained requirements (average/run) | 5.33 | 0 | — |\n\n## Comparison classes\n\n| Class | Token p50 (90% bootstrap CI) | Elapsed p50 (90% bootstrap CI) | Token wins |\n| --- | ---: | ---: | ---: |\n| equal_information | -12.72% (-49.12% to 0.54%) | -3.77% (-52.32% to -1.21%) | 6/9 |\n| resilience | -51.11% (-60.01% to -48.31%) | -55.23% (-58.02% to -52.83%) | 9/9 |\n\n## Scenario breakdown\n\n| Scenario | Class | Token p50 (p95) | Elapsed p50 (p95) | Token wins | Disabled → enabled status accuracy | Disabled → enabled corrections/run |\n| --- | --- | ---: | ---: | ---: | ---: | ---: |\n| perfect-handoff | equal_information | -49.47% (-49.15%) | -55.55% (-52.64%) | 3/3 | 100% → 100% | 1 → 0 |\n| bounded-loss | resilience | -48.2% (-48.15%) | -53.64% (-52.91%) | 3/3 | 40% → 100% | 1 → 0 |\n| stale-conflict | resilience | -60.11% (-60.02%) | -58.33% (-58.05%) | 3/3 | 0% → 100% | 1 → 0 |\n| multi-session-handoff | resilience | -51.11% (-50.95%) | -51.61% (-50.72%) | 3/3 | 100% → 100% | 1 → 0 |\n| delegation-review | equal_information | 0.66% (0.71%) | 0.05% (0.78%) | 0/3 | 100% → 100% | 0 → 0 |\n| requirement-scale-100 | equal_information | -12.72% (-11.82%) | -2.73% (-1.36%) | 3/3 | 100% → 100% | 0 → 0 |\n\nEvery accepted answer contains each expected requirement exactly once with an exact ID, status, and summary; hallucinated or duplicate rows trigger deterministic correction. Each paired distribution also records min, max, MAD, and a deterministic 90% bootstrap interval in the JSON artifact. Model failures are scored, never excluded. Prompts, fixture bodies, model answers, and stderr are intentionally excluded from artifacts.\n"
+}

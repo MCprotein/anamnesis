@@ -574,6 +574,7 @@ for the detailed trust and execution model.
 - [Sol Work A/B diagnostic](docs/benchmark-evidence/work-agent-ab/sol-3pair/README.md) — three-pair cross-model evidence
 - [Parallel-agent Luna benchmark](docs/benchmark-evidence/work-parallel-agent-ab/README.md) — held-out accuracy, cost, and latency gates
 - [Claude Code model benchmarks](docs/benchmark-evidence/claude-models/README.md) — Work A/B and retrieval batching on Haiku, Sonnet, and Opus 5.5
+- [Claude Opus 5.6 and Sonnet 5.6 review](docs/benchmark-evidence/claude-5-6/README.md) — Work A/B and local token shares (Korean)
 - [Roadmap](docs/ROADMAP.md) — shipped and deferred work
 - [Contributing](CONTRIBUTING.md) — fragments and project development
 - [Changelog](CHANGELOG.md) — release history
