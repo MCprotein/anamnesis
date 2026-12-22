@@ -13,6 +13,12 @@ const jobBytes = 4 * 1024 * 1024;
 // A job without a thread row is shown this long while it has no end.
 const jobWindow = 6 * hour;
 const shown = 5;
+// A tool can run this long without a new line in the log.
+const threadWindow = 6 * hour;
+// The two clocks of a job and its thread differ by a few seconds.
+const slack = 60000;
+// Without a process to check, an open tool is no sign of work after this time.
+const guess = hour / 2;
 
 function sqliteHome(home: string) {
 	const config = path.join(home, "config.toml");
@@ -32,6 +38,7 @@ type Thread = {
 	id: string;
 	cwd: string;
 	created: number;
+	updated: number;
 	rollout: string;
 	path: string | null;
 	nickname: string | null;
@@ -51,6 +58,8 @@ type Job = {
 	start?: number;
 	end?: number;
 	cwd: string;
+	// The process ID now belongs to a process that started after the job.
+	reused?: boolean;
 };
 type Turn = {
 	open?: boolean;
@@ -65,6 +74,9 @@ type Status = {
 	end?: number;
 	unknown?: boolean;
 	note?: string;
+	// The last sign of life, and how long a row without an end stays after it.
+	seen?: number;
+	keep?: number;
 };
 export type CodexRecords = {
 	available: boolean;
@@ -171,32 +183,105 @@ function parseJob(r: Record<string, unknown>): Job | undefined {
 	};
 }
 
+// An open turn proves nothing if its process ID was used again.
+async function checkProcesses(jobs: Job[]) {
+	const open = jobs.filter((j) => running(j) && j.pid && j.start);
+	if (!open.length) return jobs;
+	let out = "";
+	try {
+		const pids = open.map((j) => j.pid).join(",");
+		out = (
+			await exec("ps", ["-o", "pid=,lstart=", "-p", pids], {
+				timeout: 1000,
+				env: { ...process.env, LC_ALL: "C" },
+			})
+		).stdout;
+	} catch (error) {
+		// It also fails when one of the processes is gone.
+		out = String((error as { stdout?: unknown }).stdout ?? "");
+	}
+	const starts = new Map(
+		out.split("\n").map((line) => {
+			const [, pid, at] = line.match(/^\s*(\d+)\s+(.+?)\s*$/) ?? [];
+			return [Number(pid), Date.parse(at ?? "")];
+		}),
+	);
+	return jobs.map((j) =>
+		open.includes(j) && starts.get(j.pid!)! > j.start! + slack
+			? { ...j, reused: true }
+			: j,
+	);
+}
+
+type Columns = { threads: Set<string>; edges: boolean };
+const required = [
+	"id",
+	"rollout_path",
+	"cwd",
+	"source",
+	"created_at",
+	"updated_at",
+];
+// The title, name and first message of a thread hold prompt text. A parent can
+// be quiet while its subagents work, so the parents are read too.
+function threadSql(ids: string[], columns?: Columns) {
+	const known = ids.filter((id) => /^[\w-]{1,64}$/.test(id));
+	const optional = (name: string) =>
+		!columns || columns.threads.has(name) ? "t." + name : "NULL";
+	const edges =
+		!columns || columns.edges
+			? "thread_spawn_edges"
+			: "(SELECT NULL AS parent_thread_id,NULL AS child_thread_id)";
+	return `WITH RECURSIVE recent AS (
+ SELECT id FROM threads
+ WHERE updated_at BETWEEN unixepoch()-${threadWindow / 1000} AND unixepoch()+60
+ ORDER BY updated_at DESC LIMIT 600),
+ tree(id) AS (SELECT id FROM recent UNION
+ SELECT id FROM threads WHERE id IN (${known.map((id) => `'${id}'`).join(",")}) UNION
+ SELECT e.parent_thread_id FROM tree JOIN ${edges} e ON e.child_thread_id=tree.id)
+ SELECT t.id,t.cwd,t.created_at AS created,t.updated_at AS updated,t.rollout_path AS rollout,
+ ${optional("agent_path")} AS path,${optional("agent_nickname")} AS nickname,
+ ${optional("model")} AS model,${optional("reasoning_effort")} AS effort,
+ substr(t.source,1,12) AS source,${optional("originator")} AS originator,
+ e.parent_thread_id AS parent
+ FROM tree JOIN threads t ON t.id=tree.id
+ LEFT JOIN ${edges} e ON e.child_thread_id=t.id;`;
+}
+
 async function readThreads(home: string, ids: string[]) {
 	const state = path.join(sqliteHome(home), "state_5.sqlite");
 	if (!fs.existsSync(state)) return [];
-	// The title, name and first message of a thread hold prompt text. A parent
-	// can be quiet while its subagents work, so the parents are read too.
-	const known = ids.filter((id) => /^[\w-]{1,64}$/.test(id));
-	const sql = `PRAGMA trusted_schema=OFF;
- PRAGMA query_only=ON;
- WITH RECURSIVE recent AS (
- SELECT id FROM threads
- WHERE updated_at BETWEEN unixepoch()-3600 AND unixepoch()+60
- OR id IN (${known.map((id) => `'${id}'`).join(",")})
- ORDER BY updated_at DESC LIMIT 300),
- tree(id) AS (SELECT id FROM recent UNION
- SELECT e.parent_thread_id FROM tree JOIN thread_spawn_edges e ON e.child_thread_id=tree.id)
- SELECT t.id,t.cwd,t.created_at AS created,t.rollout_path AS rollout,
- t.agent_path AS path,t.agent_nickname AS nickname,t.model,t.reasoning_effort AS effort,
- substr(t.source,1,12) AS source,t.originator,e.parent_thread_id AS parent
- FROM tree JOIN threads t ON t.id=tree.id
- LEFT JOIN thread_spawn_edges e ON e.child_thread_id=t.id;`;
-	const { stdout } = await exec(
-		"sqlite3",
-		["-batch", "-init", os.devNull, "-readonly", "-json", state, sql],
-		{ timeout: 1200, maxBuffer: 1024 * 1024 },
-	);
-	return JSON.parse(stdout.trim() || "[]") as Thread[];
+	const query = async (sql: string) => {
+		const { stdout } = await exec(
+			"sqlite3",
+			[
+				"-batch",
+				"-init",
+				os.devNull,
+				"-readonly",
+				"-json",
+				state,
+				"PRAGMA trusted_schema=OFF;PRAGMA query_only=ON;" + sql,
+			],
+			{ timeout: 1200, maxBuffer: 1024 * 1024 },
+		);
+		return JSON.parse(stdout.trim() || "[]");
+	};
+	try {
+		return (await query(threadSql(ids))) as Thread[];
+	} catch (error) {
+		// Older Codex releases have fewer columns and no table of subagents.
+		if (!/no such (column|table)/.test(String(error))) throw error;
+		const rows: { part: string; name: string }[] = await query(
+			`SELECT 'thread' AS part,name FROM pragma_table_info('threads')
+ UNION ALL SELECT 'edge',name FROM pragma_table_info('thread_spawn_edges');`,
+		);
+		const of = (part: string) =>
+			new Set(rows.filter((r) => r.part === part).map((r) => r.name));
+		const columns = { threads: of("thread"), edges: of("edge").size > 0 };
+		if (required.some((name) => !columns.threads.has(name))) throw error;
+		return (await query(threadSql(ids, columns))) as Thread[];
+	}
 }
 
 export async function codexRecords(
@@ -205,13 +290,13 @@ export async function codexRecords(
 	home = process.env.CODEX_HOME || path.join(os.homedir(), ".codex"),
 	now = Date.now(),
 ): Promise<CodexRecords> {
-	const jobs = claudeHome ? readJobs(claudeHome, now) : [];
-	try {
-		const ids = jobs.flatMap((j) => j.thread ?? []);
-		return { available: true, jobs, threads: await readThreads(home, ids) };
-	} catch {
-		return { available: false, jobs, threads: [] };
-	}
+	const found = claudeHome ? readJobs(claudeHome, now) : [];
+	const ids = found.flatMap((j) => j.thread ?? []);
+	const [jobs, threads] = await Promise.all([
+		checkProcesses(found),
+		readThreads(home, ids).catch(() => undefined),
+	]);
+	return { available: !!threads, jobs, threads: threads ?? [] };
 }
 
 const turns = new Map<string, { key: string; turn: Turn }>();
@@ -285,33 +370,51 @@ const running = (job?: Job) =>
 
 // A job can say "running" after its process is gone, and a process ID can be
 // used again. So an old record alone never means that something works.
-function judge(now: number, turn?: Turn, job?: Job, own = true): Status {
-	const newer = (turn?.started ?? 0) > (job?.end ?? Infinity);
+function judge(now: number, last?: Turn, job?: Job, own = true): Status {
+	let turn = last;
+	// A job can resume a thread. The end of an earlier turn is not its end.
+	if (
+		own &&
+		running(job) &&
+		turn?.open === false &&
+		(turn.at ?? turn.seen) < (job!.start ?? 0)
+	)
+		turn = { aborted: false, seen: Math.max(turn.seen, job!.start!) };
+	const ended = job && !running(job) ? job.end : undefined;
+	// The start of a long turn can be missing from the tail.
+	const newer =
+		ended !== undefined &&
+		(turn?.started !== undefined
+			? turn.started > ended
+			: !!turn?.open && turn.seen > ended + slack);
 	if (own && job && !running(job) && !newer) {
 		const name =
 			{ completed: "완료", failed: "실패", cancelled: "중지" }[job.status] ??
 			"상태 미확인";
 		return name === "상태 미확인"
-			? { name, unknown: true }
+			? { name, unknown: true, seen: job.end ?? turn?.seen ?? job.start }
 			: { name, end: job.end ?? turn?.at ?? turn?.seen ?? job.start ?? now };
 	}
 	if (turn?.open === false)
 		return { name: turn.aborted ? "중지" : "완료", end: turn.at ?? turn.seen };
-	const process = running(job) ? alive(job!.pid) : undefined;
+	const process = running(job) ? !job!.reused && alive(job!.pid) : undefined;
 	const seen = turn?.seen ?? job?.start;
 	const quiet = seen === undefined ? Infinity : now - seen;
-	const last = Number.isFinite(quiet)
+	const note = Number.isFinite(quiet)
 		? "마지막 기록 " + duration(quiet) + " 전"
 		: undefined;
-	if (seen === undefined || (!turn?.open && !process))
-		return { name: "상태 미확인", unknown: true, note: last };
+	const unknown = { name: "상태 미확인", unknown: true, note, seen };
+	if (seen === undefined || (!turn?.open && !process)) return unknown;
 	if (quiet < working)
 		return { name: process === false ? "작업중 추정" : "작업중" };
-	if (process === false || (!process && !turn?.tool))
-		return { name: "상태 미확인", unknown: true, note: last };
+	// The parent job ended and its subagent wrote nothing after that.
+	const left = !own && ended !== undefined && seen <= ended + slack;
+	if (process === false || left || (!process && !turn?.tool)) return unknown;
+	// A stopped process also leaves an open tool. A long tool looks the same.
+	if (!process && quiet >= guess) return { ...unknown, keep: threadWindow };
 	if (process && turn?.tool && quiet < hour)
 		return { name: "작업중", note: turn.tool + " 실행 " + duration(quiet) };
-	return { name: "작업중 추정", note: last };
+	return { name: "작업중 추정", note };
 }
 
 export function codexActivity(
@@ -341,7 +444,6 @@ export function codexActivity(
 	const children = new Map<string, Thread[]>();
 	for (const t of threads.values()) {
 		if (!t.parent) continue;
-		result.observed.add(agentId(t.parent, t.id));
 		let top = t.parent;
 		const passed = new Set([t.id]);
 		while (threads.get(top)?.parent && !passed.has(top)) {
@@ -387,7 +489,10 @@ export function codexActivity(
 				.join(" · ")
 		);
 	};
-	const recent = (end?: number) => end === undefined || now - end < hour;
+	const recent = (s: Status) =>
+		s.unknown
+			? now - (s.seen ?? 0) < (s.keep ?? hour)
+			: s.end === undefined || now - s.end < hour;
 	for (const t of threads.values()) {
 		if (t.parent) continue;
 		const job = jobs.get(t.id);
@@ -395,14 +500,18 @@ export function codexActivity(
 		if (t.source.startsWith('{"subagent')) continue;
 		if (!inside(t.cwd) && !linked(job)) continue;
 		if (job) used.add(job.id);
+		for (const child of children.get(t.id) ?? [])
+			for (const parent of [child.parent!, t.id])
+				result.observed.add(agentId(parent, child.id));
 		const turn = lastTurn(t.rollout);
 		const own = judge(now, turn, job);
 		const kids = (children.get(t.id) ?? [])
-			.map((child) => ({
-				child,
-				status: judge(now, lastTurn(child.rollout), job, false),
-			}))
-			.filter((k) => recent(k.status.end))
+			.map((child) => {
+				const status = judge(now, lastTurn(child.rollout), job, false);
+				status.seen ??= child.updated * 1000;
+				return { child, status };
+			})
+			.filter((k) => recent(k.status))
 			.sort(
 				(a, b) =>
 					Number(a.status.end !== undefined) -
@@ -411,8 +520,9 @@ export function codexActivity(
 					(b.status.end ?? 0) - (a.status.end ?? 0) ||
 					a.child.created - b.child.created,
 			);
-		const last = own.unknown ? turn?.seen : own.end;
-		if (!kids.length && !recent(last)) continue;
+		// The log can be missing. Then only the database knows the last write.
+		own.seen ??= t.updated * 1000;
+		if (!kids.length && !recent(own)) continue;
 		const kind = job
 			? (job.review ? "플러그인 리뷰 " : "플러그인 작업 ") +
 				clean(job.id.slice(-6))
@@ -447,8 +557,7 @@ export function codexActivity(
 	for (const job of jobs.values()) {
 		if (used.has(job.id) || !linked(job)) continue;
 		const status = judge(now, undefined, job);
-		if (!recent(status.end)) continue;
-		if (status.unknown && now - (job.start ?? 0) > hour) continue;
+		if (!recent(status)) continue;
 		const label = job.review ? "플러그인 리뷰 " : "플러그인 작업 ";
 		result.groups.push({
 			lines: [

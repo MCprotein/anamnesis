@@ -98,7 +98,7 @@ function job(id: string, data: object, base = claude) {
 			summary: "SECRET",
 			sessionId: "mine",
 			status: "running",
-			startedAt: ago(300),
+			startedAt: ago(5),
 			workspaceRoot: "/work/other",
 			...data,
 		}),
@@ -174,7 +174,9 @@ it.skipIf(!sqlite)(
 			{ id: "live", cwd: "/work/other", seen: 300, lines: open },
 			{ id: "dead", cwd: "/work/other", seen: 300, lines: open },
 			{ id: "just", cwd: "/work/other", seen: 5, lines: open },
-			{ id: "past", seen: 4000, lines: open },
+			{ id: "past", seen: 4000, lines: [event("task_started", 4000)] },
+			{ id: "tool", seen: 4000, lines: open },
+			{ id: "gone", seen: 7 * 3600, lines: open },
 		]);
 		job("task-live", { threadId: "live", pid: process.pid });
 		job("task-dead", { threadId: "dead", pid: deadPid });
@@ -185,13 +187,14 @@ it.skipIf(!sqlite)(
 				"[작업중 추정] Codex · CLI 세션 aaaaaa",
 				"[상태 미확인] Codex · CLI 세션 bbbbbb",
 				"[상태 미확인] Codex · CLI 세션 cccccc",
+				"[상태 미확인] Codex · CLI 세션 tool",
 				"[작업중] Codex · 플러그인 작업 k-live",
 				"[상태 미확인] Codex · 플러그인 작업 k-dead",
 				"[작업중 추정] Codex · 플러그인 작업 k-just",
 			].sort(),
 		);
 		expect(JSON.stringify(a.groups)).toContain("exec 실행 5m0s");
-		expect(a).toMatchObject({ live: 6, unknown: 3, total: 6 });
+		expect(a).toMatchObject({ live: 7, unknown: 4, total: 7 });
 	},
 );
 
@@ -209,8 +212,13 @@ it.skipIf(!sqlite)(
 		]);
 		job("task-aaaaaa", { threadId: "t1", pid: process.pid });
 		job("task-bbbbbb", { threadId: "t2", sessionId: "someone else" });
-		const done = { status: "completed", completedAt: ago(30), pid: null };
-		job("task-cccccc", { threadId: "t3", startedAt: ago(200), ...done });
+		const done = {
+			status: "completed",
+			startedAt: ago(200),
+			completedAt: ago(30),
+			pid: null,
+		};
+		job("task-cccccc", { threadId: "t3", ...done });
 		// A second job resumed the thread and failed.
 		job("task-dddddd", {
 			threadId: "t3",
@@ -235,7 +243,7 @@ it.skipIf(!sqlite)(
 			"[작업중] Codex · 플러그인 작업 aaaaaa",
 			"[실패] Codex · 플러그인 작업 dddddd",
 			"[작업중] Codex · 플러그인 작업 eeeeee",
-			"[작업중 추정] Codex · 플러그인 리뷰 ffffff",
+			"[작업중] Codex · 플러그인 리뷰 ffffff",
 		].sort();
 		for (const dir of [claude, second]) {
 			const a = await read(dir);
@@ -305,10 +313,10 @@ it.skipIf(!sqlite)("counts and orders both tools in one list", async () => {
 		);
 		expect(sub[0]).toBe("에이전트  작업중 4 / 대기 1 / 미확인 1 / 전체 8");
 		expect(names([{ lines: sub.slice(1) }])).toEqual([
-			"[작업중] Claude · 본 세션 a",
+			"[작업중] Claude · dev",
 			"[작업중] Codex · CLI 세션 aaaaaa",
 			"└ [작업중] Codex · db",
-			"[작업중] Claude · dev",
+			"[작업중] Claude · 본 세션 a",
 			"[대기] Claude · mate",
 			"[세션 미확인] Claude · far",
 			"[완료] Claude · old",
@@ -320,4 +328,111 @@ it.skipIf(!sqlite)("counts and orders both tools in one list", async () => {
 		if (codex === undefined) delete process.env.CODEX_HOME;
 		else process.env.CODEX_HOME = codex;
 	}
+});
+
+it.skipIf(!sqlite)(
+	"does not mix up a job, its thread and its process",
+	async () => {
+		const other = { cwd: "/work/other" };
+		const old = [event("task_started", 3000), event("task_complete", 2400)];
+		const tool = (seconds: number) => [
+			event("task_started", seconds + 300),
+			call(seconds),
+		];
+		db([
+			// The log still ends with the turn before the job.
+			{ id: "resumed", ...other, seen: 2400, lines: old },
+			// The user continued the thread. The start is before the tail.
+			{
+				id: "manual",
+				...other,
+				seen: 4,
+				lines: [
+					...old,
+					event("task_started", 1800),
+					{ type: "response_item", payload: { text: "x".repeat(300 * 1024) } },
+					call(4),
+				],
+			},
+			// The last lines of a job can be later than its end.
+			{ id: "late", ...other, seen: 26, lines: [call(26)] },
+			{ id: "killed", seen: 3000, lines: tool(3000) },
+			{ id: "reused", ...other, seen: 1500, lines: tool(1500) },
+			{
+				id: "stopped",
+				...other,
+				seen: 1200,
+				lines: [event("turn_aborted", 1200)],
+			},
+			{
+				id: "kid1",
+				parent: "stopped",
+				name: "cut",
+				seen: 1200,
+				lines: tool(1200),
+			},
+			{
+				id: "kid2",
+				parent: "stopped",
+				name: "goes on",
+				seen: 600,
+				lines: tool(600),
+			},
+		]);
+		job("task-resume", { threadId: "resumed", pid: process.pid });
+		const end = { pid: null, startedAt: ago(3000) };
+		job("task-manual", {
+			threadId: "manual",
+			...end,
+			status: "completed",
+			completedAt: ago(2400),
+		});
+		job("task-late00", {
+			threadId: "late",
+			...end,
+			status: "completed",
+			completedAt: ago(30),
+		});
+		// The test process is younger than this job.
+		job("task-reused", {
+			threadId: "reused",
+			pid: process.pid,
+			startedAt: ago(86400),
+		});
+		job("task-cancel", {
+			threadId: "stopped",
+			...end,
+			status: "cancelled",
+			completedAt: ago(1200),
+		});
+		const a = await read();
+		expect(names(a.groups).sort()).toEqual(
+			[
+				"[작업중] Codex · 플러그인 작업 resume",
+				"[작업중] Codex · 플러그인 작업 manual",
+				"[완료] Codex · 플러그인 작업 late00",
+				"[상태 미확인] Codex · CLI 세션 killed",
+				"[상태 미확인] Codex · 플러그인 작업 reused",
+				"[중지] Codex · 플러그인 작업 cancel",
+				"└ [작업중 추정] Codex · goes on",
+				"└ [상태 미확인] Codex · cut",
+			].sort(),
+		);
+	},
+);
+
+it.skipIf(!sqlite)("reads a database of an older Codex release", async () => {
+	db([{ id: "aaaaaa", lines: [event("task_started", 5)] }]);
+	const file = path.join(home, "shared db", "state_5.sqlite");
+	const change = (sql: string) => execFileSync("sqlite3", [file, sql]);
+	change(
+		["agent_nickname", "model", "reasoning_effort", "agent_path", "originator"]
+			.map((name) => `ALTER TABLE threads DROP COLUMN ${name};`)
+			.join("") + "DROP TABLE thread_spawn_edges;",
+	);
+	const a = await read();
+	expect(a.available).toBe(true);
+	expect(names(a.groups)).toEqual(["[작업중] Codex · CLI 세션 aaaaaa"]);
+	change("ALTER TABLE threads DROP COLUMN source;");
+	expect((await read()).available).toBe(false);
 });

@@ -21,6 +21,7 @@ Older entries live in `docs/changelog/`:
 - The header of the agent panel is `에이전트` instead of `Claude 서브에이전트` and counts both tools. Each row names its tool.
 - A Codex row takes its state from the turn events in the Codex log. A job record that says `running` is `상태 미확인` when its process is gone and nothing was written for 90 seconds.
 - In the activity tab, a long agent name breaks at a space.
+- A plugin job that Claude Code runs in a background shell appears in the agent panel and in the shell panel.
 
 ## [1.39.1] — 2026-12-22
 

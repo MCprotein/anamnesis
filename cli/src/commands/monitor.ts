@@ -220,7 +220,8 @@ function agentRows(
 	codex: CodexActivity,
 	hooks: string[],
 ) {
-	const parts = claude ? [claude.sessions, claude.agents] : [];
+	// You already see the main session, so its subagents come first.
+	const parts = claude ? [claude.agents, claude.sessions] : [];
 	const sum = (key: "waiting" | "unknown" | "total") =>
 		parts.reduce((n, p) => n + p[key], 0);
 	const rank = (line: string) =>

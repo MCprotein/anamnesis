@@ -471,11 +471,19 @@ function group(
 				" ".repeat(Math.max(0, w - 3 - used)) + "│",
 			]),
 		);
-	// An ended subagent must not hide a row that works from the overview.
+	// The subagents of one thread must not hide other rows that work from the
+	// overview. So it shows one of them, and none that ended.
 	const open =
 		limit === Infinity
 			? rows
-			: rows.filter((r) => !/^└ \[(완료|실패|중지)\]/.test(r)).slice(0, limit);
+			: rows
+					.filter(
+						(r, i) =>
+							!r.startsWith("└ ") ||
+							(!/^└ \[(완료|실패|중지)\]/.test(r) &&
+								!rows[i - 1]?.startsWith("└ ")),
+					)
+					.slice(0, limit);
 	for (const line of folded ? [] : open) {
 		// A Codex subagent stands below the thread that started it.
 		const child = line.startsWith("└ ");

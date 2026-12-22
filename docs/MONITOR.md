@@ -170,15 +170,18 @@ The reverse is not supported: no record was found that links a Codex thread to
 a Claude Code session that it started in another repository, so the monitor
 does not show such a session.
 
-Working rows come first, then estimated, waiting and unknown ones. The two
-tools take turns inside each group. A thread moves up when one of its
-subagents works. The overview hides ended Codex subagents. The activity tab
-shows the five latest ones of each thread.
+Working rows come first, then estimated, waiting and unknown ones. In each
+group, Claude Code subagents come before main sessions, and the two tools take
+turns. A thread moves up when one of its
+subagents works. The overview shows one Codex subagent for each thread and hides
+ended ones. The activity tab shows the five latest endings of each thread. A
+plugin job that Claude Code runs in a background shell also has a row in the
+shell panel.
 
 | Codex state | Meaning |
 | --- | --- |
 | `작업중` | A turn is open and Codex wrote to its log within 90 seconds, or the process of the plugin job is alive while a tool call is open for less than an hour. |
-| `작업중 추정` | A turn is open, but only one sign is left: the job process is alive, a tool call has no result, or the last write is recent although the job process is gone. |
+| `작업중 추정` | A turn is open, but only one sign is left: the job process is alive, a tool call has no result for less than 30 minutes, or the last write is recent although the job process is gone. |
 | `완료`, `중지`, `실패` | Codex recorded the end of the turn, or the plugin recorded the end of the job. A session that is open but has no turn is `완료`. |
 | `상태 미확인` | No end was recorded and nothing shows that the work continues. A job record that says `running` is not enough. |
 
@@ -186,16 +189,17 @@ The monitor opens `state_5.sqlite` read-only through the `sqlite3` CLI, with
 a limit of 1.2 seconds, and reads the last 256 KiB of the logs of the listed
 threads. It uses only identifiers, folders, times, models, subagent names, turn
 events and tool names. Titles, prompts, commands and results are not shown.
-Threads without a write in the last hour are not listed, unless they
-belong to a listed plugin job or to a subagent that is listed. If the
+Ended rows leave the list after an hour. An unknown row also leaves after an
+hour, or after six hours if a tool call has no result. If the
 database cannot be read, the panel says `Codex 기록 조회 불가`.
 `--no-claude-usage` also turns off the plugin jobs.
 
 Codex does not record its process ID. If a directly started Codex stops
 without a last event, its row can stay `작업중` for 90 seconds, or
-`작업중 추정` while a tool call has no result, until the thread leaves the
-list. A process ID that the system reused can keep a plugin job working in
-the view. Sessions of a Claude Code profile with another `projects` folder are
+`작업중 추정` for 30 minutes while a tool call has no result. A tool that runs
+longer without output is `상태 미확인`. For a plugin job, the monitor compares
+the start of the process with the start of the job, so a process ID that the
+system reused does not count as alive. Sessions of a Claude Code profile with another `projects` folder are
 not visible.
 
 ## Codex hook activity

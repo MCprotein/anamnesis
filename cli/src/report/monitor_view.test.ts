@@ -1042,6 +1042,9 @@ it("keeps ended subagents out of the overview and breaks a name at a space", () 
 			"[작업중] Codex · job\n10:00:00 → 진행 (3m2s)",
 			"└ [완료] Codex · first\n10:00:00 → 10:01:00 (1m0s)",
 			"└ [실패] Codex · second\n10:00:00 → 10:01:00 (1m0s)",
+			"[작업중] Codex · other\n10:00:00 → 진행 (3m2s)",
+			"└ [작업중] Codex · third\n10:00:00 → 진행 (3m2s)",
+			"└ [작업중] Codex · fourth\n10:00:00 → 진행 (3m2s)",
 			"[작업중] Claude · long-reviewer · general-purpose · opus-5-6 · medium (bg)\n10:00:00 → 진행 (3m2s)",
 		],
 		agents: [],
@@ -1051,8 +1054,9 @@ it("keeps ended subagents out of the overview and breaks a name at a space", () 
 	const draw = () => render(sample, v, "P", 80, 40, "now").map(strip);
 	const overview = draw().join("\n");
 	expect(overview).toContain("long-reviewer");
-	expect(overview).not.toMatch(/first|second/);
-	expect(overview).toContain("+2건");
+	expect(overview).toContain("third");
+	expect(overview).not.toMatch(/first|second|fourth/);
+	expect(overview).toContain("+3건");
 	v.page = 2;
 	const tab = draw();
 	expect(tab.join("\n")).toMatch(/└ ● \[완료\] Codex · first/);
