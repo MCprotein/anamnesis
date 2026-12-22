@@ -328,7 +328,7 @@ export function handleCheckpointStop(
 					: CheckpointStopReason.WithinInterval,
 			);
 		}
-		const stats = statsBlock(input, session, payload, now, !rearm);
+		const stats = rearm ? null : statsBlock(input, session, payload, now);
 		const next = recordStopBlock(current, {
 			now,
 			progress,
@@ -377,11 +377,9 @@ function statsBlock(
 	session: SessionContext,
 	payload: Record<string, unknown> | null,
 	now: string,
-	persist = true,
-) {
+): string {
 	const env = input.env ?? process.env;
 	return checkpointStatsBlock({
-		persist,
 		state_root: session.state.state_root,
 		key: session.key,
 		session_id: session.sessionId,
@@ -513,21 +511,24 @@ export function renderStopReason(
 	stats: string | null = null,
 ): string {
 	return [
-		"anamnesis checkpoint (Stop): this stop is held once so you can check the work before you stop.",
+		"anamnesis checkpoint (Stop): this stop is held once so you can check the work and continue it.",
 		CHECKPOINT_RECHECK_LINE,
 		policy.prompt.trimEnd(),
 		...statsLines(stats),
 		CHECKPOINT_ITEMS_LINE,
 		CHECKPOINT_EVIDENCE_LINE,
 		CHECKPOINT_SCOPE_LINE,
-		`Write the report in your final reply to the user. ${BRIEFING_TAG_LINE}`,
-		"If you need the user's answer, leave the question and stop.",
+		`Write the report as visible text to the user. ${BRIEFING_TAG_LINE}`,
+		CHECKPOINT_CONTINUE_LINE,
 		...waitLine(policy, sessionId),
 	].join("\n");
 }
 
+export const CHECKPOINT_CONTINUE_LINE =
+	"Then continue the task if work that you can do now remains. Stop only when you need the user's answer, wait for other work, or have nothing left to do.";
+
 export const CHECKPOINT_REPORT_TOOLS_LINE =
-	"Use tools only to re-check the items of this check. Do not start other new work for this report. If you need the user's answer, put the question at the end.";
+	`Re-check the items with tools and write the report first. ${CHECKPOINT_CONTINUE_LINE} If you need the user's answer, put the question at the end.`;
 
 export function renderBriefingReason(
 	policy: CheckpointPolicy,
@@ -536,7 +537,7 @@ export function renderBriefingReason(
 ): string {
 	return [
 		"anamnesis checkpoint (Stop): your final reply has no checkpoint report for the user.",
-		`Write the report now as your final reply. ${BRIEFING_TAG_LINE}`,
+		`Write the report now as visible text to the user. ${BRIEFING_TAG_LINE}`,
 		CHECKPOINT_RECHECK_LINE,
 		policy.prompt.trimEnd(),
 		...statsLines(stats),
@@ -555,7 +556,7 @@ export function renderEvidenceReason(
 ): string {
 	return [
 		"anamnesis checkpoint (Stop): you wrote the checkpoint report without any tool call after the checkpoint text.",
-		`Re-check each item with tools in this check now, then write the report again as your final reply. ${BRIEFING_TAG_LINE}`,
+		`Re-check each item with tools in this check now, then write the report again as visible text to the user. ${BRIEFING_TAG_LINE}`,
 		CHECKPOINT_RECHECK_LINE,
 		CHECKPOINT_EVIDENCE_LINE,
 		policy.prompt.trimEnd(),

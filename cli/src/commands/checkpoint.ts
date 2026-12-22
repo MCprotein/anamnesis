@@ -280,7 +280,7 @@ export function parseWaitDuration(value: string): number {
 }
 
 export const CHECKPOINT_WAKE_DUE_LINE =
-	"the check is due now. The checkpoint hook adds the check text after your next tool call, so run a tool now (for example the wait command below, when one is shown). Then do the check and report it to the user before you stop.";
+	"the check is due now. The checkpoint hook adds the check text after your next tool call, so run a tool now (for example the wait command below, when one is shown). Then do the check, report it to the user, and continue the task if work that you can do now remains.";
 
 const USER_PAUSED_LINE =
 	"anamnesis checkpoint: paused by `anamnesis checkpoint pause`; no timer started.";

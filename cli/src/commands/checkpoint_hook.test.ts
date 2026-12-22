@@ -521,7 +521,7 @@ describe("checkpoint Stop", () => {
 		expect(first.decision).toBe(CheckpointStopDecision.Block);
 		expect(first.block_reason).toContain("Check the rules.");
 		expect(first.block_reason).toContain(
-			"If you need the user's answer, leave the question and stop.",
+			"Then continue the task if work that you can do now remains. Stop only when you need the user's answer, wait for other work, or have nothing left to do.",
 		);
 		expect(first.block_reason).toContain(
 			"`anamnesis checkpoint wait --session 'session-1'`",
@@ -999,7 +999,7 @@ describe("checkpoint Stop", () => {
 		expect(held.block_reason).toContain(CHECKPOINT_EVIDENCE_LINE);
 		expect(held.block_reason).toContain(CHECKPOINT_REPORT_TOOLS_LINE);
 		expect(CHECKPOINT_REPORT_TOOLS_LINE).toBe(
-			"Use tools only to re-check the items of this check. Do not start other new work for this report. If you need the user's answer, put the question at the end.",
+			"Re-check the items with tools and write the report first. Then continue the task if work that you can do now remains. Stop only when you need the user's answer, wait for other work, or have nothing left to do. If you need the user's answer, put the question at the end.",
 		);
 		expect(held.block_reason).not.toContain(
 			"Do not start new tool work only for this report.",
@@ -1074,7 +1074,7 @@ describe("checkpoint Stop", () => {
 		expect(held.reason).toBe(CheckpointStopReason.EvidenceMissing);
 		expect(held.block_reason?.split("\n").slice(0, 4)).toEqual([
 			"anamnesis checkpoint (Stop): you wrote the checkpoint report without any tool call after the checkpoint text.",
-			"Re-check each item with tools in this check now, then write the report again as your final reply. Start it with a line that begins with [checkpoint]. Keep that tag as it is and write the rest in the user's language.",
+			"Re-check each item with tools in this check now, then write the report again as visible text to the user. Start it with a line that begins with [checkpoint]. Keep that tag as it is and write the rest in the user's language.",
 			CHECKPOINT_RECHECK_LINE,
 			CHECKPOINT_EVIDENCE_LINE,
 		]);

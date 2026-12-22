@@ -27,7 +27,6 @@ export const CHECKPOINT_INPUT_LINE =
 	"- These input counts are information only. They are not a reason to stop, to pause the task or to skip delegation that the task needs.";
 
 export interface CheckpointStatsInput {
-	persist?: boolean;
 	state_root: string;
 	key: string;
 	session_id: string;
@@ -41,7 +40,6 @@ export function checkpointStatsBlock(input: CheckpointStatsInput): string {
 	try {
 		stats = collectTranscriptStats({
 			state_root: input.state_root,
-			persist: input.persist ?? true,
 			key: input.key,
 			session_id: input.session_id,
 			transcript_path: input.payload?.[CHECKPOINT_TRANSCRIPT_PATH_FIELD],

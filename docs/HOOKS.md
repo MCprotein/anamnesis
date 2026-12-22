@@ -282,9 +282,9 @@ Four points use the setting:
 
    When the file names this turn, is not older than the interval, and the tag
    is missing, the hook holds the stop once (reason `briefing_missing`). The
-   reason asks for the report as the final reply, with the prompt text, the
-   re-check line, and the evidence line. It lets the agent use tools only to
-   re-check the items of the check, and no other new work. This hold uses
+   reason asks for the report as visible text, with the prompt text, the
+   re-check line, and the evidence line. Then it tells the agent to continue
+   the task if work that it can do now remains. This hold uses
    the one-hold-per-turn rule, does not count toward `max_unproductive`, and does not change the last
    checkpoint time. With `wake_timer` on, it also counts as the re-arm hold
    (`last_rearm_at`), because its reason has the `checkpoint wait` line. It
@@ -419,6 +419,7 @@ Counted by the hook from this session's transcript (lead session file):
 - TaskStop results: stopped 28, no task found 2, not running 1, other errors 0.
 - Cache hit rate (lead only): since last check (2026-12-16T00:00:00.000Z) 97.3%, whole session 98.1%.
 - Lead input tokens (cache included): latest request 120000; observed in last 60 minute buckets 2400000 across 20 calls. Not billed usage.
+- These input counts are information only. They are not a reason to stop, to pause the task or to skip delegation that the task needs.
 ```
 
 Sources in the session transcript (JSONL):
@@ -548,7 +549,7 @@ hook still sends your check prompt, asks for the report, and holds a stop when
 `stop_continue` is on. The text also says that the counts are not a reason to
 stop or to skip delegation that the task needs. Versions 1.29.0 to 1.39.1
 replaced the check with a warning to avoid new delegation at 200,000 or
-10,000,000 tokens, and agents stopped unfinished work because of it.
+10,000,000 tokens.
 
 The counts are not billed usage or a subscription quota. Lines without a
 timestamp do not count toward the 60-minute sum. State written before 1.29.0
