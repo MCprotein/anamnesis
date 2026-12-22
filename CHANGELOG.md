@@ -12,6 +12,8 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+## [1.37.0] — 2026-12-22
+
 ### Added
 
 - `anamnesis monitor` shows Claude Code token rates, the subagent share, and subagent and background shell activity from local transcripts. It needs no hooks and stores nothing. Use `--no-claude-usage` to turn it off.
