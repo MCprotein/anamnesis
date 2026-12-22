@@ -291,6 +291,17 @@ export function click(
 		v.reveal = false;
 	} else navigate(v, data, hit.key, h);
 }
+const stateColors = new Map([
+	["[작업중]", yellow],
+	["[작업중 추정]", yellow],
+	["[대기]", cyan],
+	["[완료]", green],
+	["[실패]", red],
+	["[중지]", amber],
+	["[세션 미확인]", amber],
+	["[세션 종료]", amber],
+	["[종료 추정]", amber],
+]);
 function group(
 	w: number,
 	title: string,
@@ -306,25 +317,32 @@ function group(
 		),
 	];
 	for (const raw of rows.slice(0, limit)) {
-		const c = /오류|불가|failed/.test(raw)
-			? red
-			: /종료 미확인|상태 미확인|idle|관측 없음/.test(raw)
-				? amber
-				: /live|busy|시작 관측|작업 중 추정|running|진행 중/.test(raw)
-					? green
-					: muted;
+		const c =
+			stateColors.get(raw.match(/^\[[^\]]+\]/)?.[0] ?? "") ??
+			(/오류|불가|failed/.test(raw)
+				? red
+				: /종료 미확인|상태 미확인|idle|관측 없음/.test(raw)
+					? amber
+					: /live|busy|시작 관측|작업 중 추정|running|진행 중/.test(raw)
+						? green
+						: muted);
 		const text = clean(raw),
 			space = Math.max(0, w - 6);
-		const clipped = size(text) > space ? fit(text, space - 1) + "…" : text;
-		lines.push(
-			row(
-				w,
-				[color, "│ "],
-				[c, "● "],
-				[c === muted ? muted : white, clipped],
-				[color, " ".repeat(Math.max(0, w - 5 - size(clipped))) + "│"],
-			),
-		);
+		// The overview has a fixed height. The full tab scrolls, so it wraps instead.
+		const parts =
+			limit === Infinity && space > 0
+				? wrap(space, text)
+				: [size(text) > space ? fit(text, space - 1) + "…" : text];
+		for (const [i, part] of parts.entries())
+			lines.push(
+				row(
+					w,
+					[color, "│ "],
+					[c, i ? "  " : "● "],
+					[c === muted ? muted : white, part],
+					[color, " ".repeat(Math.max(0, w - 5 - size(part))) + "│"],
+				),
+			);
 	}
 	if (!rows.length)
 		lines.push(
@@ -705,6 +723,18 @@ export function render(
 				(s) => s.includes(" → ") && size(s) > Math.floor((w - 2) / 2) - 6,
 			));
 	const pane = wide ? Math.floor((w - 2) / 2) : w;
+	const ended: string[] = [];
+	const live = data.workers.filter((x) => {
+		if (
+			!x
+				.split(" · ")
+				.slice(2)
+				.some((field) => /^(released|exited)$/i.test(field))
+		)
+			return true;
+		if (ended.length < 5) ended.push(x);
+		return false;
+	});
 	const agents = (limit: number) =>
 		group(
 			pane,
@@ -713,7 +743,7 @@ export function render(
 			[
 				...data.sub,
 				...data.agents.map((x) => "Orca  " + x),
-				...data.workers.map((x) => "Worker  " + x),
+				...[...live, ...ended].map((x) => "Worker  " + x),
 			],
 			limit,
 		);

@@ -14,7 +14,8 @@ Older entries live in `docs/changelog/`:
 
 ### Added
 
-- `anamnesis monitor --claude-usage` shows Claude Code token rates, the subagent share, and subagent and background shell activity from local transcripts. It needs no hooks and stores nothing.
+- `anamnesis monitor` shows Claude Code token rates, the subagent share, and subagent and background shell activity from local transcripts. It needs no hooks and stores nothing. Use `--no-claude-usage` to turn it off.
+- Claude Code rows show how each agent or shell ended: completed, failed, stopped, timed out or lost with its session. Idle teammates and long shells of a running session stay visible for six hours, and a quiet agent shows its running tool.
 - Claude Code now restores the linked Work once after a session compaction (`work-compact-resume.mjs`), as Codex already did. Run `anamnesis apply --allow-exec-adapters` to install the hook.
 
 ### Changed
@@ -27,6 +28,7 @@ Older entries live in `docs/changelog/`:
 
 - Claude Code background task notifications no longer ask for Work prompt classification.
 - Codex subagent prompts and tool calls no longer count toward, or receive, the parent session's Work briefing or prompt classification.
+- Keep Claude agent rows visible when the token scan reaches its byte limit. Show names, models, task descriptions, elapsed time and shell or Monitor outcomes. Limit ended Orca workers in the interactive view.
 - Exclude local-only reference material under `docs/references/` from the npm package and git.
 
 ## [1.36.1] — 2026-12-21

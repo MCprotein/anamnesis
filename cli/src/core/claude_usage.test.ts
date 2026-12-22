@@ -56,7 +56,11 @@ const queued = (prompt: string, minutes: number) => ({
 	type: "attachment",
 	cwd: root,
 	timestamp: ago(minutes),
-	attachment: { type: "queued_command", commandMode: "task-notification", prompt },
+	attachment: {
+		type: "queued_command",
+		commandMode: "task-notification",
+		prompt,
+	},
 });
 
 it("counts each response once across files, windows, projects and subagents", async () => {
@@ -165,15 +169,14 @@ it("separates finished, resumed, active and unknown agents", async () => {
 	agent("eeeeee", undefined, 30);
 	const { agents } = await claudeUsage(home)([root], now);
 	expect(agents.ended).toHaveLength(1);
-	expect(agents.ended[0]).toMatch(/Claude reviewer · 종료 · aaaaaa$/);
-	expect(agents.running.join()).toContain("Claude resumed · 작업 중 추정 · bbbbbb");
-	expect(agents.running.join()).toContain("Claude mate");
-	expect(agents.running).toHaveLength(2);
-	expect(agents.unknown).toHaveLength(2);
-	expect(agents.unknown.join()).toContain("Claude agent · 종료 미확인 · dddddd");
-	expect(JSON.stringify(agents)).not.toContain("SECRET");
+	expect(agents.ended[0]).toContain("[완료] SECRET · reviewer");
+	expect(agents.live.join()).toContain("[작업중] resumed");
+	expect(agents.live.join()).toContain("[작업중] mate");
+	expect(agents.live).toHaveLength(4);
+	expect(agents.live.join()).toContain("[작업중 추정] bad name");
+	expect(agents.live.join()).toContain("마지막 기록 30m0s 전");
 	const elsewhere = await claudeUsage(home)(["/work/none"], now);
-	expect(elsewhere.agents.unknown).toHaveLength(0);
+	expect(elsewhere.agents.live).toHaveLength(0);
 });
 
 it("ends background shells only on a real completion or stop", async () => {
@@ -216,45 +219,97 @@ it("ends background shells only on a real completion or stop", async () => {
 	const read = claudeUsage(home);
 	await read([root], now);
 	const { shells } = await read([root], now);
-	expect(shells.ended.map((r) => r.slice(-6))).toEqual([
-		"ffffff",
-		"eeeeee",
-		"aaaaaa",
+	expect(shells.ended.map((r) => r.split(" · ")[0])).toEqual([
+		"[중지] 셸 ffffff",
+		"[중지] 셸 eeeeee",
+		"[완료] 셸 aaaaaa",
 	]);
-	expect(shells.unknown.map((r) => r.slice(-6)).sort()).toEqual([
-		"bbbbbb",
-		"cccccc",
+	expect(shells.live.map((r) => r.split(" · ")[0])).toEqual([
+		"[작업중 추정] 셸 bbbbbb",
+		"[작업중 추정] 셸 cccccc",
+		"[작업중] 셸 dddddd",
 	]);
-	expect(shells.running.map((r) => r.slice(-6))).toEqual(["dddddd"]);
 });
 
-it("does not show a teammate name that is stored as the agent type", async () => {
-	const meta = (id: string, value: object) => {
-		put(`s1/subagents/agent-${id}.jsonl`, [reply(id, 1, 1)]);
-		put(`s1/subagents/agent-${id}.meta.json`, JSON.stringify(value));
+it("keeps agents outside the byte budget and uses the last turn", async () => {
+	const end = {
+		...reply("a", 2, 1),
+		message: { model: "claude-opus-5-6", stop_reason: "end_turn" },
 	};
-	meta("aaaaaa", { agentType: "SECRET", name: "SECRET" });
-	meta("bbbbbb", {
-		agentType: "SECRET",
-		name: "SECRET",
-		spawnedAgentType: "general-purpose",
-	});
-	meta("cccccc", {
-		agentType: "SECRET",
-		name: "SECRET",
-		spawnedAgentType: "SECRET",
-	});
-	meta("dddddd", {});
-	meta("eeeeee", { name: "SECRET" });
-	meta("ffffff", { agentType: ["SECRET"], name: "SECRET" });
-	const { agents } = await claudeUsage(home)([root], now);
-	const text = agents.running.join();
-	expect(agents.running).toHaveLength(6);
-	expect(text).toContain("Claude teammate · 작업 중 추정 · aaaaaa");
-	expect(text).toContain("Claude general-purpose · 작업 중 추정 · bbbbbb");
-	for (const id of ["cccccc", "dddddd", "eeeeee", "ffffff"])
-		expect(text).toContain("Claude agent · 작업 중 추정 · " + id);
-	expect(text).not.toContain("SECRET");
+	for (let i = 0; i < 11; i++) {
+		const file = "s1/subagents/agent-" + i;
+		put(file + ".jsonl", [
+			reply("x", 12, 1),
+			end,
+			...(i > 1
+				? [{ type: "user", timestamp: ago(1), message: { content: "PRIVATE" } }]
+				: []),
+			{ type: "progress" },
+		]);
+		put(
+			file + ".meta.json",
+			JSON.stringify({
+				name: "dev" + i,
+				agentType: "dev" + i,
+				spawnedAgentType: "general-purpose",
+				description: "\x1b[31m검토\n  요청\x1b[0m",
+				taskKind: i === 0 ? "in_process_teammate" : "",
+				model: "opus",
+			}),
+		);
+	}
+	const read = claudeUsage(home, 1);
+	const { agents, partial } = await read([root], now);
+	expect(partial).toBe(true);
+	expect(agents.total).toBe(11);
+	expect(agents.live).toHaveLength(10);
+	expect(agents.waiting).toBe(1);
+	expect(agents.live.join()).toContain(
+		"[대기] dev0 · general-purpose · opus-5-6 · 11:48:00 → 대기 (12m0s) · 검토 요청",
+	);
+	expect(agents.ended[0]).toContain(
+		"[완료] dev1 · general-purpose · opus-5-6 · 11:48:00 → 11:58:00 (10m0s)",
+	);
+	expect(JSON.stringify(agents)).not.toContain("PRIVATE");
+	put("s1/subagents/agent-0.meta.json", JSON.stringify({ finished: true }));
+	expect((await read([root], now)).agents.waiting).toBe(0);
+});
+
+it("links Bash and Monitor results and shows failed notices", async () => {
+	put(
+		"s1.jsonl",
+		["Bash", "Monitor"].flatMap((name) => [
+			{
+				type: "assistant",
+				timestamp: ago(2),
+				message: {
+					content: [
+						{
+							type: "tool_use",
+							name,
+							id: name,
+							input: {
+								description: name === "Bash" ? "테스트 실행" : "",
+								command: "watch\n  logs",
+							},
+						},
+					],
+				},
+			},
+			{
+				...shellStart(name, 1),
+				message: { content: [{ tool_use_id: name }] },
+				toolUseResult:
+					name === "Monitor" ? { taskId: name } : { backgroundTaskId: name },
+			},
+			queued(notice(name, "<status>failed</status>"), 0),
+		]),
+	);
+	const { shells } = await claudeUsage(home)([root], now);
+	expect(shells.ended.join()).toContain(
+		"[실패] 테스트 실행 · 11:59:00 → 12:00:00 (1m0s)",
+	);
+	expect(shells.ended.join()).toContain("[실패] watch logs");
 });
 
 it("ends a shell when the completion is read before the start", async () => {
@@ -265,7 +320,7 @@ it("ends a shell when the completion is read before the start", async () => {
 	await read([root], now);
 	put("s2/subagents/agent-b.jsonl", [shellStart("shell-aaaaaa", 10)]);
 	const { shells } = await read([root], now);
-	expect(shells.unknown).toHaveLength(0);
+	expect(shells.live).toHaveLength(0);
 	expect(shells.ended).toHaveLength(1);
 });
 
@@ -285,3 +340,36 @@ it.skipIf(process.getuid?.() === 0 || process.platform === "win32")(
 		}
 	},
 );
+
+it("prioritizes the project folder but checks cwd for membership", async () => {
+	put("../-aaa/other.jsonl", [
+		reply("other", 1, 100, "/aaa"),
+		{ padding: "x".repeat(4096) },
+	]);
+	put("main.jsonl", [reply("local", 1, 70), shellStart("local", 1)]);
+	const u = await claudeUsage(home, 1024)([root], now);
+	expect(u.five.project.net).toBe(100);
+	expect(u.shells.live).toHaveLength(1);
+	expect(u.partial).toBe(true);
+	put("s1/subagents/agent-outside.jsonl", [
+		reply("outside", 1, 1, "/elsewhere"),
+	]);
+	expect((await claudeUsage(home, 0)([root], now)).agents.total).toBe(0);
+});
+
+it("keeps all live shells and only the latest five endings", async () => {
+	put(
+		"main.jsonl",
+		Array.from({ length: 8 }, (_, i) => [
+			shellStart("open-" + i, i + 1),
+			shellStart("done-" + i, 20),
+			queued(notice("done-" + i, "<status>stopped</status>"), i),
+		]).flat(),
+	);
+	const { shells } = await claudeUsage(home)([root], now);
+	expect(shells.total).toBe(16);
+	expect(shells.live).toHaveLength(8);
+	expect(shells.live[0]).toContain("open-7");
+	expect(shells.ended).toHaveLength(5);
+	expect(shells.ended[4]).toContain("[중지] 셸 done-4");
+});

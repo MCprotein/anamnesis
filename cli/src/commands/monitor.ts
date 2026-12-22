@@ -239,12 +239,23 @@ export async function snapshot(
 				].join(" · ");
 			});
 		if (kind === "agent") rows.unshift(...fallback);
-		if (extra) {
-			rows.unshift(...extra.running);
-			rows.push(...extra.unknown, ...extra.ended);
-		}
-		if (!rows.length) rows.push("관측 없음 · 훅 연결 미확인");
+		if (!rows.length && !extra?.total) rows.push("관측 없음 · 훅 연결 미확인");
 		if (roots.some(hadError)) rows.unshift("최근 10분 수집 오류");
+		if (extra?.total) {
+			const header =
+				kind === "agent"
+					? `Claude 서브에이전트  작업중 ${extra.live.length - extra.waiting - extra.unknown} / 대기 ${extra.waiting}`
+					: `Claude 셸·모니터  실행중 ${extra.live.length - extra.unknown}`;
+			return [
+				header +
+					(extra.unknown ? " / 세션 미확인 " + extra.unknown : "") +
+					" / 전체 " +
+					extra.total,
+				...extra.live,
+				...extra.ended,
+				...rows,
+			];
+		}
 		return rows;
 	}
 	return {
@@ -505,8 +516,10 @@ export function claudeDetails({ claude: c }: Snapshot) {
 	if (!c) return [];
 	if (!c.available) return ["Claude 기록 조회 불가"];
 	const fmt = (n: number) => Math.round(n).toLocaleString("en-US");
-	const pair = (scope: "project" | "local", key: "net" | "subagent" | "total") =>
-		fmt(c.five[scope][key] / 5) + " / " + fmt(c.fifteen[scope][key] / 15);
+	const pair = (
+		scope: "project" | "local",
+		key: "net" | "subagent" | "total",
+	) => fmt(c.five[scope][key] / 5) + " / " + fmt(c.fifteen[scope][key] / 15);
 	return [
 		`Claude 60분 토큰 프로젝트 ${fmt(c.sixty.project.total)} / 현재 프로필 전체 ${fmt(c.sixty.local.total)}${c.partial ? " · 부분 집계" : ""}`,
 		`Claude 비캐시/분(5분/15분) 프로젝트 ${pair("project", "net")} · 전체 ${pair("local", "net")}`,
