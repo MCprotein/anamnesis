@@ -878,19 +878,46 @@ it("keeps every count of a narrow activity panel", () => {
 });
 
 it("sets a Work title apart from the rows inside the Work", () => {
-	const units = ["a", "b"].map((id) => ({ ...unit, id, title: "제목 " + id }));
-	for (const w of [42, 92]) {
+	const item = (id: string, status: string) =>
+		({ ...unit.items[0]!, id, status }) as Unit["items"][number];
+	const items = [item("r1", "blocked"), item("goal", "pending")];
+	const done = [item("r2", "verified")];
+	const make = (key: string): Unit[] =>
+		["a", "b"].map((id) => ({
+			...unit,
+			id,
+			title: "제목 " + id,
+			ids: ["goal"],
+			items: key === "u" ? [...items, ...done] : items,
+		}));
+	const cases = [42, 92].flatMap((w) =>
+		(["u", "v"] as const).map((key) => [w, key] as const),
+	);
+	for (const [w, key] of cases) {
+		const units = make(key);
 		const v = initial();
 		v.page = 1;
+		v.unit = "a";
+		render({ ...data, units }, v, "P", w, 90, "now");
+		navigate(v, { ...data, units }, key, 90);
+		v.opened.clear();
 		for (const u of units) v.opened.add(u.id);
 		// Expand the contract, the goals and one requirement too.
-		for (const id of ["#contract", "#goals", unit.items[0]!.id])
+		for (const id of ["#contract", "#goals", "r1"])
 			v.details.add(JSON.stringify(["a", id]));
 		const raw = render({ ...data, units }, v, "P", w, 90, "now");
 		const lines = raw.map(strip);
 		const at = units.map((u) => lines.findIndex((l) => l.includes(u.title)));
-		for (const i of at) {
-			expect(raw[i]).toContain("\x1b[48;5;");
+		const text = lines.join("\n");
+		expect(text).toContain("★ 큰 목표 1");
+		expect(text).toContain(key === "u" ? "숨김" : "해당 항목 없음");
+		for (const [n, i] of at.entries()) {
+			// The selected title has its own color, and each reset restores it.
+			const back = "\x1b[48;5;" + (n ? 238 : 24) + "m";
+			expect(raw[i]!.startsWith(back)).toBe(true);
+			expect(raw[i]!.endsWith("\x1b[0m" + back + "\x1b[0m")).toBe(true);
+			for (const part of raw[i]!.split("\x1b[0m").slice(1, -1))
+				expect(part.startsWith(back)).toBe(true);
 			expect(fit(lines[i]!, w - 1)).toBe(lines[i]);
 			expect(fit(lines[i]!, w - 2)).not.toBe(lines[i]);
 		}
@@ -902,6 +929,28 @@ it("sets a Work title apart from the rows inside the Work", () => {
 			expect(lines[i]).toMatch(/^ {2}│/);
 			expect(raw[i]).not.toContain("\x1b[48;5;");
 		}
+	}
+});
+
+it("fills the line of a clipped Work title", () => {
+	const title = "가나다 a".repeat(30);
+	for (let w = 20; w < 60; w++) {
+		const v = initial();
+		v.page = 1;
+		v.shown.add(unit.id);
+		const line = render(
+			{ ...data, units: [{ ...unit, title }] },
+			v,
+			"P",
+			w,
+			40,
+			"now",
+		)
+			.map(strip)
+			.find((l) => l.startsWith("[ ▸ ] 가"))!;
+		expect(line).toContain("…");
+		expect(fit(line, w - 1)).toBe(line);
+		expect(fit(line, w - 2)).not.toBe(line);
 	}
 });
 

@@ -1,3 +1,4 @@
+import { stripVTControlCharacters } from "node:util";
 import {
 	autopilotDetails,
 	autopilotLabel,
@@ -209,8 +210,10 @@ function arrow(open: boolean, selected: boolean): Span {
 // A Work title fills its line, so it does not look like a row inside the Work.
 function band(w: number, selected: boolean, ...parts: Span[]) {
 	const back = "\x1b[48;5;" + (selected ? 24 : 238) + "m";
-	const used = parts.reduce((n, [, text]) => n + size(clean(text)), 0);
-	const line = row(w, ...parts, [white, " ".repeat(Math.max(0, w - used))]);
+	const text = row(w, ...parts);
+	// A clipped title can end one column early, before a wide character.
+	const rest = Math.max(0, w - size(stripVTControlCharacters(text)));
+	const line = text + paint(white, " ".repeat(rest));
 	return back + line.replaceAll("\x1b[0m", "\x1b[0m" + back) + "\x1b[0m";
 }
 // The line at the left runs from the title to the end of an open Work.
