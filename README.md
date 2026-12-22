@@ -121,10 +121,9 @@ Orca watcher. For parallel tasks, see
 ### Claude Code checkpoint
 
 The opt-in checkpoint asks a long-running lead session to check its rules and
-open Work at an interval. When the latest request reaches 200,000 input tokens,
-or the last hour reaches 10,000,000, it asks for a handoff instead and lets the
-session stop. These are local thresholds, not subscription quotas. See the
-[input budget](docs/HOOKS.md#checkpoint-input-budget).
+open Work at an interval, then to continue the task. It also shows the input
+counts of the session as information. A high count does not stop the work. See
+[checkpoint input counts](docs/HOOKS.md#checkpoint-input-counts).
 
 ## Measured results
 

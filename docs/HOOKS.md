@@ -216,7 +216,6 @@ Four points use the setting:
    - a linked Work is closed or waits for the user (blocked requirement, open
      conflict, review or delegation `ask`);
    - this turn was already held;
-   - the session reached the [input budget](#checkpoint-input-budget);
    - the progress fingerprint is the same as at the last hold, and either
      `wake_timer` is off or a live `checkpoint wait` lock exists for the
      session. The fingerprint covers the Work ledger head and, for the project
@@ -283,9 +282,9 @@ Four points use the setting:
 
    When the file names this turn, is not older than the interval, and the tag
    is missing, the hook holds the stop once (reason `briefing_missing`). The
-   reason asks for the report as the final reply, with the prompt text, the
-   re-check line, and the evidence line. It lets the agent use tools only to
-   re-check the items of the check, and no other new work. This hold uses
+   reason asks for the report as visible text, with the prompt text, the
+   re-check line, and the evidence line. Then it tells the agent to continue
+   the task if work that it can do now remains. This hold uses
    the one-hold-per-turn rule, does not count toward `max_unproductive`, and does not change the last
    checkpoint time. With `wake_timer` on, it also counts as the re-arm hold
    (`last_rearm_at`), because its reason has the `checkpoint wait` line. It
@@ -319,7 +318,8 @@ Four points use the setting:
    present, and the value is still `false`, the hook holds the stop once
    (reason `evidence_missing`). The reason asks the agent to re-check each
    item with tools and to write the report again, with the re-check line, the
-   evidence line, and the prompt text. The missing-report check comes first,
+   evidence line, and the prompt text, and then to continue the task if work
+   remains. The missing-report check comes first,
    and both checks share the one-hold-per-turn rule. A question,
    `stop_hook_active`, a paused or disabled checkpoint, and a Work that waits
    for the user allow the stop as before. A pending file without
@@ -420,6 +420,7 @@ Counted by the hook from this session's transcript (lead session file):
 - TaskStop results: stopped 28, no task found 2, not running 1, other errors 0.
 - Cache hit rate (lead only): since last check (2026-12-16T00:00:00.000Z) 97.3%, whole session 98.1%.
 - Lead input tokens (cache included): latest request 120000; observed in last 60 minute buckets 2400000 across 20 calls. Not billed usage.
+- These input counts are information only. They are not a reason to stop, to pause the task or to skip delegation that the task needs.
 ```
 
 Sources in the session transcript (JSONL):
@@ -536,39 +537,28 @@ Cost and limits:
   one more line: "Note: transcript was replaced; counted again from the
   start."
 
-### Checkpoint input budget
+### Checkpoint input counts
 
-At a due check, the hook reads two input counts of the lead from the
+At a due check, the hook shows two input counts of the lead from the
 transcript. Each count adds uncached input, cache reads and cache creation:
 
-- the latest request, with a threshold of 200,000 tokens;
-- the sum of the current minute and the 59 minutes before it, with a threshold
-  of 10,000,000 tokens.
+- the latest request;
+- the sum of the current minute and the 59 minutes before it.
 
-When either count reaches its threshold:
+The counts are information only. A high count does not change the check: the
+hook still sends your check prompt, asks for the report, and holds a stop when
+`stop_continue` is on. The text also says that the counts are not a reason to
+stop or to skip delegation that the task needs. Versions 1.29.0 to 1.39.1
+replaced the check with a warning to avoid new delegation at 200,000 or
+10,000,000 tokens.
 
-- `PostToolBatch` sends the counted numbers and a warning to save Work progress
-  and a handoff, and to avoid polling, new delegation and timer rearming. It
-  does not send your check prompt and does not ask for a report. The warning
-  counts as the check of this interval.
-- `Stop` allows a stop that it would otherwise hold (reason `input_budget`).
-  This covers the full check, the report and evidence checks, and the timer
-  re-arm.
-
-These thresholds are fixed local heuristics, not subscription quotas or billed
-usage. No setting changes them. A later check is normal again when both counts
-are below the thresholds.
-
-The budget limits only turns that the checkpoint causes. It does not cancel a
-running `checkpoint wait`, compact the session, stop other agents or limit
-normal turns. Lines without a timestamp do not count toward the 60-minute sum.
-State written before 1.29.0 can also make the sum too low for up to an hour
-after the update.
-While the transcript is only partly read, the latest request is unknown and the
-sum can be too low. Without a readable transcript, the budget does not apply.
-`anamnesis checkpoint stats --session <id>` shows both counts from a full read.
-To avoid checkpoint wake-ups even when usage data is missing, set
-`stop_continue: false` and `wake_timer: false`.
+The counts are not billed usage or a subscription quota. Lines without a
+timestamp do not count toward the 60-minute sum. State written before 1.29.0
+can make the sum too low for up to an hour after the update. While the
+transcript is only partly read, the latest request is unknown and the sum can
+be too low. `anamnesis checkpoint stats --session <id>` shows both counts from
+a full read. To limit the turns that the checkpoint adds, use
+`max_idle_wakes`, `max_unproductive`, `wake_timer` and `stop_continue`.
 
 ### Count the numbers by hand: `anamnesis checkpoint stats`
 

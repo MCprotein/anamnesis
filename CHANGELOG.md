@@ -23,6 +23,13 @@ Older entries live in `docs/changelog/`:
 - In the activity tab, a long agent name breaks at a space.
 - A plugin job that Claude Code runs in a background shell appears in the agent panel and in the shell panel.
 
+## [1.39.2] — 2026-12-22
+
+### Changed
+
+- A checkpoint no longer tells the agent to stop work or to avoid new delegation when the input count is high. The check prompt is always sent, and `stop_continue` and `wake_timer` work the same at any input count. The two input counts stay in the check as information, with a line that says they are not a reason to stop. The input budget of 1.29.0 (200,000 tokens in the latest request or 10,000,000 in an hour) and the stop reason `input_budget` are removed.
+- The texts of a held stop and of the wake timer tell the agent to report and then continue the task if work that it can do now remains. The report holds said before not to start other new work.
+
 ## [1.39.1] — 2026-12-22
 
 ### Changed

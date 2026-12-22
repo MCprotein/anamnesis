@@ -136,7 +136,7 @@ describe("checkpoint wait", () => {
 		expect(result.status).toBe(CheckpointWaitStatus.Woke);
 		expect(result.output).toBe(
 			[
-				"anamnesis checkpoint (wake timer, PT20M): the check is due now. The checkpoint hook adds the check text after your next tool call, so run a tool now (for example the wait command below, when one is shown). Then do the check and report it to the user before you stop.",
+				"anamnesis checkpoint (wake timer, PT20M): the check is due now. The checkpoint hook adds the check text after your next tool call, so run a tool now (for example the wait command below, when one is shown). Then do the check, report it to the user, and continue the task if work that you can do now remains.",
 				"To wait again, run `anamnesis checkpoint wait --session 'session-1'` in the background and stop.",
 			].join("\n"),
 		);
