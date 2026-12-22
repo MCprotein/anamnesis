@@ -101,7 +101,7 @@ agents. A later message starts another turn.
 | `대기` | A teammate finished its turn and waits for a message. `마지막 턴 실패` or `마지막 턴 중지` shows that an API error or an interruption ended that turn. |
 | `완료`, `실패`, `중지` | A recorded end. An API error counts as a failure, an interruption or `TaskStop` as a stop. |
 | `종료 추정` | A Monitor passed its timeout, or the agent that owned the shell ended its turn. |
-| `세션 종료` | The process of the session is gone and no end was recorded. This includes work from before a session was resumed in a new process. Its shells then end at the start of the new process. If the monitor starts after that process also ended, such work shows `세션 미확인`. |
+| `세션 종료` | The process of the session is gone and no end was recorded. This includes work from before a session was resumed in a new process. Its shells then end at the start of the new process. If the monitor starts after that process also ended and left the registry, such work can show another state, such as `세션 미확인`. |
 | `세션 미확인` | No write for 90 seconds, and the session is not in the registry of this profile. |
 
 The monitor reads the session ID, process ID and start time in the
@@ -130,8 +130,8 @@ installed CLI. Review and append its four arrays to the matching events in
 and start a new session. Regenerate the entries if Node or the install moves.
 This opt-in collector stores hashed identifiers, timestamps, role or simple
 command names in `~/.anamnesis/monitor`. It never reads transcripts.
-A stop event does not establish resource release. Unpaired starts remain
-visible, including missed stops. Paired records are hidden after a day and
+A stop event does not establish resource release. Unpaired agent starts
+remain visible, including missed stops. Paired records are hidden after a day and
 pruned periodically. The monitor cannot stop agents or terminals.
 
 When no recent unpaired agent start is available, the monitor can also
@@ -146,7 +146,9 @@ metadata locally and does not display message bodies.
 Agent and shell rows show start and end times in KST, including the date
 for earlier days. The monitor checks the project hook directory every half
 second alongside its regular refresh. A start alone suggests activity for
-90 seconds, then the end remains unknown. Shell times cover tool calls,
+90 seconds, then the end remains unknown (`종료 미확인`). An interrupted call
+can leave no end. A shell without an end is hidden after one hour and returns
+if its end arrives. An agent without an end stays. Shell times cover tool calls,
 which can return before a background process exits. Agent times cover a
 response or, for SQLite observations, thread creation and result delivery.
 Missing times, including unavailable Orca terminal timestamps, stay unknown.

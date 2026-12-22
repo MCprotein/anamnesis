@@ -29,6 +29,7 @@ Older entries live in `docs/changelog/`:
 - Claude Code background task notifications no longer ask for Work prompt classification.
 - Codex subagent prompts and tool calls no longer count toward, or receive, the parent session's Work briefing or prompt classification.
 - Keep Claude agent rows visible when the token scan reaches its byte limit. Show names, models, task descriptions, elapsed time and shell or Monitor outcomes. Limit ended Orca workers in the interactive view.
+- Codex shell calls whose end was never recorded no longer stay at the top of the monitor as `종료 미확인`. They are hidden one hour after their start.
 - Exclude local-only reference material under `docs/references/` from the npm package and git.
 
 ## [1.36.1] — 2026-12-21

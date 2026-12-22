@@ -306,6 +306,22 @@ it.each([
 	]);
 });
 
+it("keeps a shell while the file of a fork is still written", async () => {
+	session("a-fork", process.pid, now - 10 * 60000);
+	put("m-original.jsonl", [shellLine("job", 30)], 20);
+	const copy = {
+		...shellLine("job", 30),
+		forkedFrom: { sessionId: "m-original", messageUuid: "u1" },
+	};
+	put("a-fork.jsonl", [copy], 1);
+	const read = claudeUsage(home);
+	await read([root], now);
+	for (const minutes of [42, 43])
+		expect(
+			states((await read([root], now + minutes * 60000)).shells.live),
+		).toEqual(["[세션 미확인] 셸 job"]);
+});
+
 it("keeps the end of old work after the resumed session exits", async () => {
 	session("s1", process.pid, now - 30 * 60000);
 	put("s1.jsonl", [shellLine("before", 50)], 1);
