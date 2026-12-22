@@ -19,7 +19,7 @@ Older entries live in `docs/changelog/`:
 
 ### Changed
 
-- Work briefings are no longer repeated after every few actions while the Work is unchanged. With the `frequent` preset, a change is briefed 5 minutes or 5 meaningful actions after the last injection. Unchanged Work is briefed again only on a user prompt at least one hour later, which also covers projects without the compaction hook.
+- Work briefings are no longer repeated after every few actions while the Work is unchanged. With the `frequent` preset, a change is briefed 5 minutes or 5 meaningful actions after the last injection. If the policy sets `max_silence`, as `frequent` does, unchanged Work is briefed again only on a user prompt at least one hour later, or after `max_silence` if that is longer. This also covers a missing or failed compaction hook.
 - `AGENTS.md` shows Codex procedure pointers inside HTML comments, which Claude Code does not load. The shared Codex rules are written once instead of in every section. Run `anamnesis apply` to update. If you edited the `anamnesis-base` region, `apply` keeps your text, so copy the shared Codex hook rules from `base/content/agents.snippet.md` yourself.
 - The prompt classification text is shorter.
 

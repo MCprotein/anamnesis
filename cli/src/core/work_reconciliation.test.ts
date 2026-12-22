@@ -438,6 +438,16 @@ describe("reconciliation due evaluation", () => {
 		expect(due({ refresh_unchanged_after_ms: null })).toBe(false);
 		expect(due({ last_confirmed_at: null })).toBe(false);
 		expect(due({ lifecycle: "completed" })).toBe(false);
+		const silence = (max_silence: string | null) => ({
+			reconciliation: {
+				...frequent.reconciliation,
+				due_after: { ...frequent.reconciliation.due_after, max_silence },
+			},
+		});
+		expect(due({ policy: silence(null) })).toBe(false);
+		const slow = { policy: silence("PT4H") };
+		expect(due({ ...slow, now: "2026-08-13T03:59:59.999Z" })).toBe(false);
+		expect(due({ ...slow, now: "2026-08-13T04:00:00.000Z" })).toBe(true);
 	});
 
 	it("is clock-rollback safe, off is silent, and terminal Works never auto-continue", () => {

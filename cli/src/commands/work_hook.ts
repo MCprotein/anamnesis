@@ -188,7 +188,8 @@ export function renderWorkExecutionPacket(
 
 /**
  * Compaction recovery is fail-open and may not be installed. A user prompt
- * therefore restores unchanged Work context after this long without one.
+ * therefore repeats unchanged Work context this long after the last briefing.
+ * Policies without `max_silence` never repeat it.
  */
 const UNCHANGED_BRIEFING_REFRESH_MS = 60 * 60 * 1000;
 

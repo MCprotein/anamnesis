@@ -572,10 +572,13 @@ Presets keep configuration small:
 | `frequent` | Apply `adaptive`, plus brief changed Work once 5 minutes or 5 meaningful actions have passed since the last injection, whichever is observed first. |
 | `custom` | Configure triggers, maximum silence/action count, detail, and compact/chunk targets. |
 
-Unchanged Work is not briefed again: an identical briefing adds tokens to every
+Unchanged Work is not briefed again after tool calls: an identical briefing adds tokens to every
 later request and no information. A native compaction can drop the earlier
 briefing, so the read-only compaction hooks of Codex and Claude Code restore it
-once after each compaction.
+once after each compaction. This recovery can be missing or fail. A policy with
+`max_silence` therefore repeats unchanged Work on a user prompt after one hour,
+or after `max_silence` if that is longer. `adaptive` sets no `max_silence` and
+does not repeat it.
 
 There is no timer daemon. `max_silence` becomes due at the next supported safe
 hook boundary, agent response boundary, or explicit Work command; it never

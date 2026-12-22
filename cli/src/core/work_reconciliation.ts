@@ -248,15 +248,19 @@ export function evaluateReconciliationDue(
 	}
 	// Unchanged content is normally still in the session context, so repeating it
 	// only costs tokens. The caller may allow a slow refresh, because compaction
-	// recovery can fail without a trace.
+	// recovery can fail without a trace. A longer configured silence still wins.
 	if (!changed) {
+		const maxSilence = reconciliation.due_after.max_silence;
 		const refresh =
 			input.refresh_unchanged_after_ms != null &&
-			reconciliation.due_after.max_silence !== null &&
+			maxSilence !== null &&
 			input.lifecycle === "open" &&
 			input.last_confirmed_at !== null &&
 			Date.parse(input.now) - Date.parse(input.last_confirmed_at) >=
-				input.refresh_unchanged_after_ms;
+				Math.max(
+					input.refresh_unchanged_after_ms,
+					parseIsoDurationMilliseconds(maxSilence),
+				);
 		return {
 			due: refresh,
 			visible_emission: refresh,

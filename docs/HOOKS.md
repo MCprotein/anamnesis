@@ -97,7 +97,9 @@ Subagent-internal events are ignored on both clients. Codex subagent hooks use
 the parent session ID, so the Codex wrapper checks the documented `agent_id`
 field.
 
-Unchanged Work is briefed only once. When a session is compacted, Claude Code
+Unchanged Work is not repeated after tool calls. If the policy sets
+`max_silence` (the `frequent` preset does), a user prompt repeats it after one
+hour, or after `max_silence` if that is longer. When a session is compacted, Claude Code
 runs `work-compact-resume.mjs` (`SessionStart`, matcher `compact`) and Codex
 runs its `session-start.mjs`. Both restore the linked Work read-only.
 `UserPromptSubmit` also skips prompt capture for a Claude Code background task
