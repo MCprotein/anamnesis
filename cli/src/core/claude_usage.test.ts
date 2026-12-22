@@ -134,6 +134,14 @@ it("spreads a large first read over refreshes", async () => {
 	expect((await read([root], now + 3600001)).partial).toBe(false);
 });
 
+it("reads the start of a window larger than 256 MiB", async () => {
+	const file = put("s1.jsonl", [reply("a", 4, 70)]);
+	// The gap is a sparse line, so the file uses almost no disk space.
+	fs.truncateSync(file, 300 * 1024 * 1024);
+	fs.appendFileSync(file, `\n${text([reply("b", 3, 70)])}`);
+	expect((await claudeUsage(home)([root], now)).five.local.net).toBe(200);
+});
+
 it("ignores linked transcripts and accepts a linked projects folder", async () => {
 	const real = put("s1.jsonl", [reply("a", 3, 70)]);
 	const outside = path.join(home, "outside.jsonl");

@@ -12,6 +12,10 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+### Fixed
+
+- `anamnesis monitor` reads all recent Claude Code transcripts when it starts. A project with more than 256 MiB of recent transcripts showed stopped teammates as working or waiting until the monitor was closed. Release 1.38.1 fixed this only for `--once`.
+
 ## [1.38.1] — 2026-12-22
 
 ### Changed

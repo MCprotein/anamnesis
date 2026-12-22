@@ -77,8 +77,6 @@ export function terminalInput(
 		},
 	};
 }
-// A plain report reads once, so it cannot continue a cut read later.
-const onceBytes = 4 * 1024 ** 3;
 export async function runMonitor({ flags }: ParsedArgs) {
 	if (flags["codex-hooks"]) {
 		console.log(JSON.stringify(hookConfig(), null, 2));
@@ -93,7 +91,7 @@ export async function runMonitor({ flags }: ParsedArgs) {
 	const claude =
 		flags["no-claude-usage"] !== true &&
 		fs.existsSync(path.join(claudeConfigDir(process.env), "projects"))
-			? claudeUsage(undefined, once ? onceBytes : undefined, !once)
+			? claudeUsage(undefined, undefined, !once)
 			: undefined;
 	if (once) {
 		console.log(plain(await snapshot(root, cache, usage, undefined, claude)));
