@@ -44,6 +44,8 @@ type Shell = {
 	finish?: End;
 	timeout?: number;
 	endsWithOwner: boolean;
+	// Read from a fork, which copies the lines of the session it came from.
+	copied: boolean;
 };
 type Row = {
 	start?: number;
@@ -103,7 +105,7 @@ const estimated = "종료 추정";
 const program = (command: unknown) =>
 	typeof command === "string"
 		? (command
-				.match(/^\s*(?:\w+=[^\s"'$`\\]*\s+)*([\w./+-]+)(?=\s|$)/)?.[1]
+				.match(/^\s*(?:\w+=[^\s"'$`\\(]*\s+)*([\w./+-]+)(?=\s|$)/)?.[1]
 				?.split("/")
 				.at(-1) ?? "")
 		: "";
@@ -134,7 +136,7 @@ function notices(r: Json): string {
 }
 
 // Only the process ID, start time and session ID are used. The .key files next to them are secrets.
-function sessionStates(folders: string[]) {
+function sessionStates(folders: string[], known: Map<string, number>) {
 	const states = new Map<string, SessionState>();
 	const starts = new Map<string, number>();
 	for (const folder of new Set(folders)) {
@@ -162,19 +164,18 @@ function sessionStates(folders: string[]) {
 				if (live)
 					starts.set(
 						r.sessionId,
-						Math.min(
-							starts.get(r.sessionId) ?? Infinity,
-							count(r.startedAt),
-						),
+						Math.min(starts.get(r.sessionId) ?? Infinity, count(r.startedAt)),
 					);
 			} catch {}
 		}
 	}
+	for (const [session, start] of starts) known.set(session, start);
 	return {
 		state: (session: string): SessionState =>
 			states.get(session) ?? (states.size ? "unknown" : "none"),
 		// A resumed session keeps its ID, but the work of the old process is gone.
-		started: (session: string) => starts.get(session) ?? 0,
+		// It stays gone after the new process ends and removes its entry.
+		started: (session: string) => known.get(session) ?? 0,
 	};
 }
 
@@ -228,8 +229,7 @@ function* transcripts(
 	for (const entry of fs
 		.readdirSync(projects, { withFileTypes: true })
 		.sort((a, b) => rank(a.name) - rank(b.name)))
-		if (entry.isDirectory())
-			yield* walk(path.join(projects, entry.name));
+		if (entry.isDirectory()) yield* walk(path.join(projects, entry.name));
 }
 
 function clean(value: unknown, limit = 48) {
@@ -322,6 +322,7 @@ export function claudeUsage(
 		string,
 		{ label: string; monitor: boolean; target: string; at: number }
 	>();
+	const processStarts = new Map<string, number>();
 	// A teammate is stopped by name, and its transcript does not record the stop.
 	const stops: { session: string; name: string; at: number }[] = [];
 	let budget = 0;
@@ -365,10 +366,7 @@ export function claudeUsage(
 						calls.set(block.id, {
 							label:
 								clean(input?.description, 120) ||
-								clean(
-									commands ? input?.command : program(input?.command),
-									120,
-								),
+								clean(commands ? input?.command : program(input?.command), 120),
 							monitor: block.name === "Monitor",
 							target:
 								block.name === "TaskStop" ? clean(input?.task_id, 200) : "",
@@ -408,10 +406,17 @@ export function claudeUsage(
 			const id =
 				result?.backgroundTaskId ??
 				(call?.monitor ? result?.taskId : undefined);
-			if (typeof id === "string" && !shells.has(id))
+			const parent = object(r.forkedFrom)?.sessionId;
+			const copied = typeof parent === "string";
+			// The shell belongs to the original session, whichever file is read first.
+			if (
+				typeof id === "string" &&
+				(!shells.has(id) || (shells.get(id)!.copied && !copied))
+			)
 				shells.set(id, {
+					copied,
 					file: source.file,
-					session: source.session,
+					session: copied ? parent : source.session,
 					cwd,
 					start: at,
 					finish: ends.get(id),
@@ -535,6 +540,7 @@ export function claudeUsage(
 					outcome: "완료",
 				};
 				const pending = new Map<string, string>();
+				let beforeResults: number | undefined;
 				const pos = Math.max(0, stat.size - headBytes);
 				const n = fs.readSync(fd, buf, 0, headBytes, pos);
 				const lines = buf.toString("utf8", 0, n).split("\n");
@@ -554,7 +560,8 @@ export function claudeUsage(
 							if (b?.type === "tool_use") pending.set(b.id, clean(b.name));
 							if (b?.type === "tool_result") pending.delete(b.tool_use_id);
 						}
-						const first = typeof content === "string" ? content : blocks[0]?.text;
+						const first =
+							typeof content === "string" ? content : blocks[0]?.text;
 						const interrupted =
 							r.type === "user" &&
 							typeof first === "string" &&
@@ -565,8 +572,14 @@ export function claudeUsage(
 							r.message.stop_reason === "stop_sequence";
 						const at =
 							typeof r.timestamp === "string" ? Date.parse(r.timestamp) : NaN;
-						// A stop can write this line late. It is not a sign of new work.
-						if (Number.isFinite(at) && !interrupted) tail.last = at;
+						// A stop can write this line late, after the results of the cancelled
+						// tools. They are not a sign of new work.
+						if (interrupted) tail.last = beforeResults ?? tail.last;
+						else if (Number.isFinite(at)) {
+							if (blocks[0]?.type !== "tool_result") beforeResults = undefined;
+							else beforeResults ??= tail.last;
+							tail.last = at;
+						}
 						// The text of a message follows its thinking block as another line.
 						const ended =
 							interrupted ||
@@ -737,10 +750,13 @@ export function claudeUsage(
 		try {
 			// Profiles can share one projects folder through a link. Links below it are ignored.
 			const projects = fs.realpathSync(path.join(home, "projects"));
-			({ state, started } = sessionStates([
-				path.join(home, "sessions"),
-				path.join(path.dirname(projects), "sessions"),
-			]));
+			({ state, started } = sessionStates(
+				[
+					path.join(home, "sessions"),
+					path.join(path.dirname(projects), "sessions"),
+				],
+				processStarts,
+			));
 			for (const source of transcripts(projects, roots, from, () => {
 				partial = true;
 			})) {

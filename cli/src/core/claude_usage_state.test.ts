@@ -91,7 +91,11 @@ it("keeps idle rows of a running session and ends those of a dead one", async ()
 	session("live", process.pid);
 	session("dead", deadPid);
 	const shell = (id: string, minutes: number) =>
-		line(minutes, {}, { type: "user", toolUseResult: { backgroundTaskId: id } });
+		line(
+			minutes,
+			{},
+			{ type: "user", toolUseResult: { backgroundTaskId: id } },
+		);
 	agent("live/subagents/agent-a1", [line(120, done)], mate("idle"), 120);
 	agent("gone/subagents/agent-a2", [line(120, done)], mate("old"), 120);
 	agent("dead/subagents/agent-a3", [line(20, done)], mate("lost"), 20);
@@ -118,7 +122,11 @@ it("shows the running tool, errors, interruptions and a thinking turn", async ()
 	add("tool", tool);
 	add(
 		"error",
-		line(3, { model: "<synthetic>", stop_reason: "stop_sequence", content: [] }),
+		line(3, {
+			model: "<synthetic>",
+			stop_reason: "stop_sequence",
+			content: [],
+		}),
 	);
 	add(
 		"cut",
@@ -258,6 +266,61 @@ it("ends the work of the old process when a session is resumed", async () => {
 	expect(shells.ended[0]).toContain("→ 11:30:00");
 });
 
+it.each([
+	"a-fork",
+	"z-fork",
+])("keeps a shell with its original session when %s copies it", async (fork) => {
+	session("m-original", process.pid, now - 60 * 60000);
+	session(fork, process.ppid, now - 10 * 60000);
+	put("m-original.jsonl", [shellLine("job", 30)], 1);
+	const copy = {
+		...shellLine("job", 30),
+		forkedFrom: { sessionId: "m-original", messageUuid: "u1" },
+	};
+	put(fork + ".jsonl", [copy], 1);
+	const { shells } = await read();
+	expect(states(shells.live)).toEqual(["[작업중] 셸 job"]);
+	expect(shells.ended).toEqual([]);
+	fs.rmSync(path.join(home, "projects", "-work-app", "m-original.jsonl"));
+	expect(states((await read()).shells.live)).toEqual(["[작업중] 셸 job"]);
+});
+
+it("keeps the end of old work after the resumed session exits", async () => {
+	session("s1", process.pid, now - 30 * 60000);
+	put("s1.jsonl", [shellLine("before", 50)], 1);
+	agent("s1/subagents/agent-a1", [line(40, done)], mate("before"), 40);
+	const read = claudeUsage(home);
+	await read([root], now);
+	fs.rmSync(path.join(home, "sessions", process.pid + ".json"));
+	fs.writeFileSync(
+		path.join(home, "sessions", "1.json"),
+		JSON.stringify({ sessionId: "other", pid: process.pid }),
+	);
+	const { agents, shells } = await read([root], now);
+	expect(states(agents.ended)).toEqual(["[세션 종료] before"]);
+	expect(states(shells.ended)).toEqual(["[세션 종료] 셸 before"]);
+});
+
+it("keeps a stop when cancelled tools report after it", async () => {
+	session("s1", process.pid);
+	const result = { content: [{ type: "tool_result", tool_use_id: "t" }] };
+	agent(
+		"s1/subagents/agent-a1",
+		[
+			line(12, { content: [{ type: "tool_use", id: "t", name: "Bash" }] }),
+			line(9, result, { type: "user" }),
+			line(9, result, { type: "user" }),
+			line(9, interrupted, { type: "user" }),
+		],
+		mate("dev"),
+		9,
+	);
+	put("s1.jsonl", stop("x", "dev", 10), 10);
+	const { agents } = await read();
+	expect(states(agents.ended)).toEqual(["[중지] dev"]);
+	expect(agents.live).toEqual([]);
+});
+
 it("keeps a stop when the interruption is written after it", async () => {
 	session("s1", process.pid);
 	agent(
@@ -295,12 +358,7 @@ it("shows how the last turn of a waiting teammate failed", async () => {
 it("shows an agent whose first line is longer than the bounded read", async () => {
 	session("s1", process.pid);
 	const { cwd, ...first } = line(3, { content: "x".repeat(300 * 1024) });
-	agent(
-		"s1/subagents/agent-a1",
-		[{ ...first, cwd }],
-		{ name: "only" },
-		1,
-	);
+	agent("s1/subagents/agent-a1", [{ ...first, cwd }], { name: "only" }, 1);
 	agent(
 		"s1/subagents/agent-a2",
 		[{ ...first, cwd }, line(1, {})],
@@ -346,6 +404,8 @@ it("shows a command only on request and otherwise its program", async () => {
 		a: "API_KEY=secret1 /usr/bin/curl -H secret2",
 		b: 'KEY="x secret3 y" run',
 		c: "npm test",
+		d: "KEYS=(aaa secret4 bbb) run",
+		e: "KEY=<(echo secret5 x) run",
 	};
 	put(
 		"s1.jsonl",
@@ -366,6 +426,8 @@ it("shows a command only on request and otherwise its program", async () => {
 		"[작업중] curl",
 		"[작업중] npm",
 		"[작업중] 셸 hell-b",
+		"[작업중] 셸 hell-d",
+		"[작업중] 셸 hell-e",
 	]);
 	const full = await claudeUsage(home, undefined, true)([root], now);
 	expect(full.shells.live.join()).toContain("secret2");

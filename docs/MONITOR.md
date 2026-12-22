@@ -106,7 +106,9 @@ agents. A later message starts another turn.
 
 The monitor reads the session ID, process ID and start time in the
 `sessions` folder of the profile. A process ID that the system reused can keep a dead session
-running in the view. `TaskStop` records only the name of a teammate, so with
+running in the view. If the agent that owned a shell was resumed before the
+monitor started, a shell that ended with its earlier turn can still show as
+running. `TaskStop` records only the name of a teammate, so with
 equal names the one that wrote last before the stop is marked. A turn or
 model outside the tail can be missed.
 
