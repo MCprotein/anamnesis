@@ -12,6 +12,8 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+## [1.39.2] — 2026-12-22
+
 ### Changed
 
 - A checkpoint no longer tells the agent to stop work or to avoid new delegation when the input count is high. The check prompt is always sent, and `stop_continue` and `wake_timer` work the same at any input count. The two input counts stay in the check as information, with a line that says they are not a reason to stop. The input budget of 1.29.0 (200,000 tokens in the latest request or 10,000,000 in an hour) and the stop reason `input_budget` are removed.
