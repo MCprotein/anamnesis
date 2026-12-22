@@ -33,6 +33,7 @@ settings in its report. `gpt-6.3-astra` has no token benchmark here.
 | Checkpoint | Time the checkpoint hooks and the git progress fingerprint, and simulate day and night wake and held-Stop counts with a simulated clock. | [`checkpoint/README.md`](checkpoint/README.md), [`checkpoint/checkpoint.md`](checkpoint/checkpoint.md) | [`checkpoint-hook-cost.svg`](checkpoint/checkpoint-hook-cost.svg), [`checkpoint-scenario-timeline.svg`](checkpoint/checkpoint-scenario-timeline.svg) |
 | Work continuity | Check deterministic Work recovery and retention. | [`work-continuity/work-continuity.md`](work-continuity/work-continuity.md) | |
 | Work lock recovery | Follow up on lock recovery in 1.23.6. | [`work-lock-recovery-v1.23.6/README.md`](work-lock-recovery-v1.23.6/README.md) | |
+| Monitor | Time the Codex part of one monitor refresh, with and without running jobs. | [`monitor-cross-agent/README.md`](monitor-cross-agent/README.md) | |
 | Upgrade | Exercise sanitized existing-project upgrade fixtures and guided choice execution. | [`upgrade/upgrade-benchmark.md`](upgrade/upgrade-benchmark.md) | [`upgrade-pass-rate.svg`](upgrade/upgrade-pass-rate.svg), [`upgrade-duration.svg`](upgrade/upgrade-duration.svg) |
 | Agent task | Store model-dependent retrieval and behavior diagnostics separately from deterministic README claims. | [`agent-task/series.md`](agent-task/series.md) | [`series-token-delta.svg`](agent-task/series-token-delta.svg), [`series-quality-summary.svg`](agent-task/series-quality-summary.svg), [`series-source-citation-delta.svg`](agent-task/series-source-citation-delta.svg) |
 
@@ -43,6 +44,7 @@ Machine-readable files:
 - [`retrieval-source-pointers/retrieval-source-pointers.json`](retrieval-source-pointers/retrieval-source-pointers.json)
 - [`subagent-injection/subagent-injection.json`](subagent-injection/subagent-injection.json)
 - [`checkpoint/checkpoint.json`](checkpoint/checkpoint.json)
+- [`monitor-cross-agent/results.json`](monitor-cross-agent/results.json)
 - [`upgrade/upgrade-benchmark.json`](upgrade/upgrade-benchmark.json)
 - [`agent-task/series.json`](agent-task/series.json)
 
