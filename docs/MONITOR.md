@@ -70,7 +70,7 @@ subagent transcripts. For a session that is still running, the limit is six
 hours, so idle teammates and long shells stay visible. A shell that started
 more than six hours ago is not shown, even if it still runs. The first read
 goes back to the start of that window, then only new complete lines are read,
-up to 4 GiB per refresh. A partial
+up to 4 GiB per refresh. The search for the start of the window counts too. A partial
 indicator flags unfinished or unreadable input. Profiles that link to the
 same `projects` folder share one total.
 
