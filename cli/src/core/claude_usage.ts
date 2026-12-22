@@ -44,8 +44,9 @@ type Shell = {
 	finish?: End;
 	timeout?: number;
 	endsWithOwner: boolean;
-	// Read from a fork, which copies the lines of the session it came from.
-	copied: boolean;
+	// A fork copies the lines of its session, and the process can move to the
+	// fork. So keep every session that has the start, the original first.
+	holders: { file: string; session: string }[];
 };
 type Row = {
 	start?: number;
@@ -408,15 +409,25 @@ export function claudeUsage(
 				(call?.monitor ? result?.taskId : undefined);
 			const parent = object(r.forkedFrom)?.sessionId;
 			const copied = typeof parent === "string";
-			// The shell belongs to the original session, whichever file is read first.
-			if (
-				typeof id === "string" &&
-				(!shells.has(id) || (shells.get(id)!.copied && !copied))
-			)
+			const { file, session } = source;
+			const old = typeof id === "string" ? shells.get(id) : undefined;
+			if (old && !old.holders.some((h) => h.file === file)) {
+				if (copied) old.holders.push({ file, session });
+				else {
+					old.holders.unshift({ file, session });
+					old.cwd = cwd;
+				}
+			}
+			if (typeof id === "string" && !old)
 				shells.set(id, {
-					copied,
-					file: source.file,
-					session: copied ? parent : source.session,
+					holders: copied
+						? [
+								{ file, session: parent },
+								{ file, session },
+							]
+						: [{ file, session }],
+					file,
+					session,
 					cwd,
 					start: at,
 					finish: ends.get(id),
@@ -824,6 +835,13 @@ export function claudeUsage(
 		// The first read looks back this far, so later reads must not show more.
 		for (const [id, s] of shells)
 			if (s.start <= now - sessionWindow) shells.delete(id);
+			else
+				Object.assign(
+					s,
+					s.holders.find(
+						(h) => state(h.session) === "live" && started(h.session) <= s.start,
+					) ?? s.holders[0],
+				);
 		for (const [id, s] of shells) {
 			const owner = s.endsWithOwner ? owners.get(s.file) : undefined;
 			const end = owner?.finish?.end ?? owner?.turnEnd;
@@ -867,7 +885,8 @@ export function claudeUsage(
 			if (stops[i]!.at <= now - sessionWindow) stops.splice(i, 1);
 		for (const [id, s] of shells)
 			if (
-				(!seen.has(s.file) && state(s.session) !== "live") ||
+				(!s.holders.some((h) => seen.has(h.file)) &&
+					state(s.session) !== "live") ||
 				(s.finish?.end ?? now) <= since
 			)
 				shells.delete(id);

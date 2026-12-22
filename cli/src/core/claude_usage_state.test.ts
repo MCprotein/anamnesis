@@ -285,6 +285,27 @@ it.each([
 	expect(states((await read()).shells.live)).toEqual(["[작업중] 셸 job"]);
 });
 
+it.each([
+	"a-fork",
+	"z-fork",
+])("keeps a shell when its process moves to the fork %s", async (fork) => {
+	session(fork, process.pid, now - 90 * 60000);
+	put("m-original.jsonl", [shellLine("job", 30)], 20);
+	const copy = {
+		...shellLine("job", 30),
+		forkedFrom: { sessionId: "m-original", messageUuid: "u1" },
+	};
+	put(fork + ".jsonl", [copy], 1);
+	const read = claudeUsage(home);
+	expect(states((await read([root], now)).shells.live)).toEqual([
+		"[작업중] 셸 job",
+	]);
+	const later = now + 42 * 60000;
+	expect(states((await read([root], later)).shells.live)).toEqual([
+		"[작업중] 셸 job",
+	]);
+});
+
 it("keeps the end of old work after the resumed session exits", async () => {
 	session("s1", process.pid, now - 30 * 60000);
 	put("s1.jsonl", [shellLine("before", 50)], 1);

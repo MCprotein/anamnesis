@@ -101,7 +101,7 @@ agents. A later message starts another turn.
 | `대기` | A teammate finished its turn and waits for a message. `마지막 턴 실패` or `마지막 턴 중지` shows that an API error or an interruption ended that turn. |
 | `완료`, `실패`, `중지` | A recorded end. An API error counts as a failure, an interruption or `TaskStop` as a stop. |
 | `종료 추정` | A Monitor passed its timeout, or the agent that owned the shell ended its turn. |
-| `세션 종료` | The process of the session is gone and no end was recorded. This includes work from before a session was resumed in a new process. Its shells then end at the start of the new process. |
+| `세션 종료` | The process of the session is gone and no end was recorded. This includes work from before a session was resumed in a new process. Its shells then end at the start of the new process. If the monitor starts after that process also ended, such work shows `세션 미확인`. |
 | `세션 미확인` | No write for 90 seconds, and the session is not in the registry of this profile. |
 
 The monitor reads the session ID, process ID and start time in the
