@@ -2,11 +2,11 @@ import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { snapshot } from "../commands/monitor.js";
 import type { ClaudeUsage } from "./claude_usage.js";
 import { codexActivity, codexRecords } from "./monitor_codex.js";
-import { agentId } from "./monitor_events.js";
+import { agentId, folder } from "./monitor_events.js";
 
 const sqlite = spawnSync("sqlite3", ["-version"]).status === 0;
 const deadPid = 2 ** 30;
@@ -592,4 +592,112 @@ it.skipIf(!sqlite)("keeps the hook row of an agent without a row", async () => {
 		false,
 	]);
 	expect([seen("end5", "sub5"), seen("end6", "sub6")]).toEqual([true, false]);
+});
+
+it.skipIf(!sqlite)("tells a new turn from the rest of a cancel", async () => {
+	const other = { cwd: "/work/other" };
+	const first = [event("task_started", 790), event("turn_aborted", 601)];
+	const next = [event("task_started", 590), call(585)];
+	const old = [event("task_started", 3000), event("task_complete", 2900)];
+	db([
+		// The job was cancelled while its turn started. Nothing followed.
+		{ id: "left", ...other, seen: 598, lines: [event("task_started", 599)] },
+		{ id: "left2", ...other, seen: 585, lines: [...old, ...next] },
+		// The user continued the thread at once, and a tool still runs.
+		{ id: "again", ...other, seen: 585, lines: [...first, ...next] },
+		// The earlier turn is not in the log, but this one goes on.
+		{ id: "goes", ...other, seen: 5, lines: [...next, call(5)] },
+	]);
+	for (const id of ["left", "left2", "again", "goes"])
+		job("task-" + id.padStart(6, "0"), {
+			threadId: id,
+			pid: null,
+			status: "cancelled",
+			startedAt: ago(800),
+			completedAt: ago(600),
+		});
+	// The user continued a thread seconds ago.
+	fs.writeFileSync(
+		path.join(home, "fresh.jsonl"),
+		JSON.stringify(event("task_started", 20)) + "\n",
+	);
+	const records = await codexRecords(claude, home, now);
+	records.threads.push({
+		...records.threads[0]!,
+		id: "fresh",
+		rollout: path.join(home, "fresh.jsonl"),
+	});
+	records.jobs.push({
+		...records.jobs[0]!,
+		id: "task-0fresh",
+		thread: "fresh",
+		start: now - 60000,
+		end: now - 30000,
+	});
+	const a = codexActivity(records, [root], ["mine"], now);
+	expect(names(a.groups).sort()).toEqual([
+		"[작업중 추정] Codex · 플러그인 작업 0again",
+		"[작업중] Codex · 플러그인 작업 00goes",
+		"[작업중] Codex · 플러그인 작업 0fresh",
+		"[중지] Codex · 플러그인 작업 00left",
+		"[중지] Codex · 플러그인 작업 0left2",
+	]);
+});
+
+it.skipIf(!sqlite)("hides a hook start with a recorded end", async () => {
+	const project = fs.realpathSync(fs.mkdtempSync(path.join(tmp, "app-")));
+	vi.stubEnv("HOME", tmp);
+	vi.stubEnv("ORCA_CLI_COMMAND", path.join(tmp, "missing"));
+	vi.stubEnv("CODEX_HOME", home);
+	try {
+		const end = (seconds: number) => ({
+			seen: seconds,
+			lines: [event("task_complete", seconds)],
+		});
+		db([
+			{ id: "top", cwd: project, lines: [event("task_started", 5)] },
+			...[1, 2, 3, 4, 5, 6].map((n) => ({
+				id: "kid" + n,
+				parent: "top",
+				...end(n * 10),
+			})),
+			{ id: "old", parent: "top", ...end(4000) },
+			{ id: "both", parent: "top", ...end(4100) },
+			{ id: "again", parent: "top", ...end(4200) },
+			{ id: "nolog", parent: "top", seen: 5000 },
+		]);
+		const dir = folder(project);
+		fs.mkdirSync(dir, { recursive: true });
+		const hook = (id: string, started: number, ended?: number) => {
+			const row = agentId("top", id);
+			fs.writeFileSync(
+				path.join(dir, row + ".json"),
+				JSON.stringify({
+					id: row,
+					kind: "agent",
+					label: "hook-" + id,
+					started: now - started * 1000,
+					...(ended === undefined ? {} : { ended: now - ended * 1000 }),
+				}),
+			);
+		};
+		hook("kid1", 100);
+		hook("kid6", 100);
+		hook("old", 4500);
+		hook("both", 4500, 4100);
+		// It started again after the end in the log.
+		hook("again", 30);
+		hook("nolog", 5500);
+		hook("foreign", 5500);
+		const { sub } = await snapshot(project, new Map());
+		const rows = sub.flatMap((l) => l.match(/hook-\w+ · [^·]+(?= ·)/) ?? []);
+		expect(rows.sort()).toEqual([
+			"hook-again · 시작 관측",
+			"hook-both · 응답 완료",
+			"hook-foreign · 종료 미확인",
+			"hook-nolog · 종료 미확인",
+		]);
+	} finally {
+		vi.unstubAllEnvs();
+	}
 });

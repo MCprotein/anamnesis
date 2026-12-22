@@ -311,7 +311,12 @@ export async function snapshot(
 	const codex = codexActivity(records, roots, claude?.sessionIds);
 	const events = roots
 		.flatMap((p) => observations(p))
-		.filter((r) => !codex.observed.has(r.id));
+		.filter(
+			(r) =>
+				!codex.observed.has(r.id) &&
+				// The hook missed the end. A later start is a new run.
+				(r.ended !== undefined || !(codex.ended.get(r.id)! >= r.started)),
+		);
 	function activity(kind: string, extra?: ClaudeActivity) {
 		let done = 0;
 		const rows = events

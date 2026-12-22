@@ -13,7 +13,7 @@ running job it takes about 7 ms.
 | Item | Value |
 | --- | --- |
 | Time | 2026-12-22 19:29 KST (end of the run) |
-| Code | `2231db63a7f3b5a7b03953e40563011cca6a9b7d`, before its release |
+| Code | `2231db63a7f3b5a7b03953e40563011cca6a9b7d` in [PR #99](https://github.com/MCprotein/anamnesis/pull/99), before its release |
 | Machine | Apple M5 Pro, 18 cores, 64 GiB, Darwin 25.5.0 |
 | Tools | Node 26.14.0, sqlite3 3.51.0 |
 | Fixture | 56 threads of the last six hours with logs of about 400 KiB, 4,000 older threads, 36 plugin jobs |
@@ -59,9 +59,12 @@ with a load average of about 24 shortly after. A repeat took 85 to 93 ms.
 These two runs led to the check of `ps` above. Their raw output was not kept,
 so they are not in `results.json`.
 
-A full run at `a63f6bc`, before the last fixes, gave 7.0, 8.6 and 88.3 ms for
+A full run at `a63f6bc` of PR #99, before the last fixes, gave 7.0, 8.6 and 88.3 ms for
 0, 1 and 2 running jobs (later p50), with a load average of 25 to 34. This run
-replaced its raw output, which stays in the Git history of this branch.
+replaced its raw output, which stays in the commits of PR #99.
+
+Small fixes to the states followed this run in the same PR. They were not
+measured.
 
 ## Limits
 

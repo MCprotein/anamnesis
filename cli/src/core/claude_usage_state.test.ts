@@ -628,6 +628,17 @@ it("links an ended session to the folder where it started", async () => {
 		],
 		7,
 	);
+	// A long first line hides the folder until the end of the file.
+	put(
+		"moved2.jsonl",
+		[
+			{ type: "mode", text: long },
+			at(9, "/work/other"),
+			at(8, root),
+			at(7, "/work/other"),
+		],
+		7,
+	);
 	// A session of another repository visited this project.
 	put(
 		"../-work-other/visit1.jsonl",
@@ -640,5 +651,5 @@ it("links an ended session to the folder where it started", async () => {
 		path.join(home, "sessions", "regist.json"),
 		JSON.stringify({ sessionId: "regist", pid: deadPid, cwd: "/work/other" }),
 	);
-	expect((await read()).sessionIds).toEqual(["moved1"]);
+	expect((await read()).sessionIds.sort()).toEqual(["moved1", "moved2"]);
 });

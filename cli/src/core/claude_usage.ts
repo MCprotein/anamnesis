@@ -643,13 +643,14 @@ export function claudeUsage(
 				const c: Cursor = { ino: stat.ino, offset: 0, skipping: false };
 				const size = head(fd, c);
 				const folder = path.basename(path.dirname(file));
-				if (!sub)
-					c.cwd = homeOf(buf.toString("utf8", 0, size), folder) ?? c.cwd;
+				const first = sub
+					? undefined
+					: homeOf(buf.toString("utf8", 0, size), folder);
 				tail = {
 					ino: stat.ino,
 					size: stat.size,
 					start: c.start,
-					cwd: c.cwd,
+					cwd: first ?? c.cwd,
 					model: "",
 					effort: "",
 					outcome: "완료",
@@ -659,7 +660,9 @@ export function claudeUsage(
 				let leaving: string | undefined;
 				const pos = Math.max(0, stat.size - headBytes);
 				const n = fs.readSync(fd, buf, 0, headBytes, pos);
-				const lines = buf.toString("utf8", 0, n).split("\n");
+				const end = buf.toString("utf8", 0, n);
+				if (!sub && !first) tail.cwd = homeOf(end, folder) ?? tail.cwd;
+				const lines = end.split("\n");
 				// The first line can be longer than the head, with its folder at the end.
 				if (pos) tail.cwd ??= folderOf(lines.shift()!);
 				for (const line of lines) {

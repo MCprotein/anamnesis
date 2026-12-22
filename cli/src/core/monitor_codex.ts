@@ -67,6 +67,8 @@ type Turn = {
 	open?: boolean;
 	aborted: boolean;
 	started?: number;
+	// The last line of an earlier turn.
+	before?: number;
 	at?: number;
 	tool?: string;
 	seen: number;
@@ -96,6 +98,8 @@ export type CodexActivity = {
 	total: number;
 	// The hook collector can see the same subagents. Only those with a row count.
 	observed: Set<string>;
+	// When a subagent ended, also without a row. A hook can miss that end.
+	ended: Map<string, number>;
 };
 
 const text = (v: unknown) => (typeof v === "string" && v ? v : undefined);
@@ -320,6 +324,7 @@ function lastTurn(file: string): Turn | undefined {
 		const n = fs.readSync(fd, buf, 0, buf.length, st.size - buf.length);
 		const turn: Turn = { aborted: false, seen: st.mtimeMs };
 		const calls = new Map<string, string>();
+		let previous: number | undefined;
 		const lines = buf.toString("utf8", 0, n).split("\n");
 		if (buf.length < st.size) lines.shift();
 		for (const line of lines) {
@@ -327,9 +332,12 @@ function lastTurn(file: string): Turn | undefined {
 				const r = JSON.parse(line);
 				const kind = text(r.payload?.type) ?? "";
 				const id = r.payload?.call_id;
+				const at = time(r.timestamp);
 				if (r.type === "event_msg" && /^(task|turn)_started$/.test(kind)) {
 					turn.open = true;
-					turn.started = time(r.timestamp);
+					turn.started = at;
+					turn.before = previous;
+					previous = at;
 					calls.clear();
 				} else if (
 					r.type === "event_msg" &&
@@ -337,11 +345,13 @@ function lastTurn(file: string): Turn | undefined {
 				) {
 					turn.open = false;
 					turn.aborted = kind === "turn_aborted";
-					turn.at = time(r.timestamp);
+					turn.at = at;
+					previous = at;
 					calls.clear();
 				} else if (r.type === "response_item") {
 					// The start of a long turn can be before the tail.
 					turn.open ??= true;
+					previous = at ?? previous;
 					if (/_call$/.test(kind) && typeof id === "string")
 						calls.set(id, clean(r.payload.name) || "도구");
 					// A tool_search_call ends with a tool_search_output.
@@ -389,10 +399,17 @@ function judge(now: number, last?: Turn, job?: Job, own = true): Status {
 	const ended = job && !running(job) ? job.end : undefined;
 	// The user can continue the thread. A cancelled or failed job can also leave
 	// its turn at work, because the plugin does not wait for the end of the turn.
+	// A turn that starts just after the end can also be the last thing that a
+	// cancelled job did. It is a new turn if the job had an earlier one, or if it
+	// goes on.
+	const start = turn?.started ?? 0;
 	const newer =
 		ended !== undefined &&
-		((turn?.started ?? 0) > ended ||
-			(!!turn?.open && turn.seen > ended + slack));
+		(start > ended + slack ||
+			(start > ended && (turn?.before ?? -1) >= (job!.start ?? 0)) ||
+			(!!turn?.open &&
+				(turn.seen > ended + slack ||
+					(start > ended && now - turn.seen < working))));
 	if (own && job && !running(job) && !newer) {
 		const name =
 			{ completed: "완료", failed: "실패", cancelled: "중지" }[job.status] ??
@@ -441,6 +458,7 @@ export function codexActivity(
 		unknown: 0,
 		total: 0,
 		observed: new Set(),
+		ended: new Map(),
 	};
 	const inside = (cwd: string) =>
 		roots.some((root) => cwd === root || cwd.startsWith(root + path.sep));
@@ -517,6 +535,9 @@ export function codexActivity(
 			.map((child) => {
 				const status = judge(now, lastTurn(child.rollout), job, false);
 				status.seen ??= child.updated * 1000;
+				if (status.end !== undefined)
+					for (const parent of [child.parent!, t.id])
+						result.ended.set(agentId(parent, child.id), status.end);
 				return { child, status };
 			})
 			.filter((k) => recent(k.status))
@@ -586,7 +607,7 @@ export function codexActivity(
 			.sort((a, b) => b.end! - a.end!)
 			.slice(0, shown),
 	];
-	// The hooks can know a subagent that has no row here. Its hook row must stay.
+	// The hooks can know a subagent that has no row here.
 	result.observed = new Set(result.groups.flatMap((g) => g.ids));
 	const files = new Set(records.threads.map((t) => t.rollout));
 	for (const file of turns.keys()) if (!files.has(file)) turns.delete(file);
