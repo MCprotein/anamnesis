@@ -193,6 +193,13 @@ function isLinkedGitWorktreeRoot(dir) {
   }
 }
 
+// comment: UTF-8 byte order equals `LC_ALL=C sort` in inject-ontology.sh and does not depend on the locale.
+function compareRelativePaths(projectRoot, a, b) {
+  const bytes = (filePath) =>
+    Buffer.from(relative(projectRoot, filePath).split(sep).join("/"), "utf8");
+  return Buffer.compare(bytes(a), bytes(b));
+}
+
 function walkOntologyFiles(projectRoot) {
   const out = [];
   const stack = [projectRoot];
@@ -218,7 +225,7 @@ function walkOntologyFiles(projectRoot) {
       }
     }
   }
-  return out.sort((a, b) => relative(projectRoot, a).localeCompare(relative(projectRoot, b)));
+  return out.sort((a, b) => compareRelativePaths(projectRoot, a, b));
 }
 
 function newestArchivedHandoffs(handoffDir, limit) {

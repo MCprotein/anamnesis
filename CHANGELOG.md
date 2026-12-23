@@ -14,7 +14,12 @@ Older entries live in `docs/changelog/`:
 
 ### Fixed
 
-- The invariant digest of the Claude Code SessionStart hook no longer loses rules because of the locale. Before, one invalid UTF-8 byte in an ontology file stopped macOS awk, so that line and all later rules of the file were missing. In some non-UTF-8 locales, such as `ko_KR.eucKR`, the whole digest was empty. The hook now runs that awk with `LC_ALL=C`. The limit stays 320 characters, not bytes. Run `anamnesis apply --allow-exec-adapters` to update the hook.
+- The Claude Code SessionStart hooks no longer lose context because of the locale. Both hooks now run with `LC_ALL=C`. The digest limit stays 320 characters, not bytes. Run `anamnesis apply --allow-exec-adapters` to update the hooks. Before, on macOS:
+  - One invalid UTF-8 byte in an ontology file removed that line and all later rules of the file from the invariant digest. In some non-UTF-8 locales, such as `ko_KR.eucKR`, the whole digest was empty.
+  - One invalid UTF-8 byte in `active.md`, or valid Korean text in `ko_KR.eucKR`, stopped the handoff hook with exit code 2, so later tasks and archive pointers were missing. A closed archive could appear as active.
+  - In `ko_KR.eucKR`, a Korean comment after `ontology_file` in the Agentfile made the hook read the wrong system graph, and a linked worktree with a Korean path was not excluded.
+- The Claude Code and Codex SessionStart hooks and the session context budget now sort ontology files by the UTF-8 bytes of their paths. Before, a project with more than 12 rule lines could get different rules in each tool.
+- The Claude Code SessionStart hooks print relative paths when the project path contains glob characters such as `[` and `]`. Before, they printed absolute paths.
 
 ## [1.40.1] — 2026-12-23
 
