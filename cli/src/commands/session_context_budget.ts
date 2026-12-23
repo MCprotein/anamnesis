@@ -12,6 +12,7 @@ import {
   handoffPolicyToLifecycleThresholds,
   resolveHandoffRetentionPolicy,
 } from "../core/handoff_policy.js";
+import { invariantDigest } from "../core/invariant_digest.js";
 import { isLinkedGitWorktreeRoot } from "../util/linked_worktree.js";
 
 export const SESSION_CONTEXT_BUDGET_SCHEMA_VERSION =
@@ -302,20 +303,6 @@ function renderCompactSessionContext(sources: readonly SourceWithText[]): {
 
 function sourcePointer(source: SessionContextBudgetSource): string {
   return `- ${source.path} (${source.bytes} bytes, ${source.lines} lines)`;
-}
-
-function invariantDigest(sources: readonly SourceWithText[]): string[] {
-  const pattern =
-    /(must|never|always|invariant|rule|severity:\s*"?must|필수|금지|항상|절대)/i;
-  const out: string[] = [];
-  for (const source of sources) {
-    for (const line of source.text.split(/\r?\n/)) {
-      if (!pattern.test(line)) continue;
-      out.push(`- ${source.path}: ${line.trimStart()}`);
-      if (out.length >= 12) return out;
-    }
-  }
-  return out;
 }
 
 function requiredRulesForPayload(

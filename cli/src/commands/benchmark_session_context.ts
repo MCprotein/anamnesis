@@ -1,5 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { invariantDigest } from "../core/invariant_digest.js";
 
 export const SESSION_CONTEXT_BENCHMARK_SCHEMA_VERSION =
   "anamnesis.session_context_benchmark.v1";
@@ -265,7 +266,9 @@ function renderFixturePayload(
     pushPointer(file);
   }
 
-  const digest = invariantDigest(ontologyFiles);
+  const digest = invariantDigest(
+    ontologyFiles.map((file) => ({ path: file.path, text: file.content })),
+  );
   const digestText =
     digest.length > 0
       ? `Invariant digest:\n${digest.join("\n")}`
@@ -857,20 +860,6 @@ function archivedHandoffFile(
       "",
     ].join("\n"),
   };
-}
-
-function invariantDigest(files: SessionContextFixtureFile[]): string[] {
-  const pattern =
-    /(must|never|always|invariant|rule|severity:\s*"?must|필수|금지|항상|절대)/i;
-  const out: string[] = [];
-  for (const file of files) {
-    for (const line of file.content.split(/\r?\n/)) {
-      if (!pattern.test(line)) continue;
-      out.push(`- ${file.path}: ${line.trimStart()}`);
-      if (out.length >= 12) return out;
-    }
-  }
-  return out;
 }
 
 function activeHandoffSummary(content: string): string[] {

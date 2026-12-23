@@ -153,9 +153,9 @@
     {
       "path": ".claude/hooks/inject-ontology.sh",
       "fragment_id": "base",
-      "fragment_version": 36,
-      "last_applied_hash": "sha256:8ebedf5597cff0b55d830034fb86f047bf770abe642073117440f2222df55360",
-      "current_user_hash": "sha256:8ebedf5597cff0b55d830034fb86f047bf770abe642073117440f2222df55360"
+      "fragment_version": 39,
+      "last_applied_hash": "sha256:4c327e4596512c749764f3f3cdfec6c8a95c5ed17dc0859ce8215bb24f30ba80",
+      "current_user_hash": "sha256:4c327e4596512c749764f3f3cdfec6c8a95c5ed17dc0859ce8215bb24f30ba80"
     },
     {
       "path": ".claude/hooks/remind-uncommitted.sh",
@@ -237,9 +237,9 @@
     {
       "path": ".anamnesis/codex-native-hooks/session-start.mjs",
       "fragment_id": "base",
-      "fragment_version": 36,
-      "last_applied_hash": "sha256:d3b6e172e8405f6007f45439ccf67e6de9f74aa06ad790045ef377361549df9c",
-      "current_user_hash": "sha256:d3b6e172e8405f6007f45439ccf67e6de9f74aa06ad790045ef377361549df9c"
+      "fragment_version": 39,
+      "last_applied_hash": "sha256:1618ba3f0a386fb97a71fead05ee84db41bd3fadd8d4d7fa00f973a31f0b40a3",
+      "current_user_hash": "sha256:1618ba3f0a386fb97a71fead05ee84db41bd3fadd8d4d7fa00f973a31f0b40a3"
     },
     {
       "path": ".anamnesis/codex-hooks/base-PostToolUse-Edit-remind-uncommitted.sh",
@@ -370,9 +370,9 @@
     {
       "path": ".anamnesis/codex-instructions/file-AGENTS.md/codex-hook-inject-ontology.md",
       "fragment_id": "base",
-      "fragment_version": 36,
-      "last_applied_hash": "sha256:33ced376c0edbe3f5339c76276a1537efa60734fb1df4e7781ded6a53fd5be28",
-      "current_user_hash": "sha256:33ced376c0edbe3f5339c76276a1537efa60734fb1df4e7781ded6a53fd5be28"
+      "fragment_version": 39,
+      "last_applied_hash": "sha256:c8743ca6387780e0f1f0aa8ffebcba010a100d3788d20967c1723fc6aa56f7ee",
+      "current_user_hash": "sha256:c8743ca6387780e0f1f0aa8ffebcba010a100d3788d20967c1723fc6aa56f7ee"
     },
     {
       "path": ".anamnesis/codex-instructions/file-AGENTS.md/codex-hook-remind-uncommitted.md",

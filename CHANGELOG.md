@@ -12,6 +12,10 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+### Changed
+
+- The invariant digest that the Claude Code and Codex SessionStart hooks inject keeps at most 320 characters of each line. A longer line ends with `[truncated; full text: <file>:<line>]`. Before, only the number of lines had a limit, so a few very long ontology lines could fill most of the hook output in every session and after each compaction. `ANAMNESIS_SESSION_CONTEXT_MODE=full` still injects whole files. Run `anamnesis apply --allow-exec-adapters` to update the hooks.
+
 ## [1.40.0] — 2026-12-22
 
 ### Added
