@@ -99,4 +99,22 @@ describe("commandFailureDetail", () => {
 		expect(detail(` FAIL  t\nError: ${input}`)).toBe(`t: Error: ${output}`);
 		expect(detail(input)).toBe(output);
 	});
+
+	it.each([
+		["x", "x"],
+		[".", "."],
+		["-", "-"],
+		["a@", "a@"],
+		["../", "../"],
+		["'/a", "/a"],
+		["/a", " b"],
+		['"', "/"],
+	])("stays fast for one very long line of %s then %s", (first, rest) => {
+		const line = `${first}${rest.repeat(200_000 / rest.length)}`;
+		const started = performance.now();
+		detail(line);
+		detail(` FAIL  t\nError: ${line}`);
+		// comment: quadratic patterns need more than 10 seconds here; linear ones need milliseconds.
+		expect(performance.now() - started).toBeLessThan(5_000);
+	});
 });

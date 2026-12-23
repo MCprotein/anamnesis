@@ -100,14 +100,15 @@ export function redactPaths(
 		if (root.length > 1) out = out.replaceAll(`${root}/`, "");
 	}
 	if (home.length > 1) out = out.replaceAll(home, "/-/home");
+	// comment: each pattern starts only where a match can start, so one very long line stays fast.
 	return (
 		out
 			// A quoted path can contain spaces.
 			.replace(
-				/(["'`])(?:file:)?(?:~?\/|[A-Za-z]:[\\/])[^"'`\n]*[\\/][^"'`\n]*\1/gu,
+				/(["'`])(?:file:)?(?:~?\/|[A-Za-z]:[\\/])[^"'`\n\\/]*[\\/][^"'`\n]*\1/gu,
 				`$1${PATH}$1`,
 			)
-			.replace(/(?:\.\.\/)+(?:Users|home|-\/home)\/[^\s"'`()<>|:,;]*/gu, PATH)
+			.replace(/(?<!\.\.\/)(?:\.\.\/)+(?:Users|home|-\/home)\/[^\s"'`()<>|:,;]*/gu, PATH)
 			.replace(
 				/(?<![\w./])(?:file:)?~?\/+(?:[^\s/"'`()<>|:,;]+(?: [^\s/"'`()<>|:,;]+)*\/+)+[^\s"'`()<>|:,;]*/gu,
 				PATH,
@@ -115,7 +116,7 @@ export function redactPaths(
 			.replace(/\b[A-Za-z]:[\\/][^\s"'`()<>|,;]+/gu, PATH)
 			// Claude Code names a project folder after its absolute path.
 			.replace(/(?<!\w)-(?:Users|home)-[^\s/"'`]+/gu, PATH)
-			.replace(/[\w.+-]+@(?:[\w-]+\.)+[A-Za-z]{2,}/gu, "[email]")
+			.replace(/(?<![\w.+-])[\w.+-]+@(?:[\w-]+\.)+[A-Za-z]{2,}/gu, "[email]")
 	);
 }
 
