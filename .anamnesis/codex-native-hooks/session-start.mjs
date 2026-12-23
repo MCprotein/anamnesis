@@ -35,6 +35,7 @@ const MAX_COMPACT_SUPPLEMENTAL_BYTES = 2_000;
 const MAX_WORK_CONTEXT_CHARACTERS = 8_000;
 const DEFAULT_MAX_WARM_HANDOFF_ARCHIVES = 5;
 const MAX_STABLE_ID_LENGTH = 512;
+const MAX_DIGEST_LINE_CHARACTERS = 320;
 const SKIP_DIRS = new Set([
   ".git",
   "node_modules",
@@ -453,6 +454,14 @@ function activeHandoffSummary(activePath) {
   return out;
 }
 
+// comment: keep this limit and marker equal to inject-ontology.sh and cli/src/core/invariant_digest.ts.
+function clipDigestLine(text, location) {
+  if (text.length <= MAX_DIGEST_LINE_CHARACTERS) return text;
+  const characters = Array.from(text);
+  if (characters.length <= MAX_DIGEST_LINE_CHARACTERS) return text;
+  return `${characters.slice(0, MAX_DIGEST_LINE_CHARACTERS).join("")}… [truncated; full text: ${location}]`;
+}
+
 function invariantDigest(files, projectRoot, maxLines = 12) {
   const out = [];
   const pattern =
@@ -461,9 +470,9 @@ function invariantDigest(files, projectRoot, maxLines = 12) {
     if (!fileExists(filePath)) continue;
     const rel = relative(projectRoot, filePath).split(sep).join("/");
     const lines = readFileSync(filePath, "utf8").split(/\r?\n/);
-    for (const line of lines) {
+    for (const [index, line] of lines.entries()) {
       if (!pattern.test(line)) continue;
-      out.push(`- ${rel}: ${line.trimStart()}`);
+      out.push(`- ${rel}: ${clipDigestLine(line.trimStart(), `${rel}:${index + 1}`)}`);
       if (out.length >= maxLines) return out;
     }
   }

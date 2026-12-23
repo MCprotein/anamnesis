@@ -7,7 +7,7 @@ tools:
   - cursor
 fragments:
   - id: base
-    version: 38
+    version: 39
 settings:
   ontology_file: system_graph.yaml
   agents_md_path: AGENTS.md

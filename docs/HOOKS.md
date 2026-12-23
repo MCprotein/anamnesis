@@ -701,6 +701,10 @@ sets `ontology_file: .anamnesis/system_graph.yaml`, they read
 `.anamnesis/system_graph.yaml` first. Otherwise they read `system_graph.yaml`
 first.
 
+Their invariant digest has at most 12 lines of 320 characters. A longer line
+ends with `[truncated; full text: <file>:<line>]`; read that line in the file
+for the whole rule.
+
 ## Codex Autopilot
 
 [Install the user hooks](AUTOPILOT.md#install-the-hooks) to guard a

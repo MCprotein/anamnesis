@@ -120,15 +120,39 @@ emit_invariant_digest() {
 
   while IFS= read -r line; do
     (( digest_count < 12 )) || return 0
-    printf -- "- %s: %s\n" "$rel" "$line"
+    printf -- "- %s\n" "$line"
     digest_count=$((digest_count + 1))
   done < <(
     # tolower() keeps the match case-insensitive in every awk; IGNORECASE
     # works only in gawk, and macOS ships BSD awk.
-    awk '
+    # A digest line keeps 320 characters. A longer line ends with a marker and
+    # its file:line. length() counts bytes in some awks and locales, so there
+    # the cut skips UTF-8 continuation bytes and never splits a character.
+    DIGEST_REL="$rel" awk '
+      function clip(text,    i, chars, size) {
+        size = length(text)
+        if (size <= limit) return text
+        if (!byte_mode) return substr(text, 1, limit) marker()
+        chars = 0
+        for (i = 1; i <= size; i++) {
+          if (index(continuation, substr(text, i, 1)) > 0) continue
+          if (++chars > limit) return substr(text, 1, i - 1) marker()
+        }
+        return text
+      }
+      function marker() {
+        return "… [truncated; full text: " rel ":" FNR "]"
+      }
+      BEGIN {
+        rel = ENVIRON["DIGEST_REL"]
+        limit = 320
+        byte_mode = length("가") > 1
+        if (byte_mode) for (b = 128; b < 192; b++) continuation = continuation sprintf("%c", b)
+      }
       tolower($0) ~ /(must|never|always|invariant|rule|severity:[[:space:]]*"?must|필수|금지|항상|절대)/ {
         sub(/^[[:space:]]+/, "")
-        print
+        sub(/\r$/, "")
+        print rel ": " clip($0)
       }
     ' "$file"
   )
