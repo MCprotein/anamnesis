@@ -116,7 +116,7 @@ export function redactPaths(
 			.replace(/\b[A-Za-z]:[\\/][^\s"'`()<>|,;]+/gu, PATH)
 			// Claude Code names a project folder after its absolute path.
 			.replace(/(?<!\w)-(?:Users|home)-[^\s/"'`]+/gu, PATH)
-			.replace(/(?<![\w.+-])[\w.+-]+@(?:[\w-]+\.)+[A-Za-z]{2,}/gu, "[email]")
+			.replace(/(?<![\w.+-])(?:[\w.+-]+@(?:[\w-]+\.)+[A-Za-z]{2,})+/gu, "[email]")
 	);
 }
 

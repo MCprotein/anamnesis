@@ -94,6 +94,7 @@ describe("commandFailureDetail", () => {
 		["C:\\Users\\me\\x.ts failed", "[path] failed"],
 		["projects/-Users-me-code-project/x", "projects/[path]/x"],
 		["mail someone@example.com", "mail [email]"],
+		["mail a@example.com-b@example.org_c@example.net", "mail [email]"],
 		["vitest@4.1.10 5/5 cli/src/a.ts ../lib/b.js", "vitest@4.1.10 5/5 cli/src/a.ts ../lib/b.js"],
 	])("redacts private data in %s", (input, output) => {
 		expect(detail(` FAIL  t\nError: ${input}`)).toBe(`t: Error: ${output}`);
@@ -114,7 +115,7 @@ describe("commandFailureDetail", () => {
 		const started = performance.now();
 		detail(line);
 		detail(` FAIL  t\nError: ${line}`);
-		// comment: quadratic patterns need more than 10 seconds here; linear ones need milliseconds.
-		expect(performance.now() - started).toBeLessThan(5_000);
+		// comment: linear patterns need milliseconds here; quadratic ones need many seconds.
+		expect(performance.now() - started).toBeLessThan(1_000);
 	});
 });
