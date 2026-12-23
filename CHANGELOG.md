@@ -12,6 +12,8 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+## [1.40.2] — 2026-12-23
+
 ### Fixed
 
 - The Claude Code SessionStart hooks no longer lose context because of the locale. Both hooks now run with `LC_ALL=C`. The digest limit stays 320 characters, not bytes. Run `anamnesis apply --allow-exec-adapters` to update the hooks. Before, on macOS:
