@@ -20,6 +20,14 @@ Older entries live in `docs/changelog/`:
   - In `ko_KR.eucKR`, a Korean comment after `ontology_file` in the Agentfile made the hook read the wrong system graph, and a linked worktree with a Korean path was not excluded.
 - The Claude Code and Codex SessionStart hooks and the session context budget now sort ontology files by the UTF-8 bytes of their paths. Before, a project with more than 12 rule lines could get different rules in each tool.
 - The Claude Code SessionStart hooks print relative paths when the project path contains glob characters such as `[` and `]`. Before, they printed absolute paths.
+- The Claude Code ontology hook finds the managed ontology when the project folder has a name such as `build`, `dist` or `venv`, or when the project path is a symbolic link. When the path ends with `/`, it prints relative paths. Before, the first two cases lost all managed rules.
+- The Claude Code handoff hook reads an `active.md` or archive with CRLF line ends. Before, the task summary and the archive pointers were missing.
+- The handoff reminder for Claude Code and Codex runs with `LC_ALL=C`. Before, macOS `sort` could drop one of two changed files with Korean names, so the reminder did not appear. In `ko_KR.eucKR` with `core.quotepath=false`, the hook stopped with an error.
+- `anamnesis dogfood check` shows the names and errors of the failed tests when `npm test` fails. Before, it showed only stderr, where logs of passing tests could hide the failure. The detail has at most 2,000 characters, no color codes, and replaces absolute paths with `[path]`. A command with more than 1 MiB of output no longer stops early.
+
+### Changed
+
+- The default test time limit is 90 seconds instead of 30. Benchmark and CLI tests that start many processes have higher limits, because they exceeded the old limits on a busy machine.
 
 ## [1.40.1] — 2026-12-23
 

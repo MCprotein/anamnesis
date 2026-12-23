@@ -35,9 +35,16 @@ USER_ONTOLOGY="$PREFERRED_ONTOLOGY"
 [[ -f "$USER_ONTOLOGY" ]] || USER_ONTOLOGY="$OTHER_ONTOLOGY"
 SESSION_CONTEXT_MODE="${ANAMNESIS_SESSION_CONTEXT_MODE:-compact}"
 
+# comment: find starts at "." so that the name of the project folder, a symbolic link or a final slash cannot change the result. Each path then gets the PROJECT_ROOT prefix again.
+find_in_project() {
+  CDPATH='' cd -- "$PROJECT_ROOT/" 2>/dev/null || return 0
+  find . "$@" 2>/dev/null
+}
+
 # comment: a linked worktree (for example .claude/worktrees/<name>) holds another checkout's ontology copy; a submodule gitdir has no commondir and stays included.
 linked_worktree_roots=()
 while IFS= read -r marker; do
+  marker="$PROJECT_ROOT/${marker#./}"
   gitdir=$(sed -n 's/^gitdir:[[:space:]]*//p' "$marker" 2>/dev/null | head -n 1 | tr -d '\r' || true)
   gitdir="${gitdir%"${gitdir##*[![:space:]]}"}"
   gitdir="${gitdir%/}"
@@ -54,10 +61,10 @@ while IFS= read -r marker; do
     linked_worktree_roots+=("${marker%/.git}")
   fi
 done < <(
-  find "$PROJECT_ROOT" -mindepth 2 \
+  find_in_project -mindepth 2 \
     \( -type d \( -name node_modules -o -name .git -o -name dist -o -name build \
        -o -name .next -o -name .venv -o -name venv -o -name __pycache__ \) \) -prune -o \
-    -name .git -type f -size -5k -print 2>/dev/null
+    -name .git -type f -size -5k -print
 )
 
 in_linked_worktree() {
@@ -76,14 +83,15 @@ in_linked_worktree() {
 # session-start.mjs, so both hooks put the same rules in the digest.
 ontology_files=()
 while IFS= read -r f; do
+  f="$PROJECT_ROOT/${f#./}"
   in_linked_worktree "$f" && continue
   ontology_files+=("$f")
 done < <(
-  find "$PROJECT_ROOT" \
+  find_in_project \
     \( -path '*/node_modules' -o -path '*/.git' -o -path '*/dist' \
        -o -path '*/build' -o -path '*/.next' -o -path '*/.venv' \
        -o -path '*/venv' -o -path '*/__pycache__' \) -prune -o \
-    -path '*/.anamnesis/ontology/*.yaml' -type f -print 2>/dev/null | sort
+    -path '*/.anamnesis/ontology/*.yaml' -type f -print | sort
 )
 
 if [[ -f "$USER_ONTOLOGY" || ${#ontology_files[@]} -gt 0 ]]; then

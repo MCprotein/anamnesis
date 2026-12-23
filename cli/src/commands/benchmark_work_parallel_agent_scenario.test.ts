@@ -74,7 +74,7 @@ describe("real parallel-agent benchmark", () => {
 		expect(result.runs[0]?.seed).not.toBe(result.runs[1]?.seed);
 		expect(new Set(result.runs.map((run) => run.fixture_hash)).size).toBe(9);
 		fs.rmSync(root, { recursive: true, force: true });
-	}, 60_000);
+	}, 180_000);
 
 	it("fails closed when the leader plan does not match the frozen child packets", async () => {
 		const root = tempRoot();

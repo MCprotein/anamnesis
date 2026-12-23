@@ -23,6 +23,7 @@ import {
   CodexStdioAppServerTransport,
   type CodexHookTrustInspection,
 } from "../core/codex_hook_trust.js";
+import { commandFailureDetail } from "../core/command_failure.js";
 import {
   appendEvidenceRecord,
   EVIDENCE_SCHEMA_VERSION,
@@ -1695,7 +1696,7 @@ function hasPackageScript(projectRoot: string, scriptName: string): boolean {
   return typeof pkg.scripts?.[scriptName] === "string";
 }
 
-function runCommand(cmd: string[], opts: { cwd: string }): CommandCheck {
+export function runCommand(cmd: string[], opts: { cwd: string }): CommandCheck {
   const start = Date.now();
   const bin = process.platform === "win32" && cmd[0] === "npm" ? "npm.cmd" : cmd[0]!;
   const result = spawnSync(bin, cmd.slice(1), {
@@ -1703,14 +1704,14 @@ function runCommand(cmd: string[], opts: { cwd: string }): CommandCheck {
     env: withoutRecursiveDogfoodEnv(process.env),
     encoding: "utf8",
     stdio: "pipe",
+    // comment: the default of 1 MiB stops a long test run and loses the failure report.
+    maxBuffer: 64 * 1024 * 1024,
   });
   const durationMs = Date.now() - start;
-  const stderr = (result.stderr ?? "").trim();
-  const stdout = (result.stdout ?? "").trim();
   const detail =
     result.status === 0
       ? "passed"
-      : (stderr || stdout || result.error?.message || `exit ${result.status}`);
+      : commandFailureDetail(result, [opts.cwd, fs.realpathSync(opts.cwd)]);
   return {
     name: cmd.join(" "),
     command: cmd,

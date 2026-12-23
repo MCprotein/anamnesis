@@ -153,9 +153,9 @@
     {
       "path": ".claude/hooks/inject-ontology.sh",
       "fragment_id": "base",
-      "fragment_version": 40,
-      "last_applied_hash": "sha256:2f3eb1d7b81c7dd32a1a4f75ec289fed13cf2a486db8a17008d0af23410e9373",
-      "current_user_hash": "sha256:2f3eb1d7b81c7dd32a1a4f75ec289fed13cf2a486db8a17008d0af23410e9373"
+      "fragment_version": 41,
+      "last_applied_hash": "sha256:0188bc6ae6cea9e699655c80b4074becfb0af8900134e982ac9a27541edff531",
+      "current_user_hash": "sha256:0188bc6ae6cea9e699655c80b4074becfb0af8900134e982ac9a27541edff531"
     },
     {
       "path": ".claude/hooks/remind-uncommitted.sh",
@@ -181,9 +181,9 @@
     {
       "path": ".claude/hooks/inject-handoff.sh",
       "fragment_id": "base",
-      "fragment_version": 40,
-      "last_applied_hash": "sha256:efe9079ae4c38c84aff0df027730d0603c80767945c1a83d966382c6089a2a0e",
-      "current_user_hash": "sha256:efe9079ae4c38c84aff0df027730d0603c80767945c1a83d966382c6089a2a0e"
+      "fragment_version": 41,
+      "last_applied_hash": "sha256:773ce20eb162e5104d9297445eddd60078a2e820f3ccdd44b54d62ce96af3f76",
+      "current_user_hash": "sha256:773ce20eb162e5104d9297445eddd60078a2e820f3ccdd44b54d62ce96af3f76"
     },
     {
       "path": ".claude/commands/handoff-prepare.md",
@@ -202,9 +202,9 @@
     {
       "path": ".claude/hooks/handoff-reminder.sh",
       "fragment_id": "base",
-      "fragment_version": 34,
-      "last_applied_hash": "sha256:e972c075f0708596eca00c6b8763d68698554d42449b5487ce6614c7e05e85b2",
-      "current_user_hash": "sha256:e972c075f0708596eca00c6b8763d68698554d42449b5487ce6614c7e05e85b2"
+      "fragment_version": 41,
+      "last_applied_hash": "sha256:85b59bee6b6a7006f045d1812991e6d58cdc7b0601269fc25926d960b7d89346",
+      "current_user_hash": "sha256:85b59bee6b6a7006f045d1812991e6d58cdc7b0601269fc25926d960b7d89346"
     },
     {
       "path": ".cursor/rules/load-context-cmd.mdc",
@@ -265,9 +265,9 @@
     {
       "path": ".anamnesis/codex-hooks/base-Stop-handoff-reminder.sh",
       "fragment_id": "base",
-      "fragment_version": 34,
-      "last_applied_hash": "sha256:e972c075f0708596eca00c6b8763d68698554d42449b5487ce6614c7e05e85b2",
-      "current_user_hash": "sha256:e972c075f0708596eca00c6b8763d68698554d42449b5487ce6614c7e05e85b2"
+      "fragment_version": 41,
+      "last_applied_hash": "sha256:85b59bee6b6a7006f045d1812991e6d58cdc7b0601269fc25926d960b7d89346",
+      "current_user_hash": "sha256:85b59bee6b6a7006f045d1812991e6d58cdc7b0601269fc25926d960b7d89346"
     },
     {
       "path": ".anamnesis/codex-native-hooks/base-Stop-handoff-reminder.mjs",
@@ -370,9 +370,9 @@
     {
       "path": ".anamnesis/codex-instructions/file-AGENTS.md/codex-hook-inject-ontology.md",
       "fragment_id": "base",
-      "fragment_version": 40,
-      "last_applied_hash": "sha256:13e6a17b4631e3d8e75bc878a19cb63d8023f588c031b2e399cda1774a983e91",
-      "current_user_hash": "sha256:13e6a17b4631e3d8e75bc878a19cb63d8023f588c031b2e399cda1774a983e91"
+      "fragment_version": 41,
+      "last_applied_hash": "sha256:9a369a74e0483e78a49b11cdb9d1c58783cac02ac0aca1a93e2110487d448fcc",
+      "current_user_hash": "sha256:9a369a74e0483e78a49b11cdb9d1c58783cac02ac0aca1a93e2110487d448fcc"
     },
     {
       "path": ".anamnesis/codex-instructions/file-AGENTS.md/codex-hook-remind-uncommitted.md",
@@ -384,16 +384,16 @@
     {
       "path": ".anamnesis/codex-instructions/file-AGENTS.md/codex-hook-inject-handoff.md",
       "fragment_id": "base",
-      "fragment_version": 40,
-      "last_applied_hash": "sha256:604beb1f70c2ee68e3f883e6c7d7413b385a7e78f068aab76e32c8608465e5e0",
-      "current_user_hash": "sha256:604beb1f70c2ee68e3f883e6c7d7413b385a7e78f068aab76e32c8608465e5e0"
+      "fragment_version": 41,
+      "last_applied_hash": "sha256:35116d76eb8b06108bc57518938f6811dce242ead749359da57762c5ef19c8c8",
+      "current_user_hash": "sha256:35116d76eb8b06108bc57518938f6811dce242ead749359da57762c5ef19c8c8"
     },
     {
       "path": ".anamnesis/codex-instructions/file-AGENTS.md/codex-hook-handoff-reminder.md",
       "fragment_id": "base",
-      "fragment_version": 34,
-      "last_applied_hash": "sha256:47b03a3b89ed245cf8df54741df43f51741b22c73f022a267f140065a9bd91bc",
-      "current_user_hash": "sha256:47b03a3b89ed245cf8df54741df43f51741b22c73f022a267f140065a9bd91bc"
+      "fragment_version": 41,
+      "last_applied_hash": "sha256:2237561a184395c118a721637fdb75e6666b356ac872c8f99ebe4c448bc813f5",
+      "current_user_hash": "sha256:2237561a184395c118a721637fdb75e6666b356ac872c8f99ebe4c448bc813f5"
     },
     {
       "path": ".anamnesis/codex-instructions/file-AGENTS.md/codex-hook-work-briefing.md",

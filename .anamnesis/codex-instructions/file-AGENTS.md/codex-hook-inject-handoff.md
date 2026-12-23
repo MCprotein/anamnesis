@@ -97,6 +97,7 @@ MAX_WARM_HANDOFF_ARCHIVES="$(
 archive_is_inactive() {
   local file="$1"
   awk '
+    { sub(/\r$/, "") }
     BEGIN { in_fm = 0; inactive = 0 }
     NR == 1 && $0 == "---" { in_fm = 1; next }
     in_fm && $0 == "---" { in_fm = 0; next }
@@ -115,6 +116,7 @@ active_archive_refs() {
   local file="$1"
   {
     awk '
+      { sub(/\r$/, "") }
       /^## Current focus$/ { section = 1; next }
       /^## Active tasks$/ { section = 1; next }
       /^## / { section = 0; next }
@@ -204,6 +206,7 @@ source_pointer() {
 active_summary() {
   local file="$1"
   awk '
+    { sub(/\r$/, "") }
     /^## Current focus$/ { section=1; next }
     /^## Active tasks$/ { section=1; next }
     /^## / { section=0; next }
