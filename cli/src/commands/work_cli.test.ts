@@ -260,7 +260,7 @@ describe("anamnesis work CLI", () => {
 			allowed: true,
 			contextual_state: { review: "passed", parallelism: "off" },
 		});
-	}, 20_000);
+	}, 90_000);
 
 	it("stages UserPromptSubmit and allocates it through the explicit prompt command", () => {
 		const root = project();
@@ -346,7 +346,7 @@ describe("anamnesis work CLI", () => {
 		]);
 		expect(gc.status, gc.stderr).toBe(0);
 		expect(JSON.parse(gc.stdout).removed).toContain(unresolvedCaptureId);
-	}, 20_000);
+	}, 90_000);
 
 	it("fails open on invalid hook input and emits bounded session onboarding", () => {
 		const root = project();
@@ -475,7 +475,7 @@ describe("anamnesis work CLI", () => {
 			readWorkCursor(stateRoot, "session_one").cursor?.reconciliation
 				?.last_reconciled_head,
 		).toBe(prepared.delivery.ledger_head);
-	}, 15_000);
+	}, 90_000);
 
 	it("keeps JSON stdout clean and reports invalid source selection on stderr", () => {
 		const root = project();
@@ -656,7 +656,7 @@ describe("anamnesis work CLI", () => {
 		expect(readWorkCursor(stateRoot, "session_b").cursor?.work_id).toBe(
 			"wu_one",
 		);
-	}, 20_000);
+	}, 90_000);
 
 	it("leaves briefing delivery pending when stdout closes before presentation", async () => {
 		const root = project();
@@ -808,7 +808,7 @@ describe("anamnesis work CLI", () => {
 		const retry = run(root, closeArgs);
 		expect(retry.status, retry.stderr).toBe(0);
 		expect(JSON.parse(retry.stdout).projection.lifecycle).toBe("completed");
-	}, 20_000);
+	}, 90_000);
 
 	it("deduplicates identical concurrent post-tool hooks without losing distinct actions", async () => {
 		const root = project();

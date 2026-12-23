@@ -9,11 +9,11 @@ import { repoPath } from "../util/repo_root.test-support.js";
 const BASH = fs.existsSync("/bin/bash") ? "/bin/bash" : "bash";
 const ONTOLOGY = "inject-ontology.sh";
 const HANDOFF = "inject-handoff.sh";
-const WRAPPED_TOOLS = ["awk", "grep", "sort", "tr"];
+const REMINDER = "handoff-reminder.sh";
 const LOCALES = ["C", "en_US.UTF-8", "ko_KR.eucKR"];
 const INVALID_BYTE = Buffer.from([0xff]);
 
-describe.skipIf(process.platform === "win32")("SessionStart hook locale and paths", () => {
+describe.skipIf(process.platform === "win32")("Claude Code hook locale and paths", () => {
   let tmp: string;
   let project: string;
 
@@ -31,6 +31,11 @@ describe.skipIf(process.platform === "win32")("SessionStart hook locale and path
     const file = path.join(project, rel);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, content);
+  }
+
+  function git(...args: string[]): void {
+    const result = spawnSync("git", args, { cwd: project, encoding: "utf8" });
+    expect(result.status, result.stderr).toBe(0);
   }
 
   function runClaude(hook: string, env: Record<string, string> = {}): string {
@@ -75,7 +80,12 @@ describe.skipIf(process.platform === "win32")("SessionStart hook locale and path
   }
 
   // comment: a system without the locale acts as C, so this test reads the variable that each tool receives.
-  it.each([ONTOLOGY, HANDOFF])("%s gives every text tool LC_ALL=C", (hook) => {
+  it.each([
+    [ONTOLOGY, ["awk", "grep", "sort", "tr"]],
+    [HANDOFF, ["awk", "grep", "sort", "tr"]],
+    [REMINDER, ["awk", "sed", "sort", "tr"]],
+  ])("%s gives every text tool LC_ALL=C", (hook, tools) => {
+    if (hook === REMINDER) git("init", "-q");
     write("Agentfile", "settings:\n  max_warm_handoff_archives: 5\n");
     write("system_graph.yaml", "rule: x\n");
     write(".anamnesis/ontology/base.yaml", "rule: y\n");
@@ -85,7 +95,7 @@ describe.skipIf(process.platform === "win32")("SessionStart hook locale and path
     const log = path.join(tmp, "locale.log");
     fs.mkdirSync(bin);
     const folders = (process.env.PATH ?? "").split(path.delimiter);
-    for (const tool of WRAPPED_TOOLS) {
+    for (const tool of tools) {
       const real = folders
         .map((folder) => path.join(folder, tool))
         .find((candidate) => fs.existsSync(candidate));
@@ -102,7 +112,7 @@ describe.skipIf(process.platform === "win32")("SessionStart hook locale and path
       PATH: [bin, ...folders].join(path.delimiter),
     });
     const calls = new Set(fs.readFileSync(log, "utf8").trimEnd().split("\n"));
-    expect([...calls].sort()).toEqual(WRAPPED_TOOLS.map((tool) => `${tool} C`));
+    expect([...calls].sort()).toEqual(tools.map((tool) => `${tool} C`));
   });
 
   it.each(LOCALES)("keeps the handoff summary and archives in locale %s", (locale) => {
@@ -151,6 +161,104 @@ describe.skipIf(process.platform === "win32")("SessionStart hook locale and path
     write("copy/.anamnesis/ontology/base.yaml", "rule: copy\n");
     expect(section(runClaude(ONTOLOGY, { LC_ALL: locale }), "Invariant digest:")).toEqual([
       "- .anamnesis/system_graph.yaml: rule: personal",
+    ]);
+  });
+
+  // comment: macOS sort -u treats these names as equal in en_US.UTF-8 and dropped the newer file.
+  // comment: with core.quotepath=false, git status prints UTF-8 names, and sed failed on them in ko_KR.eucKR.
+  it.each(
+    LOCALES.flatMap((locale) => ["true", "false"].map((quote) => [locale, quote] as const)),
+  )("reminds about every changed Korean file in locale %s, quotepath %s", (locale, quote) => {
+    git("init", "-q");
+    git("config", "core.quotepath", quote);
+    write(".anamnesis/handoff/active.md", "x\n");
+    const setTime = (rel: string, day: string): void => {
+      const time = new Date(`2026-01-${day}T00:00:00Z`);
+      fs.utimesSync(path.join(project, rel), time, time);
+    };
+    setTime(".anamnesis/handoff/active.md", "02");
+    for (const [older, newer] of [
+      ["가", "나"],
+      ["나", "가"],
+    ] as const) {
+      write(older, "x\n");
+      write(newer, "x\n");
+      setTime(older, "01");
+      setTime(newer, "03");
+      fs.rmSync(path.join(project, ".git/anamnesis"), { recursive: true, force: true });
+      const output = runClaude(REMINDER, {
+        LC_ALL: locale,
+        ANAMNESIS_HANDOFF_REMINDER: "1",
+        CODEX_PROJECT_DIR: "",
+      });
+      expect(output, `${newer} is newer`).toContain("3 uncommitted change(s)");
+    }
+  });
+
+  it("reads a CRLF handoff like an LF handoff", () => {
+    const archives = ["a", "b", "closed"].map((name) => `.anamnesis/handoff/${name}.md`);
+    const active = `## Current focus\n- 첫 작업 ${archives[0]}\n## Active tasks\n- 다음 작업 ${archives[1]}\n- 닫힌 작업 ${archives[2]}\n## Recently completed\n- 끝\n`;
+    const crlf = (text: string): string => text.replaceAll("\n", "\r\n");
+    write(archives[0]!, "a\r\n");
+    write(archives[1]!, "b\r\n");
+    write(archives[2]!, crlf("---\nhandoff_status: closed\n---\n"));
+    write(".anamnesis/handoff/active.md", crlf(active));
+    const output = runClaude(HANDOFF);
+    expect(section(output, "Active task summary:")).toEqual([
+      `- 첫 작업 ${archives[0]}`,
+      `- 다음 작업 ${archives[1]}`,
+      `- 닫힌 작업 ${archives[2]}`,
+    ]);
+    expect(section(output, "Source pointers:").map((line) => line.split(" ")[1])).toEqual([
+      ".anamnesis/handoff/active.md",
+      archives[0],
+      archives[1],
+    ]);
+  });
+
+  it.each([
+    ["is named build", "build", ""],
+    ["is named dist", "dist", ""],
+    ["is named venv", "venv", ""],
+    ["ends with a slash", "p", "/"],
+    ["ends with two slashes", "build", "//"],
+    ["is a symbolic link", "link", ""],
+    ["is a symbolic link that ends with a slash", "link", "/"],
+  ])("finds the ontology when the project root %s", (_, name, suffix) => {
+    const root = path.join(tmp, name);
+    if (name === "link") {
+      fs.symlinkSync(project, root);
+    } else {
+      fs.mkdirSync(root);
+      project = root;
+    }
+    write("system_graph.yaml", "rule: graph\n");
+    write(".anamnesis/ontology/base.yaml", "rule: base\n");
+    write("packages/app/.anamnesis/ontology/app.yaml", "rule: app\n");
+    write("packages/build/.anamnesis/ontology/skip.yaml", "rule: skip\n");
+    // comment: the root can be a linked worktree. Only worktrees below the root are excluded.
+    write("main.git/worktrees/w/commondir", "../..\n");
+    write(".git", `gitdir: ${path.join(project, "main.git/worktrees/w")}\n`);
+    write("trees/copy/.git", "gitdir: ../../main.git/worktrees/w\n");
+    write("trees/copy/.anamnesis/ontology/base.yaml", "rule: copy\n");
+    const files = [
+      "system_graph.yaml",
+      ".anamnesis/ontology/base.yaml",
+      "packages/app/.anamnesis/ontology/app.yaml",
+    ];
+    const env = { CLAUDE_PROJECT_DIR: root + suffix };
+    const compact = runClaude(ONTOLOGY, env);
+    expect(section(compact, "Source pointers:").map((line) => line.split(" ")[1])).toEqual(files);
+    expect(section(compact, "Invariant digest:")).toEqual([
+      `- ${files[0]}: rule: graph`,
+      `- ${files[1]}: rule: base`,
+      `- ${files[2]}: rule: app`,
+    ]);
+    const full = runClaude(ONTOLOGY, { ...env, ANAMNESIS_SESSION_CONTEXT_MODE: "full" });
+    expect(full.match(/^--- .+ ---$/gmu)).toEqual([
+      `--- ${files[0]} (user-managed) ---`,
+      `--- ${files[1]} ---`,
+      `--- ${files[2]} ---`,
     ]);
   });
 

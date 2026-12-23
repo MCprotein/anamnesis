@@ -25,6 +25,9 @@
 
 set -euo pipefail
 
+# comment: handle file names as bytes. In en_US.UTF-8, macOS sort -u treats some different Korean names as equal and drops one; in ko_KR.eucKR, sed stops at UTF-8 text.
+export LC_ALL=C
+
 PROJECT_ROOT="${CLAUDE_PROJECT_DIR:-$(pwd)}"
 HANDOFF_DIR="$PROJECT_ROOT/.anamnesis/handoff"
 

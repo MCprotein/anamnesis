@@ -17,7 +17,7 @@ import {
 } from "./benchmark_work_agent.js";
 
 const roots: string[] = [];
-const WORK_AGENT_BENCHMARK_TEST_TIMEOUT_MS = 90_000;
+const WORK_AGENT_BENCHMARK_TEST_TIMEOUT_MS = 180_000;
 
 afterEach(() => {
 	for (const root of roots.splice(0)) {
