@@ -40,7 +40,7 @@ describe("SessionStart invariant digest line limit", () => {
     fs.rmSync(projectRoot, { recursive: true, force: true });
   });
 
-  function runClaude(env: Record<string, string> = {}): string {
+  function runClaude(env: Record<string, string> = {}, fatal = true): string {
     const result = spawnSync(
       fs.existsSync("/bin/bash") ? "/bin/bash" : "bash",
       [repoPath("base/adapters/claude-code/hooks/inject-ontology.sh")],
@@ -51,7 +51,7 @@ describe("SessionStart invariant digest line limit", () => {
     );
     expect(result.status, result.stderr.toString()).toBe(0);
     // comment: fatal decoding fails when the hook splits a UTF-8 character.
-    return new TextDecoder("utf-8", { fatal: true }).decode(result.stdout);
+    return new TextDecoder("utf-8", { fatal }).decode(result.stdout);
   }
 
   function runCodex(env: Record<string, string> = {}): string {
@@ -75,10 +75,35 @@ describe("SessionStart invariant digest line limit", () => {
     return lines.slice(start, lines.indexOf("", start));
   }
 
-  it.each(["C", "en_US.UTF-8"])("limits Claude Code lines in locale %s", (locale) => {
+  // comment: a locale that the system does not have acts as C, so macOS is the strict case.
+  it.each(["C", "en_US.UTF-8", "ko_KR.eucKR"])("limits Claude Code lines in locale %s", (locale) => {
     if (process.platform === "win32") return;
     expect(digestOf(runClaude({ LC_ALL: locale }))).toEqual(EXPECTED);
   });
+
+  it.each(["C", "en_US.UTF-8", "ko_KR.eucKR"])(
+    "keeps every rule of a file with invalid UTF-8 in locale %s",
+    (locale) => {
+      const bytes = Buffer.concat([
+        Buffer.from("note: "),
+        Buffer.from([0xff]),
+        Buffer.from("\n  금지: 앞 "),
+        Buffer.from([0xc0]),
+        Buffer.from(` 뒤\n  ${LONG_KOREAN}\n  MUST stay\n`),
+      ]);
+      fs.writeFileSync(path.join(projectRoot, "system_graph.yaml"), bytes);
+      const expected = [
+        "- system_graph.yaml: 금지: 앞 \uFFFD 뒤",
+        `- system_graph.yaml: ${clip(LONG_KOREAN)}${MARKER}3]`,
+        "- system_graph.yaml: MUST stay",
+      ];
+      const text = bytes.toString("utf8");
+      expect(invariantDigest([{ path: "system_graph.yaml", text }])).toEqual(expected);
+      expect(digestOf(runCodex())).toEqual(expected);
+      if (process.platform === "win32") return;
+      expect(digestOf(runClaude({ LC_ALL: locale }, false))).toEqual(expected);
+    },
+  );
 
   it("gives the same digest in Codex and in the CLI budget", () => {
     expect(digestOf(runCodex())).toEqual(EXPECTED);

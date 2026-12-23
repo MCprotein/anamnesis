@@ -153,9 +153,9 @@
     {
       "path": ".claude/hooks/inject-ontology.sh",
       "fragment_id": "base",
-      "fragment_version": 39,
-      "last_applied_hash": "sha256:4c327e4596512c749764f3f3cdfec6c8a95c5ed17dc0859ce8215bb24f30ba80",
-      "current_user_hash": "sha256:4c327e4596512c749764f3f3cdfec6c8a95c5ed17dc0859ce8215bb24f30ba80"
+      "fragment_version": 40,
+      "last_applied_hash": "sha256:94960905ecada3ace83214d9a38ffcf50854aee743ff9d7ba6f2fb09c9cbd446",
+      "current_user_hash": "sha256:94960905ecada3ace83214d9a38ffcf50854aee743ff9d7ba6f2fb09c9cbd446"
     },
     {
       "path": ".claude/hooks/remind-uncommitted.sh",
@@ -370,9 +370,9 @@
     {
       "path": ".anamnesis/codex-instructions/file-AGENTS.md/codex-hook-inject-ontology.md",
       "fragment_id": "base",
-      "fragment_version": 39,
-      "last_applied_hash": "sha256:c8743ca6387780e0f1f0aa8ffebcba010a100d3788d20967c1723fc6aa56f7ee",
-      "current_user_hash": "sha256:c8743ca6387780e0f1f0aa8ffebcba010a100d3788d20967c1723fc6aa56f7ee"
+      "fragment_version": 40,
+      "last_applied_hash": "sha256:e6f7266a764cb656b8f178df8744f87b252b444d3cc9501be798d309f10d57dc",
+      "current_user_hash": "sha256:e6f7266a764cb656b8f178df8744f87b252b444d3cc9501be798d309f10d57dc"
     },
     {
       "path": ".anamnesis/codex-instructions/file-AGENTS.md/codex-hook-remind-uncommitted.md",

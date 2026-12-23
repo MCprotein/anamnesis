@@ -12,6 +12,10 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+### Fixed
+
+- The invariant digest of the Claude Code SessionStart hook no longer loses rules because of the locale. Before, one invalid UTF-8 byte in an ontology file stopped macOS awk, so that line and all later rules of the file were missing. In some non-UTF-8 locales, such as `ko_KR.eucKR`, the whole digest was empty. The hook now runs that awk with `LC_ALL=C`. The limit stays 320 characters, not bytes. Run `anamnesis apply --allow-exec-adapters` to update the hook.
+
 ## [1.40.1] — 2026-12-23
 
 ### Changed

@@ -126,9 +126,11 @@ emit_invariant_digest() {
     # tolower() keeps the match case-insensitive in every awk; IGNORECASE
     # works only in gawk, and macOS ships BSD awk.
     # A digest line keeps 320 characters. A longer line ends with a marker and
-    # its file:line. length() counts bytes in some awks and locales, so there
-    # the cut skips UTF-8 continuation bytes and never splits a character.
-    DIGEST_REL="$rel" awk '
+    # its file:line. LC_ALL=C makes awk read bytes: in other locales awk can stop
+    # at an invalid byte or miss the Korean words. length() then counts bytes in
+    # most awks, so the cut skips UTF-8 continuation bytes and never splits a
+    # character.
+    LC_ALL=C DIGEST_REL="$rel" awk '
       function clip(text,    i, chars, size) {
         size = length(text)
         if (size <= limit) return text
