@@ -330,7 +330,8 @@ function compareSources(
 ): number {
   const kind = sourceKindRank(a.kind) - sourceKindRank(b.kind);
   if (kind !== 0) return kind;
-  return a.path.localeCompare(b.path);
+  // comment: the SessionStart hooks sort paths by UTF-8 bytes; the budget must pick the same digest lines.
+  return Buffer.compare(Buffer.from(a.path), Buffer.from(b.path));
 }
 
 function sourceKindRank(kind: SessionContextBudgetSourceKind): number {

@@ -14,6 +14,9 @@
 
 set -euo pipefail
 
+# comment: read files and paths as bytes. In other locales macOS awk, grep and tr can stop or find nothing at bytes that the locale does not accept, and sort order changes.
+export LC_ALL=C
+
 PROJECT_ROOT="${CLAUDE_PROJECT_DIR:-$(pwd)}"
 # comment: read the Agentfile ontology_file location first, like the CLI; personal path mode sets it to .anamnesis/system_graph.yaml.
 PERSONAL_ONTOLOGY="$PROJECT_ROOT/.anamnesis/system_graph.yaml"
@@ -69,7 +72,8 @@ in_linked_worktree() {
 }
 
 # Walk all .anamnesis/ontology/*.yaml at any depth (multi-scope monorepo
-# support), skipping common heavy directories.
+# support), skipping common heavy directories. Byte order equals the order in
+# session-start.mjs, so both hooks put the same rules in the digest.
 ontology_files=()
 while IFS= read -r f; do
   in_linked_worktree "$f" && continue
@@ -79,7 +83,7 @@ done < <(
     \( -path '*/node_modules' -o -path '*/.git' -o -path '*/dist' \
        -o -path '*/build' -o -path '*/.next' -o -path '*/.venv' \
        -o -path '*/venv' -o -path '*/__pycache__' \) -prune -o \
-    -path '*/.anamnesis/ontology/*.yaml' -type f -print 2>/dev/null
+    -path '*/.anamnesis/ontology/*.yaml' -type f -print 2>/dev/null | sort
 )
 
 if [[ -f "$USER_ONTOLOGY" || ${#ontology_files[@]} -gt 0 ]]; then
@@ -103,7 +107,7 @@ file_stats() {
 source_pointer() {
   local file="$1"
   local label="${2:-}"
-  local rel="${file#$PROJECT_ROOT/}"
+  local rel="${file#"$PROJECT_ROOT"/}"
 
   if [[ -n "$label" ]]; then
     printf -- "- %s (%s; %s)\n" "$rel" "$label" "$(file_stats "$file")"
@@ -115,7 +119,7 @@ source_pointer() {
 digest_count=0
 emit_invariant_digest() {
   local file="$1"
-  local rel="${file#$PROJECT_ROOT/}"
+  local rel="${file#"$PROJECT_ROOT"/}"
   local line=""
 
   while IFS= read -r line; do
@@ -126,8 +130,8 @@ emit_invariant_digest() {
     # tolower() keeps the match case-insensitive in every awk; IGNORECASE
     # works only in gawk, and macOS ships BSD awk.
     # A digest line keeps 320 characters. A longer line ends with a marker and
-    # its file:line. length() counts bytes in some awks and locales, so there
-    # the cut skips UTF-8 continuation bytes and never splits a character.
+    # its file:line. With LC_ALL=C, length() counts bytes in most awks, so the
+    # cut skips UTF-8 continuation bytes and never splits a character.
     DIGEST_REL="$rel" awk '
       function clip(text,    i, chars, size) {
         size = length(text)
@@ -191,14 +195,14 @@ if [[ "$SESSION_CONTEXT_MODE" != "full" ]]; then
 fi
 
 if [[ -f "$USER_ONTOLOGY" ]]; then
-  echo "--- ${USER_ONTOLOGY#$PROJECT_ROOT/} (user-managed) ---"
+  echo "--- ${USER_ONTOLOGY#"$PROJECT_ROOT"/} (user-managed) ---"
   cat "$USER_ONTOLOGY"
   echo
 fi
 
 if (( ${#ontology_files[@]} > 0 )); then
   for f in ${ontology_files[@]+"${ontology_files[@]}"}; do
-    rel="${f#$PROJECT_ROOT/}"
+    rel="${f#"$PROJECT_ROOT"/}"
     echo "--- $rel ---"
     cat "$f"
     echo

@@ -14,6 +14,9 @@
 
 set -euo pipefail
 
+# comment: read files and paths as bytes. In other locales macOS awk can stop at bytes that the locale does not accept; the hook then loses later tasks or shows a closed archive.
+export LC_ALL=C
+
 PROJECT_ROOT="${CLAUDE_PROJECT_DIR:-$(pwd)}"
 HANDOFF_DIR="$PROJECT_ROOT/.anamnesis/handoff"
 SESSION_CONTEXT_MODE="${ANAMNESIS_SESSION_CONTEXT_MODE:-compact}"
@@ -183,7 +186,7 @@ echo
 
 source_pointer() {
   local file="$1"
-  local rel="${file#$PROJECT_ROOT/}"
+  local rel="${file#"$PROJECT_ROOT"/}"
   printf -- "- %s (%s)\n" "$rel" "$(file_stats "$file")"
 }
 
@@ -231,7 +234,7 @@ if [[ "$SESSION_CONTEXT_MODE" != "full" ]]; then
 fi
 
 if [[ -f "$active" ]]; then
-  rel_active="${active#$PROJECT_ROOT/}"
+  rel_active="${active#"$PROJECT_ROOT"/}"
   echo "Source: $rel_active"
   echo
   cat "$active"
@@ -240,7 +243,7 @@ fi
 
 if (( ${#selected_archives[@]} > 0 )); then
   for archive in ${selected_archives[@]+"${selected_archives[@]}"}; do
-    rel="${archive#$PROJECT_ROOT/}"
+    rel="${archive#"$PROJECT_ROOT"/}"
     if [[ -f "$active" ]]; then
       echo "--- active referenced archived handoff: $rel ---"
     else
