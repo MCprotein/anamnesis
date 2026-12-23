@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { runCommand } from "../commands/dogfood.js";
 import { commandFailureDetail } from "./command_failure.js";
 
-const ROOT = "/Users/someone/code/project";
-const HOME = "/Users/someone";
+const ROOT = "/Users/me/code/project";
+const HOME = "/Users/me/".slice(0, -1);
 const RED = "\u001b[31m";
 const BOLD = "\u001b[1m\u001b[41m";
 const RESET = "\u001b[39m\u001b[49m\u001b[22m";
@@ -89,10 +89,10 @@ describe("commandFailureDetail", () => {
 		[`open '${HOME}/secret dir/x.txt'`, "open '[path]'"],
 		[`at ${HOME}/Library/Application Support/app/x.json:3`, "at [path]:3"],
 		["at (file:///private/var/folders/ab/x.mjs:1:2)", "at ([path]:1:2)"],
-		["❯ run ../../../../Users/someone/code/other/x.js:302:11", "❯ run [path]:302:11"],
-		["경로 /home/someone/x 없음", "경로 [path] 없음"],
-		["C:\\Users\\someone\\x.ts failed", "[path] failed"],
-		["projects/-Users-someone-code-project/x", "projects/[path]/x"],
+		["❯ run ../../../../Users/me/code/other/x.js:302:11", "❯ run [path]:302:11"],
+		["경로 /home/user/x 없음", "경로 [path] 없음"],
+		["C:\\Users\\me\\x.ts failed", "[path] failed"],
+		["projects/-Users-me-code-project/x", "projects/[path]/x"],
 		["mail someone@example.com", "mail [email]"],
 		["vitest@4.1.10 5/5 cli/src/a.ts ../lib/b.js", "vitest@4.1.10 5/5 cli/src/a.ts ../lib/b.js"],
 	])("redacts private data in %s", (input, output) => {

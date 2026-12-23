@@ -99,7 +99,7 @@ export function redactPaths(
 	for (const root of [...projectRoots].sort((a, b) => b.length - a.length)) {
 		if (root.length > 1) out = out.replaceAll(`${root}/`, "");
 	}
-	if (home.length > 1) out = out.replaceAll(home, "/home/user");
+	if (home.length > 1) out = out.replaceAll(home, "/-/home");
 	return (
 		out
 			// A quoted path can contain spaces.
@@ -107,7 +107,7 @@ export function redactPaths(
 				/(["'`])(?:file:)?(?:~?\/|[A-Za-z]:[\\/])[^"'`\n]*[\\/][^"'`\n]*\1/gu,
 				`$1${PATH}$1`,
 			)
-			.replace(/(?:\.\.\/)+(?:Users|home)\/[^\s"'`()<>|:,;]*/gu, PATH)
+			.replace(/(?:\.\.\/)+(?:Users|home|-\/home)\/[^\s"'`()<>|:,;]*/gu, PATH)
 			.replace(
 				/(?<![\w./])(?:file:)?~?\/+(?:[^\s/"'`()<>|:,;]+(?: [^\s/"'`()<>|:,;]+)*\/+)+[^\s"'`()<>|:,;]*/gu,
 				PATH,
