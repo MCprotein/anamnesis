@@ -12,6 +12,8 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+## [1.40.3] — 2026-12-24
+
 ### Changed
 
 - The Claude Code SessionStart hooks print less in a subagent and after a compaction. Run `anamnesis apply --allow-exec-adapters` to update the hooks (base 42). Codex hooks do not change.
