@@ -635,7 +635,6 @@ export function update(opts: UpdateOptions): UpdateResult {
         planClaudeMdEntrypoint({
           scopePath,
           settings: renderSettings,
-          codex: tools.includes("codex"),
           workPromptCapture: normalizeWorkPromptCapturePolicy(
             agentfile.version === 2
               ? agentfile.settings?.work_prompt_capture

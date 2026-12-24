@@ -102,6 +102,15 @@ Unchanged Work is not repeated after tool calls. If the policy sets
 hour, or after `max_silence` if that is longer. When a session is compacted, Claude Code
 runs `work-compact-resume.mjs` (`SessionStart`, matcher `compact`) and Codex
 runs its `session-start.mjs`. Both restore the linked Work read-only.
+The ontology and handoff hooks read the same input. In a subagent (the input
+has `agent_id`) the handoff hook prints nothing, because the handoff lists the
+tasks of the main session. The hook documentation of Claude Code lists
+`agent_id` for in-process teammates too, so they get the same output as a
+subagent. In a subagent, and in a main session after
+compaction, the ontology hook prints only the source pointers and the
+invariant digest. After compaction the main session also keeps the handoff
+pointers and the active tasks. With `ANAMNESIS_SESSION_CONTEXT_MODE=full`,
+the texts stay full, except that a subagent still gets no handoff.
 `UserPromptSubmit` also skips prompt capture for a Claude Code background task
 notification, because it is not a user requirement.
 
@@ -606,8 +615,10 @@ the wait output have the line "Re-check the current state with tools. Base
 every answer on what you find now, not on an earlier answer." after their
 header, so a woken session checks state instead of repeating its last report.
 The PostToolBatch context, the Stop hold reason, the missing-report Stop
-reason, and the wait output also tell the agent to answer each item of the check separately,
-and state that the user set the check and that it is not a notification, so a
+reason, the missing-evidence reason, and the wait output tell the agent to
+answer each item of the check separately when the default prompt is used. A
+prompt that you set decides its own report format, so this line is not added
+to it. These texts also state that the user set the check and that it is not a notification, so a
 rule to answer notifications in one line does not apply to the report. The
 `[checkpoint]` line at the start of the final reply is a status line and does
 not replace the report. The PostToolBatch context, the Stop hold reason, the

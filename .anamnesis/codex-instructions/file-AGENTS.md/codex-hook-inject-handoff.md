@@ -20,6 +20,10 @@
 # Set ANAMNESIS_SESSION_CONTEXT_MODE=full to emit full file bodies for
 # compatibility/debugging.
 #
+# A subagent gets nothing: the handoff lists the tasks of the main session. A
+# main session after compaction gets the pointers and the active tasks without
+# the fixed guidance text.
+#
 # Silent (exit 0) when no handoff dir or no handoff files exist —
 # brand-new projects don't need to spam an empty notice.
 
@@ -28,9 +32,23 @@ set -euo pipefail
 # comment: read files and paths as bytes. In other locales macOS awk can stop at bytes that the locale does not accept; the hook then loses later tasks or shows a closed archive.
 export LC_ALL=C
 
+# comment: Claude Code sends one JSON object on stdin. JSON escapes quotes inside strings, so the pattern of a quoted key matches only a real key. Without a payload, or when stdin stays open, the hook prints the full text.
+HOOK_INPUT=""
+if [[ ! -t 0 ]]; then
+  IFS= read -r -d '' -t 2 HOOK_INPUT 2>/dev/null || true
+fi
+SUBAGENT_PATTERN='"agent_id"[[:space:]]*:[[:space:]]*"[^"]'
+COMPACT_PATTERN='"source"[[:space:]]*:[[:space:]]*"compact"'
+
+[[ ! "$HOOK_INPUT" =~ $SUBAGENT_PATTERN ]] || exit 0
+
 PROJECT_ROOT="${CLAUDE_PROJECT_DIR:-$(pwd)}"
 HANDOFF_DIR="$PROJECT_ROOT/.anamnesis/handoff"
 SESSION_CONTEXT_MODE="${ANAMNESIS_SESSION_CONTEXT_MODE:-compact}"
+GUIDANCE=1
+if [[ "$SESSION_CONTEXT_MODE" != "full" && "$HOOK_INPUT" =~ $COMPACT_PATTERN ]]; then
+  GUIDANCE=0
+fi
 
 [[ -d "$HANDOFF_DIR" ]] || exit 0
 
@@ -192,10 +210,12 @@ file_stats() {
 }
 
 echo "=== anamnesis: handoff ==="
-echo
-echo "이전 세션이 남긴 작업 인계서. active.md 요약을 먼저 보고, 세부 내용은 active archive pointer 를 직접 읽는다."
-echo "cold/deprecated archive 는 SessionStart 에 주입하지 않는다. git history 기준으로 stale 이면 무시하고 새 작업으로 진행한다."
-echo
+if (( GUIDANCE )); then
+  echo
+  echo "이전 세션이 남긴 작업 인계서. active.md 요약을 먼저 보고, 세부 내용은 active archive pointer 를 직접 읽는다."
+  echo "cold/deprecated archive 는 SessionStart 에 주입하지 않는다. git history 기준으로 stale 이면 무시하고 새 작업으로 진행한다."
+  echo
+fi
 
 source_pointer() {
   local file="$1"
@@ -219,8 +239,10 @@ active_summary() {
 }
 
 if [[ "$SESSION_CONTEXT_MODE" != "full" ]]; then
-  echo "Mode: compact (set ANAMNESIS_SESSION_CONTEXT_MODE=full for full file injection)"
-  echo
+  if (( GUIDANCE )); then
+    echo "Mode: compact (set ANAMNESIS_SESSION_CONTEXT_MODE=full for full file injection)"
+    echo
+  fi
   echo "Source pointers:"
   if [[ -f "$active" ]]; then
     source_pointer "$active"
@@ -235,13 +257,15 @@ if [[ "$SESSION_CONTEXT_MODE" != "full" ]]; then
     echo "Active task summary:"
     active_summary "$active"
   fi
-  echo
-  if [[ -f "$active" && ${#selected_archives[@]} -gt 0 ]]; then
-    echo "In-flight details: active.md and the referenced warm archive hold the full state of this work."
-  elif [[ -f "$active" ]]; then
-    echo "In-flight details: active.md holds the full state of this work; no warm archive is startup-active."
-  else
-    echo "In-flight details: the referenced warm archive holds the full state of this work."
+  if (( GUIDANCE )); then
+    echo
+    if [[ -f "$active" && ${#selected_archives[@]} -gt 0 ]]; then
+      echo "In-flight details: active.md and the referenced warm archive hold the full state of this work."
+    elif [[ -f "$active" ]]; then
+      echo "In-flight details: active.md holds the full state of this work; no warm archive is startup-active."
+    else
+      echo "In-flight details: the referenced warm archive holds the full state of this work."
+    fi
   fi
   echo "--- end of handoff ---"
   exit 0

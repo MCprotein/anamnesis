@@ -5,11 +5,11 @@
       "file": "AGENTS.md",
       "region_id": "anamnesis-base",
       "fragment_id": "base",
-      "fragment_version": 38,
-      "template_version": 38,
+      "fragment_version": 42,
+      "template_version": 42,
       "base_rendered_hash": "sha256:3a4aef3eb8b037c645248060c47b10bde66d96f83deba5b724286e6d9a71e9ca",
-      "last_applied_hash": "sha256:4455c411f042b182ddcb0887e40f328d640ab3751883e0a18f0d2ac7d4217cbe",
-      "current_user_hash": "sha256:4455c411f042b182ddcb0887e40f328d640ab3751883e0a18f0d2ac7d4217cbe"
+      "last_applied_hash": "sha256:89d3da0eeb7aaa7e52dd1905cc155222ca0fe760b8cb40a60d1dec41f9df29e4",
+      "current_user_hash": "sha256:89d3da0eeb7aaa7e52dd1905cc155222ca0fe760b8cb40a60d1dec41f9df29e4"
     },
     {
       "file": "AGENTS.md",
@@ -55,11 +55,11 @@
       "file": "CLAUDE.md",
       "region_id": "anamnesis-claude-code-entrypoint",
       "fragment_id": "anamnesis-claude-code",
-      "fragment_version": 2,
-      "template_version": 2,
+      "fragment_version": 3,
+      "template_version": 3,
       "base_rendered_hash": "sha256:aa85a84983a082095b405bfe55cad6fee6a21c983075b8e2e51247c11ecbac77",
-      "last_applied_hash": "sha256:21a52424a72b368f1765fa571b050f5ef5b024496ced0711a25b775e9b61aba5",
-      "current_user_hash": "sha256:21a52424a72b368f1765fa571b050f5ef5b024496ced0711a25b775e9b61aba5"
+      "last_applied_hash": "sha256:6e6423d5d244cfef605d39e0c040e07f9dff82b2877e1db7b57d9882b99cd504",
+      "current_user_hash": "sha256:6e6423d5d244cfef605d39e0c040e07f9dff82b2877e1db7b57d9882b99cd504"
     },
     {
       "file": "AGENTS.md",
@@ -153,9 +153,9 @@
     {
       "path": ".claude/hooks/inject-ontology.sh",
       "fragment_id": "base",
-      "fragment_version": 41,
-      "last_applied_hash": "sha256:0188bc6ae6cea9e699655c80b4074becfb0af8900134e982ac9a27541edff531",
-      "current_user_hash": "sha256:0188bc6ae6cea9e699655c80b4074becfb0af8900134e982ac9a27541edff531"
+      "fragment_version": 42,
+      "last_applied_hash": "sha256:c7bdecc356b31cbcba08172533cfbd08d894eca747f49efed18464e8fad9c52f",
+      "current_user_hash": "sha256:c7bdecc356b31cbcba08172533cfbd08d894eca747f49efed18464e8fad9c52f"
     },
     {
       "path": ".claude/hooks/remind-uncommitted.sh",
@@ -181,9 +181,9 @@
     {
       "path": ".claude/hooks/inject-handoff.sh",
       "fragment_id": "base",
-      "fragment_version": 41,
-      "last_applied_hash": "sha256:773ce20eb162e5104d9297445eddd60078a2e820f3ccdd44b54d62ce96af3f76",
-      "current_user_hash": "sha256:773ce20eb162e5104d9297445eddd60078a2e820f3ccdd44b54d62ce96af3f76"
+      "fragment_version": 42,
+      "last_applied_hash": "sha256:0ed481d417f65f5df4498a41c6b0f35f1f6f9423c4bf1ebb9d87728fe5a1b40a",
+      "current_user_hash": "sha256:0ed481d417f65f5df4498a41c6b0f35f1f6f9423c4bf1ebb9d87728fe5a1b40a"
     },
     {
       "path": ".claude/commands/handoff-prepare.md",
@@ -370,9 +370,9 @@
     {
       "path": ".anamnesis/codex-instructions/file-AGENTS.md/codex-hook-inject-ontology.md",
       "fragment_id": "base",
-      "fragment_version": 41,
-      "last_applied_hash": "sha256:9a369a74e0483e78a49b11cdb9d1c58783cac02ac0aca1a93e2110487d448fcc",
-      "current_user_hash": "sha256:9a369a74e0483e78a49b11cdb9d1c58783cac02ac0aca1a93e2110487d448fcc"
+      "fragment_version": 42,
+      "last_applied_hash": "sha256:9f8d6fc759e8fc82f1f478f93a21a605f36689c29d28b343b5bae4af86f6852e",
+      "current_user_hash": "sha256:9f8d6fc759e8fc82f1f478f93a21a605f36689c29d28b343b5bae4af86f6852e"
     },
     {
       "path": ".anamnesis/codex-instructions/file-AGENTS.md/codex-hook-remind-uncommitted.md",
@@ -384,9 +384,9 @@
     {
       "path": ".anamnesis/codex-instructions/file-AGENTS.md/codex-hook-inject-handoff.md",
       "fragment_id": "base",
-      "fragment_version": 41,
-      "last_applied_hash": "sha256:35116d76eb8b06108bc57518938f6811dce242ead749359da57762c5ef19c8c8",
-      "current_user_hash": "sha256:35116d76eb8b06108bc57518938f6811dce242ead749359da57762c5ef19c8c8"
+      "fragment_version": 42,
+      "last_applied_hash": "sha256:759c9ca491a702b17b488c4b44309cea2e5cba92eada7e3cafb3f2e9f81203de",
+      "current_user_hash": "sha256:759c9ca491a702b17b488c4b44309cea2e5cba92eada7e3cafb3f2e9f81203de"
     },
     {
       "path": ".anamnesis/codex-instructions/file-AGENTS.md/codex-hook-handoff-reminder.md",

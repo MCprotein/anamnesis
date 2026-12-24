@@ -1,4 +1,6 @@
+import * as fs from "node:fs";
 import { describe, expect, it } from "vitest";
+import { repoPath } from "../../util/repo_root.test-support.js";
 import {
   CLAUDE_MD_REGION_ID,
   planClaudeMdEntrypoint,
@@ -23,19 +25,23 @@ describe("Claude Code CLAUDE.md entrypoint", () => {
     expect(action.content).toContain("Claude Code entrypoint");
     expect(action.content).toContain("\n@AGENTS.md\n");
     expect(action.content).toContain("canonical cross-agent project memory");
-    expect(action.content).toContain("anamnesis context query");
-    expect(action.content).toContain("source_path");
     expect(action.content).toContain("/ontology-enrich");
     expect(action.content).toContain("/handoff-prepare");
   });
 
-  it("limits startup handoff reads to active warm archives", () => {
+  it("leaves the startup, handoff and context query rules to the AGENTS.md base region", () => {
     const { content } = planClaudeMdEntrypoint({ scopePath: ".", settings });
-    expect(content).toContain("Current focus");
-    expect(content).toContain("Active tasks");
-    expect(content).toContain("warm\n  archives");
-    expect(content).toContain("Recently completed");
-    expect(content).not.toContain("referenced archive before continuing work");
+    const base = fs.readFileSync(repoPath("base/content/agents.snippet.md"), "utf8");
+    for (const rule of [
+      "Current focus",
+      "Active tasks",
+      "Recently completed",
+      "anamnesis context query",
+      "source_path",
+    ]) {
+      expect(content).not.toContain(rule);
+      expect(base).toContain(rule);
+    }
   });
 
   it("plans scope-local CLAUDE.md for monorepo scopes", () => {
@@ -48,15 +54,14 @@ describe("Claude Code CLAUDE.md entrypoint", () => {
     expect(action.content).toContain("\n@AGENTS.md\n");
   });
 
-  it("marks Codex fallback sections as Codex-only only when Codex is enabled", () => {
-    const withCodex = planClaudeMdEntrypoint({
+  it("does not explain Codex sections, which Claude Code does not load", () => {
+    const { content } = planClaudeMdEntrypoint({
       scopePath: ".",
       settings,
-      codex: true,
+      workPromptCapture: true,
     });
-    expect(withCodex.content).toContain("are fallbacks\n  for Codex only");
-    const claudeOnly = planClaudeMdEntrypoint({ scopePath: ".", settings });
-    expect(claudeOnly.content).not.toContain("codex-instructions");
+    expect(content).not.toContain("codex");
+    expect(content).not.toContain("Codex");
   });
 
   it("states the Work capture policy only when capture is on", () => {
@@ -67,6 +72,7 @@ describe("Claude Code CLAUDE.md entrypoint", () => {
       workPromptCapture: true,
     });
     expect(off.content).not.toContain("Work prompt capture is on");
+    expect(off.content).not.toContain("### Claude Code context");
     expect(on.content).toContain("Work prompt capture is on in this project");
     expect(on.content).toContain("before\n  repository writes");
   });
