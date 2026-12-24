@@ -36,7 +36,6 @@ import {
 	waitCheckpoint,
 } from "./checkpoint.js";
 import {
-	CHECKPOINT_ITEMS_LINE,
 	CHECKPOINT_SCOPE_LINE,
 } from "./checkpoint_hook.js";
 
@@ -169,7 +168,6 @@ describe("checkpoint wait", () => {
 				"anamnesis checkpoint (wake timer, PT20M): run this check now, report the result to the user, then continue or wait again.",
 				"Re-check the current state with tools. Base every answer on what you find now, not on an earlier answer.",
 				"Check now.",
-				CHECKPOINT_ITEMS_LINE,
 				"Write the report in your reply to the user. Start it with a line that begins with [checkpoint]. Keep that tag as it is and write the rest in the user's language.",
 				CHECKPOINT_SCOPE_LINE,
 				"To wait again, run `anamnesis checkpoint wait` in the background and stop.",

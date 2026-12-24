@@ -1,6 +1,7 @@
 import {
 	type CheckpointPolicy,
 	checkpointIntervalMs,
+	DEFAULT_CHECKPOINT_PROMPT,
 } from "../core/checkpoint_config.js";
 import { resolveCheckpointPolicy } from "../core/checkpoint_policy.js";
 import {
@@ -463,6 +464,13 @@ export const CHECKPOINT_EVIDENCE_LINE =
 export const CHECKPOINT_ITEMS_LINE =
 	"Answer each item of the check separately: what you found and what you did. Do not skip or merge an item because nothing changed.";
 
+// comment: a prompt that the user wrote decides its own report format, for example only what changed, so the per-item line goes only with the default prompt.
+export function checkpointItemsLines(policy: CheckpointPolicy): string[] {
+	return policy.prompt.trimEnd() === DEFAULT_CHECKPOINT_PROMPT
+		? [CHECKPOINT_ITEMS_LINE]
+		: [];
+}
+
 export const CHECKPOINT_SCOPE_LINE =
 	"The user set this check. It is not a notification, so a rule to answer notifications in one line does not apply to this report.";
 
@@ -496,7 +504,7 @@ export function renderCheckpointContext(
 		CHECKPOINT_RECHECK_LINE,
 		policy.prompt.trimEnd(),
 		...statsLines(stats),
-		CHECKPOINT_ITEMS_LINE,
+		...checkpointItemsLines(policy),
 		CHECKPOINT_EVIDENCE_LINE,
 		`Write the report as visible text to the user before you continue the task. ${BRIEFING_TAG_LINE}`,
 		CHECKPOINT_SCOPE_LINE,
@@ -515,7 +523,7 @@ export function renderStopReason(
 		CHECKPOINT_RECHECK_LINE,
 		policy.prompt.trimEnd(),
 		...statsLines(stats),
-		CHECKPOINT_ITEMS_LINE,
+		...checkpointItemsLines(policy),
 		CHECKPOINT_EVIDENCE_LINE,
 		CHECKPOINT_SCOPE_LINE,
 		`Write the report as visible text to the user. ${BRIEFING_TAG_LINE}`,
@@ -541,7 +549,7 @@ export function renderBriefingReason(
 		CHECKPOINT_RECHECK_LINE,
 		policy.prompt.trimEnd(),
 		...statsLines(stats),
-		CHECKPOINT_ITEMS_LINE,
+		...checkpointItemsLines(policy),
 		CHECKPOINT_EVIDENCE_LINE,
 		CHECKPOINT_SCOPE_LINE,
 		CHECKPOINT_REPORT_TOOLS_LINE,
@@ -561,7 +569,7 @@ export function renderEvidenceReason(
 		CHECKPOINT_EVIDENCE_LINE,
 		policy.prompt.trimEnd(),
 		...statsLines(stats),
-		CHECKPOINT_ITEMS_LINE,
+		...checkpointItemsLines(policy),
 		CHECKPOINT_SCOPE_LINE,
 		CHECKPOINT_REPORT_TOOLS_LINE,
 		...waitLine(policy, sessionId),

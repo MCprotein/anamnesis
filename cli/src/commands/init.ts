@@ -486,7 +486,6 @@ export function init(opts: InitOptions): InitResult {
         planClaudeMdEntrypoint({
           scopePath,
           settings: agentfileSettings,
-          codex: tools.includes("codex"),
           workPromptCapture: normalizeWorkPromptCapturePolicy(
             agentfile.settings?.work_prompt_capture,
           ).enabled,

@@ -20,6 +20,9 @@
 # Set ANAMNESIS_SESSION_CONTEXT_MODE=full to emit full file bodies for
 # compatibility/debugging.
 #
+# A subagent, and a main session after compaction, get only the source pointers
+# and the invariant digest, without the fixed guidance text.
+#
 # Output goes to stdout; Claude Code captures SessionStart hook stdout and
 # injects it into the conversation context.
 
@@ -27,6 +30,14 @@ set -euo pipefail
 
 # comment: read files and paths as bytes. In other locales macOS awk, grep and tr can stop or find nothing at bytes that the locale does not accept, and sort order changes.
 export LC_ALL=C
+
+# comment: Claude Code sends one JSON object on stdin. JSON escapes quotes inside strings, so the pattern of a quoted key matches only a real key. Without a payload, or when stdin stays open, the hook prints the full text.
+HOOK_INPUT=""
+if [[ ! -t 0 ]]; then
+  IFS= read -r -d '' -t 2 HOOK_INPUT 2>/dev/null || true
+fi
+SUBAGENT_PATTERN='"agent_id"[[:space:]]*:[[:space:]]*"[^"]'
+COMPACT_PATTERN='"source"[[:space:]]*:[[:space:]]*"compact"'
 
 PROJECT_ROOT="${CLAUDE_PROJECT_DIR:-$(pwd)}"
 # comment: read the Agentfile ontology_file location first, like the CLI; personal path mode sets it to .anamnesis/system_graph.yaml.
@@ -45,6 +56,11 @@ done
 USER_ONTOLOGY="$PREFERRED_ONTOLOGY"
 [[ -f "$USER_ONTOLOGY" ]] || USER_ONTOLOGY="$OTHER_ONTOLOGY"
 SESSION_CONTEXT_MODE="${ANAMNESIS_SESSION_CONTEXT_MODE:-compact}"
+GUIDANCE=1
+if [[ "$SESSION_CONTEXT_MODE" != "full" ]] &&
+  [[ "$HOOK_INPUT" =~ $SUBAGENT_PATTERN || "$HOOK_INPUT" =~ $COMPACT_PATTERN ]]; then
+  GUIDANCE=0
+fi
 
 # comment: find starts at "." so that the name of the project folder, a symbolic link or a final slash cannot change the result. Each path then gets the PROJECT_ROOT prefix again.
 find_in_project() {
@@ -106,11 +122,15 @@ done < <(
 )
 
 if [[ -f "$USER_ONTOLOGY" || ${#ontology_files[@]} -gt 0 ]]; then
-  echo "=== anamnesis: ontology context ==="
-  echo
-  echo "프로젝트의 불변 관계(네임스페이스, 식별자, 경로 등)를 담는 온톨로지."
-  echo "매니페스트나 로그를 뒤지기 전에 필요한 원본 파일을 직접 읽는다."
-  echo
+  if (( GUIDANCE )); then
+    echo "=== anamnesis: ontology context ==="
+    echo
+    echo "프로젝트의 불변 관계(네임스페이스, 식별자, 경로 등)를 담는 온톨로지."
+    echo "매니페스트나 로그를 뒤지기 전에 필요한 원본 파일을 직접 읽는다."
+    echo
+  else
+    echo "=== anamnesis: ontology context (summary; the source files hold the exact rules) ==="
+  fi
 fi
 
 file_stats() {
@@ -183,8 +203,10 @@ emit_invariant_digest() {
 
 if [[ "$SESSION_CONTEXT_MODE" != "full" ]]; then
   if [[ -f "$USER_ONTOLOGY" || ${#ontology_files[@]} -gt 0 ]]; then
-    echo "Mode: compact (set ANAMNESIS_SESSION_CONTEXT_MODE=full for full file injection)"
-    echo
+    if (( GUIDANCE )); then
+      echo "Mode: compact (set ANAMNESIS_SESSION_CONTEXT_MODE=full for full file injection)"
+      echo
+    fi
     echo "Source pointers:"
     if [[ -f "$USER_ONTOLOGY" ]]; then
       source_pointer "$USER_ONTOLOGY" "user-managed top-level ontology"
@@ -207,8 +229,10 @@ if [[ "$SESSION_CONTEXT_MODE" != "full" ]]; then
     if (( digest_count == 0 )); then
       echo "- (none detected; use source pointers for exact project context)"
     fi
-    echo
-    echo "The digest is a summary; the source files above hold the exact invariants, relationships, entities, paths, and operational rules."
+    if (( GUIDANCE )); then
+      echo
+      echo "The digest is a summary; the source files above hold the exact invariants, relationships, entities, paths, and operational rules."
+    fi
   fi
   exit 0
 fi

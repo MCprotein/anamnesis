@@ -32,6 +32,10 @@ import {
 	CheckpointStopReason,
 	handleCheckpointPostToolBatch,
 	handleCheckpointStop,
+	renderBriefingReason,
+	renderCheckpointContext,
+	renderEvidenceReason,
+	renderStopReason,
 } from "./checkpoint_hook.js";
 import {
 	CHECKPOINT_INPUT_LINE,
@@ -41,6 +45,11 @@ import {
 	CHECKPOINT_TRANSCRIPT_PATH_FIELD,
 } from "./checkpoint_stats_block.js";
 import { closeWork, transitionWork } from "./work.js";
+import {
+	type CheckpointPolicy,
+	DEFAULT_CHECKPOINT_PROMPT,
+	PRODUCT_CHECKPOINT_POLICY,
+} from "../core/checkpoint_config.js";
 
 function batch(
 	root: string,
@@ -100,6 +109,42 @@ function stop(
 	});
 }
 
+describe("checkpoint report format", () => {
+	const texts: [string, (policy: CheckpointPolicy) => string][] = [
+		["context", (policy) => renderCheckpointContext(policy)],
+		["stop", (policy) => renderStopReason(policy, "session-1")],
+		["missing report", (policy) => renderBriefingReason(policy, "session-1")],
+		["missing evidence", (policy) => renderEvidenceReason(policy, "session-1")],
+	];
+
+	it.each(texts)("asks for each item only with the default prompt (%s)", (_name, render) => {
+		const custom = "Report only what changed, in short.";
+		const byDefault = render(PRODUCT_CHECKPOINT_POLICY);
+		const byUser = render({ ...PRODUCT_CHECKPOINT_POLICY, prompt: custom });
+		expect(byDefault).toContain(CHECKPOINT_ITEMS_LINE);
+		expect(byUser).not.toContain("because nothing changed");
+		expect(byUser).toBe(
+			byDefault
+				.replace(DEFAULT_CHECKPOINT_PROMPT, custom)
+				.replace(`${CHECKPOINT_ITEMS_LINE}\n`, ""),
+		);
+		for (const kept of [
+			"[checkpoint]",
+			CHECKPOINT_RECHECK_LINE,
+			CHECKPOINT_EVIDENCE_LINE,
+			CHECKPOINT_SCOPE_LINE,
+		]) {
+			expect(byUser).toContain(kept);
+		}
+	});
+
+	it("keeps the line that a check does not stop the task", () => {
+		expect(
+			renderCheckpointContext({ ...PRODUCT_CHECKPOINT_POLICY, prompt: "x" }),
+		).toContain("Do not stop only because of this check.");
+	});
+});
+
 describe("checkpoint PostToolBatch", () => {
 	it("stays silent and records a later probe time while checkpoint is off", () => {
 		const { root, env } = fixture(null);
@@ -136,7 +181,6 @@ describe("checkpoint PostToolBatch", () => {
 				"- Teammates, subagents, TaskStop results: not checked (no transcript path, and no transcript found for this session id).",
 				"- Cache hit rate: not checked (no transcript path, and no transcript found for this session id).",
 				"- To count them now, run `anamnesis checkpoint stats --session session-1`.",
-				CHECKPOINT_ITEMS_LINE,
 				CHECKPOINT_EVIDENCE_LINE,
 				"Write the report as visible text to the user before you continue the task. Start it with a line that begins with [checkpoint]. Keep that tag as it is and write the rest in the user's language.",
 				CHECKPOINT_SCOPE_LINE,
@@ -386,7 +430,7 @@ describe("checkpoint Stop", () => {
 		expect(first.block_reason).toContain(
 			"Re-check the current state with tools. Base every answer on what you find now, not on an earlier answer.",
 		);
-		expect(first.block_reason).toContain(CHECKPOINT_ITEMS_LINE);
+		expect(first.block_reason).not.toContain(CHECKPOINT_ITEMS_LINE);
 		expect(first.block_reason).toContain(CHECKPOINT_EVIDENCE_LINE);
 		expect(first.block_reason).toContain(CHECKPOINT_SCOPE_LINE);
 		expect(first.block_reason).not.toContain(
@@ -993,7 +1037,7 @@ describe("checkpoint Stop", () => {
 		);
 		expect(held.block_reason).not.toContain("`[checkpoint]`");
 		expect(held.block_reason).toContain("Check the rules.");
-		expect(held.block_reason).toContain(CHECKPOINT_ITEMS_LINE);
+		expect(held.block_reason).not.toContain(CHECKPOINT_ITEMS_LINE);
 		expect(held.block_reason).toContain(CHECKPOINT_SCOPE_LINE);
 		expect(held.block_reason).toContain(CHECKPOINT_RECHECK_LINE);
 		expect(held.block_reason).toContain(CHECKPOINT_EVIDENCE_LINE);
@@ -1079,7 +1123,7 @@ describe("checkpoint Stop", () => {
 			CHECKPOINT_EVIDENCE_LINE,
 		]);
 		expect(held.block_reason).toContain("Check the rules.");
-		expect(held.block_reason).toContain(CHECKPOINT_ITEMS_LINE);
+		expect(held.block_reason).not.toContain(CHECKPOINT_ITEMS_LINE);
 		expect(held.block_reason).toContain(CHECKPOINT_SCOPE_LINE);
 		expect(held.block_reason).toContain(CHECKPOINT_REPORT_TOOLS_LINE);
 		expect(held.block_reason).toContain("anamnesis checkpoint wait");
