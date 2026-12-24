@@ -104,7 +104,9 @@ runs `work-compact-resume.mjs` (`SessionStart`, matcher `compact`) and Codex
 runs its `session-start.mjs`. Both restore the linked Work read-only.
 The ontology and handoff hooks read the same input. In a subagent (the input
 has `agent_id`) the handoff hook prints nothing, because the handoff lists the
-tasks of the main session. In a subagent, and in a main session after
+tasks of the main session. The hook documentation of Claude Code lists
+`agent_id` for in-process teammates too, so they get the same output as a
+subagent. In a subagent, and in a main session after
 compaction, the ontology hook prints only the source pointers and the
 invariant digest. After compaction the main session also keeps the handoff
 pointers and the active tasks. With `ANAMNESIS_SESSION_CONTEXT_MODE=full`,

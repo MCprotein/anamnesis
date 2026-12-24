@@ -14,8 +14,8 @@ Older entries live in `docs/changelog/`:
 
 ### Changed
 
-- The Claude Code SessionStart hooks print less after a compaction. Run `anamnesis apply --allow-exec-adapters` to update the hooks (base 42). Codex hooks do not change.
-  - A subagent no longer gets the handoff, because it lists the tasks of the main session. The hooks identify a subagent by `agent_id` in the hook input. If the input has no `agent_id`, the hooks work as in a main session.
+- The Claude Code SessionStart hooks print less in a subagent and after a compaction. Run `anamnesis apply --allow-exec-adapters` to update the hooks (base 42). Codex hooks do not change.
+  - A subagent no longer gets the handoff, because it lists the tasks of the main session. The hooks identify a subagent by `agent_id` in the hook input, for every `source` value. An in-process teammate that has `agent_id` gets the same output. If the input has no `agent_id`, the hooks work as in a main session.
   - A subagent, and a main session after a compaction, get the ontology source pointers and the invariant digest without the fixed guidance text. The main session also keeps the handoff pointers and the active tasks.
 - A checkpoint with a prompt that you set no longer adds the line "Answer each item of the check separately … Do not skip or merge an item because nothing changed", because it could contradict your prompt. The default prompt keeps the line. The `[checkpoint]` tag, the evidence line and the line that a check does not stop the task stay in all cases. The checkpoint rule in `AGENTS.md` now refers to the format of the check prompt.
 - The generated `CLAUDE.md` region no longer repeats the session start, handoff and context query rules of `AGENTS.md`, and no longer explains the Codex sections, which Claude Code does not load. The Work prompt capture paragraph does not change.
