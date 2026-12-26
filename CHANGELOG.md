@@ -12,6 +12,8 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+## [1.40.4] — 2026-12-26
+
 ### Fixed
 
 - `anamnesis monitor` shows a `codex exec`, also `codex exec resume`, that a Claude Code session of the project runs in another folder. `폴더` names that folder. Before, only the jobs of the Codex plugin had a row in this case.
