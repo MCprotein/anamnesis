@@ -9,8 +9,7 @@ const exec = promisify(execFile);
 const slack = 60000;
 // A direct call starts its thread within four seconds. A longer wait, for example
 // for a permission, is not a match, because it could be the thread of another call.
-const early = 1000;
-const late = 10000;
+const late = 5000;
 
 // A Claude Code shell call that runs `codex exec`. The command can hold prompt
 // text, so only the folders where Codex starts are kept.
@@ -28,6 +27,9 @@ const invocation = new RegExp(
 	`(?<![\\w.-])codex(?:${gap}[^\\s;&|]+){0,16}?${gap}(?:exec|e)(?=\\s|$)`,
 	"g",
 );
+// Codex is the command itself, not a word that another command looks for.
+const position =
+	/(?:^|[;&|({\n!]|\s-\w*c\s+["']|\b(?:if|then|else|do|while)\s)\s*(?:(?:\w+=(?:"[^"]*"|'[^']*'|[^\s"']*)|nohup|env|time|command|exec|setsid|g?timeout(?:\s+-\S+)*\s+[\d.]+\w?)\s+)*(?:[\w.~/-]*\/)?$/;
 const change = new RegExp(`(?:^|[\\s;&|(])cd[ \\t]+${value}`, "g");
 const option = new RegExp(`\\s(?:-C[ \\t]*=?|--cd(?:=|[ \\t]+))${value}`);
 const simple = /(?:"(?:\\.|[^"\\])*"|'[^']*'|\\[\s\S]|[^;&|\n"'\\])*/y;
@@ -47,6 +49,8 @@ export function codexExecFolders(command: unknown, cwd: string): string[] {
 	if (typeof command !== "string" || !command.includes("codex")) return [];
 	const folders = new Set<string>();
 	for (const m of command.matchAll(invocation)) {
+		if (!position.test(command.slice(Math.max(0, m.index - 300), m.index)))
+			continue;
 		let dir: string | undefined = path.isAbsolute(cwd) ? cwd : undefined;
 		for (const cd of command.slice(0, m.index).matchAll(change))
 			dir = resolve(dir, cd[1]!);
@@ -84,7 +88,10 @@ export function execThreads(
 			result.add(t.id);
 		}
 		const at = t.created * 1000;
-		const near = calls.filter((c) => at >= c.at - early && at <= c.at + late);
+		// Codex records the start of a thread in whole seconds.
+		const near = calls.filter(
+			(c) => t.created >= Math.floor(c.at / 1000) && at <= c.at + late,
+		);
 		if (!near.length) continue;
 		const cwd = real(t.cwd);
 		const own = near.filter((c) => c.folders.some((f) => real(f) === cwd));
@@ -104,12 +111,17 @@ export function execThreads(
 	return result;
 }
 
-type Process = { parent: number; start: number; name: string };
+type Process = {
+	parent: number;
+	start: number;
+	terminal: boolean;
+	name: string;
+};
 async function processes() {
 	const { stdout } = await exec(
 		"ps",
 		// The arguments of a process can hold a prompt, so read only its name.
-		["-A", "-o", "pid=,ppid=,lstart=,comm="],
+		["-A", "-o", "pid=,ppid=,lstart=,tty=,comm="],
 		{
 			timeout: 1000,
 			maxBuffer: 8 * 1024 * 1024,
@@ -119,13 +131,14 @@ async function processes() {
 	const found = new Map<number, Process>();
 	for (const line of stdout.split("\n")) {
 		const m = line.match(
-			/^\s*(\d+)\s+(\d+)\s+(\S+\s+\S+\s+\d+\s+[\d:]+\s+\d+)\s+(.+?)\s*$/,
+			/^\s*(\d+)\s+(\d+)\s+(\S+\s+\S+\s+\d+\s+[\d:]+\s+\d+)\s+(\S+)\s+(.+?)\s*$/,
 		);
 		if (m)
 			found.set(Number(m[1]), {
 				parent: Number(m[2]),
 				start: Date.parse(m[3]!),
-				name: path.basename(m[4]!),
+				terminal: !/^[?-]+$/.test(m[4]!),
+				name: path.basename(m[5]!),
 			});
 	}
 	return found;
@@ -187,8 +200,9 @@ async function openLogs(pids: number[]) {
 // The parents of a process are gone after its end, so keep what was seen.
 const links = new Map<string, string>();
 const checked = new Map<string, string>();
-// Finds the Claude Code session above each running `codex exec`. The key of a
-// thread changes with its turn, because another session can resume the thread.
+// Finds the Claude Code session above each running Codex. An empty session means
+// that the user started it in a terminal. The key of a thread is the start of its
+// open turn, because another session can resume the thread.
 export async function execLinks(
 	homes: string[],
 	threads: (ExecThread & { key?: string })[],
@@ -205,7 +219,8 @@ export async function execLinks(
 			const all = await processes();
 			const owners = new Map<number, string>();
 			for (const [pid, p] of all) {
-				if (!/^codex(?!\w)/.test(p.name)) continue;
+				if (!/^codex(?:-(?:x86|aarch|arm).*)?$/.test(p.name)) continue;
+				if (p.terminal) owners.set(pid, "");
 				const passed = new Set([pid]);
 				for (let up = p.parent; up > 1 && !passed.has(up); ) {
 					passed.add(up);
@@ -226,9 +241,17 @@ export async function execLinks(
 				const pid = [...logs].find(([, files]) =>
 					files.includes(path.basename(t.rollout)),
 				)?.[0];
-				if (pid !== undefined) links.set(t.id, owners.get(pid)!);
-				// A new process can be visible before its log is open.
-				if (pid !== undefined || now - t.created * 1000 > slack)
+				const own = pid === undefined ? undefined : owners.get(pid);
+				// A server of several threads does not tell who asked for each one.
+				const shared =
+					own !== undefined &&
+					threads.filter((o) =>
+						logs.get(pid!)!.includes(path.basename(o.rollout)),
+					).length > 1;
+				if (own !== undefined && !shared) links.set(t.id, own);
+				// An open turn in the log means that its process has the log open. Only a
+				// new thread without a turn needs another try.
+				if (own !== undefined || t.key || now - t.created * 1000 > slack)
 					checked.set(t.id, t.key!);
 			}
 		} catch {

@@ -32,7 +32,12 @@ it("finds the folder of a direct codex exec call", () => {
 		"/a",
 		"/b",
 	]);
+	expect(of("A='b c' nohup codex exec x &")).toEqual(["/work/app"]);
+	expect(of("timeout 60 codex exec x")).toEqual(["/work/app"]);
+	expect(of('bash -lc "codex exec x"')).toEqual(["/work/app"]);
 	// The folder is not known, or this is another command.
+	expect(of('grep -rn "codex exec" docs')).toEqual([]);
+	expect(of("rg codex exec")).toEqual([]);
 	expect(of('cd "$DIR" && codex exec x')).toEqual([]);
 	expect(of("bash run-codex.sh exec")).toEqual([]);
 	expect(of("codex --version; foo exec")).toEqual([]);
@@ -65,8 +70,8 @@ it("links a thread to a call only without a doubt", () => {
 	) => [...execThreads(threads, new Map(links), calls, ["mine"])].sort();
 	expect(run([thread("a")], [call("mine")])).toEqual(["a"]);
 	// The times or the folders differ.
-	expect(run([thread("a", 11)], [call("mine")])).toEqual([]);
-	expect(run([thread("a", -2)], [call("mine")])).toEqual([]);
+	expect(run([thread("a", 6)], [call("mine")])).toEqual([]);
+	expect(run([thread("a", -1)], [call("mine")])).toEqual([]);
 	expect(run([thread("a", 0, "/work/y")], [call("mine")])).toEqual([]);
 	// Another session can be the one that started it.
 	expect(run([thread("a")], [call("other")])).toEqual([]);
@@ -83,6 +88,8 @@ it("links a thread to a call only without a doubt", () => {
 	// A process link is stronger than a call.
 	expect(run([thread("a")], [call("mine")], [["a", "other"]])).toEqual([]);
 	expect(run([thread("a")], [], [["a", "mine"]])).toEqual(["a"]);
+	// The user started it in a terminal.
+	expect(run([thread("a")], [call("mine")], [["a", ""]])).toEqual([]);
 });
 
 it("keeps the folder of a codex exec call but not its command", async () => {

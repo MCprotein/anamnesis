@@ -54,20 +54,26 @@ call has a limit of one second. After that limit, a quiet job is shown as
 
 ## Check of `codex exec` in another folder
 
-Measured on 2026-12-27 01:57 KST on the same machine (macOS), with the change
+Measured on 2026-12-27 02:01 KST on the same machine (macOS), with the change
 that finds the Claude Code session of a `codex exec`, based on 1.40.3. The load
-average was 7.6. The running `codex exec` was real, but it used an empty
+average was 11.3. The running `codex exec` was real, but it used an empty
 `CODEX_HOME` and a local server that never answers, so no model was called.
 Times are in ms, from one process with 20 later refreshes for each case.
 
 | Case | First | Later p50 / max |
 | --- | ---: | ---: |
-| Real data, 6 `exec` threads, none running | 20.9 | 7.8 / 11.4 |
-| 3 `exec` threads, 1 running and linked | 107.0 | 7.1 / 8.6 |
-| The check alone, with `ps` and `lsof` | | 93.6 / 102.8 |
+| Real data, 6 `exec` threads, none running | 16.1 | 7.3 / 10.5 |
+| 4 `exec` threads, 1 running and linked | 133.9 | 6.3 / 8.5 |
+| The check alone, with `ps` and `lsof` | | 120.0 / 139.1 |
 
-The check runs once for each thread. For a thread that is still not linked, it
-repeats in the first minute. Later refreshes keep their speed. Linux and a busy
+The check runs once for each open turn. For a new thread without a turn in its
+log, it repeats in the first minute. Later refreshes keep their speed. An
+earlier version repeated the check for a minute after the start of each turn. It
+took 46.3 ms (p50) for real data at a load average of 12.6, so this was removed.
+
+A separate run compared the shell calls in the transcripts with the 33 `exec`
+threads of the last five days on this machine. 25 matched one session, none
+matched two, and 8 had no clear call and so no link. Linux and a busy
 machine were not measured. The script was temporary and is not in this folder.
 
 ## Earlier attempts

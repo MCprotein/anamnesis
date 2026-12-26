@@ -709,7 +709,7 @@ it.skipIf(!sqlite || process.platform === "win32")(
 	async () => {
 		const other = { cwd: "/work/other", source: "exec" };
 		const open = [event("task_started", 30)];
-		const ids = ["x-mine", "x-far", "x-user", "x-old", "x-job"];
+		const ids = ["x-mine", "x-far", "x-user", "x-old", "x-job", "x-two"];
 		db([
 			...ids.map((id) => ({ id, ...other, created: 30, lines: open })),
 			// It ended before the monitor started, and a call names it.
@@ -719,7 +719,18 @@ it.skipIf(!sqlite || process.platform === "win32")(
 				created: 300,
 				lines: [event("task_started", 300), event("task_complete", 100)],
 			},
+			// `codex exec resume` continues an old thread of the CLI.
+			{
+				id: "x-again",
+				...other,
+				source: "cli",
+				created: 9000,
+				lines: [event("task_complete", 8000), ...open],
+			},
+			// One process holds the logs of two threads.
+			{ id: "x-two2", ...other, created: 30, lines: open },
 		]);
+		ids.push("x-again");
 		job("task-exec00", { threadId: "x-job", pid: process.pid });
 		const at = (seconds: number) =>
 			new Date(now - seconds * 1000).toString().split(" GMT")[0]!;
@@ -741,14 +752,19 @@ it.skipIf(!sqlite || process.platform === "win32")(
 			"x-user": 1,
 			"x-old": base + 3,
 			"x-job": base + 1,
+			"x-two": base + 1,
+			"x-again": base + 1,
 		};
 		// These processes hold the logs open, as a running Codex does.
 		const held = ids.map((id) => {
 			const fd = fs.openSync(path.join(home, id + ".jsonl"), "a");
-			const child = spawn("sleep", ["60"], {
-				stdio: ["ignore", fd, "ignore"],
-			});
+			const more = fs.openSync(
+				path.join(home, (id === "x-two" ? "x-two2" : id) + ".jsonl"),
+				"a",
+			);
+			const child = spawn("sleep", ["60"], { stdio: ["ignore", fd, more] });
 			fs.closeSync(fd);
+			fs.closeSync(more);
 			return { id, child };
 		});
 		const date = (seconds: number) => {
@@ -756,10 +772,10 @@ it.skipIf(!sqlite || process.platform === "win32")(
 			return [day, month, String(Number(n)).padStart(2), clock, year].join(" ");
 		};
 		const table = [
-			...[1, 2, 3].map((n) => `${base + n} 1 ${date(900)} claude`),
+			...[1, 2, 3].map((n) => `${base + n} 1 ${date(900)} ttys001 claude`),
 			...held.flatMap(({ id, child }, n) => [
-				`${base + 10 + n} ${parents[id]} ${date(30)} /bin/zsh`,
-				`${child.pid} ${base + 10 + n} ${date(30)} /opt/my tools/codex`,
+				`${base + 10 + n} ${parents[id]} ${date(30)} ?? /bin/zsh`,
+				`${child.pid} ${base + 10 + n} ${date(30)} ${id === "x-user" ? "ttys002" : "??"} /opt/my tools/codex`,
 			]),
 		];
 		const bin = path.join(tmp, "bin");
@@ -786,7 +802,12 @@ it.skipIf(!sqlite || process.platform === "win32")(
 			"[완료] Codex · exec 실행 x-done",
 			"[작업중] Codex · 플러그인 작업 exec00",
 		].sort();
-		const linked = [...known, "[작업중] Codex · exec 실행 x-mine"].sort();
+		const again = "[작업중] Codex · CLI 세션 -again";
+		const linked = [
+			...known,
+			"[작업중] Codex · exec 실행 x-mine",
+			again,
+		].sort();
 		vi.stubEnv("PATH", bin + path.delimiter + process.env.PATH);
 		try {
 			// Without the process table the other rows stay.
@@ -805,7 +826,7 @@ it.skipIf(!sqlite || process.platform === "win32")(
 				JSON.stringify(event("task_complete", 1)) + "\n",
 			);
 			expect(await rows()).toEqual(
-				[...known, "[완료] Codex · exec 실행 x-mine"].sort(),
+				[...known, again, "[완료] Codex · exec 실행 x-mine"].sort(),
 			);
 		} finally {
 			for (const { child } of held) child.kill();

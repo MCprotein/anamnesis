@@ -320,11 +320,19 @@ export async function codexRecords(
 		? await execLinks(
 				homes,
 				threads
-					.filter((t) => t.source === "exec" && !jobThreads.has(t.id))
+					// `codex exec resume` can continue a thread of another source.
+					.filter(
+						(t) =>
+							!t.parent &&
+							!t.source.startsWith('{"subagent') &&
+							t.originator !== "Claude Code" &&
+							!jobThreads.has(t.id),
+					)
 					.map((t) => {
 						const turn = lastTurn(t.rollout);
-						const open = turn?.open !== false;
-						return { ...t, key: open ? String(turn?.started) : undefined };
+						// Empty: the log has no turn yet. Not defined: the turn ended.
+						const key = turn?.open ? String(turn.started) : "";
+						return { ...t, key: turn?.open === false ? undefined : key };
 					}),
 				now,
 			)
@@ -497,7 +505,10 @@ export function codexActivity(
 		jobs.set(job.thread ?? job.id, job);
 	const linked = (job?: Job) => !!job && sessions.includes(job.session);
 	const started = execThreads(
-		records.threads.filter((t) => t.source === "exec" && !jobs.has(t.id)),
+		records.threads.filter(
+			(t) =>
+				!jobs.has(t.id) && (t.source === "exec" || records.links.has(t.id)),
+		),
 		records.links,
 		calls,
 		sessions,

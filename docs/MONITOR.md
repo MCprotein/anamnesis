@@ -176,17 +176,18 @@ if one of them is clear:
 1. **While it runs.** `ps` gives the parent processes of Codex. The nearest
    parent in the Claude Code session registry is the session. The log that this
    Codex process holds open names the thread (`lsof` on macOS, `/proc` on Linux).
-   A running monitor keeps this link after the end.
+   A running monitor keeps this link after the end. A Codex with a terminal and
+   without such a parent is yours, so the second way is not used.
 2. **Without a process link**, for example with `--once` after the end. A shell
    call in a Claude Code transcript must run `codex exec` directly, in the folder
-   of the thread, at most ten seconds before the thread started. If a call of
+   of the thread, at most five seconds before the thread started. If a call of
    another project also fits, or more threads than calls fit, the thread has no
    row.
 
 So a `codex exec` inside a script has a row only if a monitor was open while it
 ran, or if you use `--once` during the run. The same is true if the folder is a
-shell variable, or if the command waited more than ten seconds, for example for
-a permission. A process that left its parents, for example with `nohup`, has only
+shell variable, or if the command waited more than five seconds, for example for
+a permission, or used `codex exec resume`. A process that left its parents, for example with `nohup`, has only
 the second way. The monitor reads process names, not arguments or environment
 variables. It keeps the folders of these commands in memory, not the commands.
 `ps` and `lsof` have a limit of one second each. They run only for a thread that
