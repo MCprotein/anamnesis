@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -40,6 +40,7 @@ const call = (seconds: number, name = "exec") => ({
 	type: "response_item",
 	payload: { type: "function_call", call_id: "c", name, arguments: "SECRET" },
 });
+const log = (id: string) => path.join(home, `rollout-${id}.jsonl`);
 type Seed = {
 	id: string;
 	cwd?: string;
@@ -49,6 +50,8 @@ type Seed = {
 	name?: string;
 	// Seconds since the last write.
 	seen?: number;
+	// Seconds since the start.
+	created?: number;
 	lines?: object[];
 };
 function db(threads: Seed[]) {
@@ -57,7 +60,7 @@ function db(threads: Seed[]) {
  CREATE TABLE thread_spawn_edges(parent_thread_id,child_thread_id,status);`,
 	];
 	for (const t of threads) {
-		const file = path.join(home, t.id + ".jsonl");
+		const file = log(t.id);
 		const seen = t.seen ?? 0;
 		if (t.lines) {
 			fs.writeFileSync(
@@ -69,7 +72,7 @@ function db(threads: Seed[]) {
 		const at = Math.floor(now / 1000);
 		const source = t.source ?? (t.parent ? '{"subagent":{}}' : "cli");
 		sql.push(
-			`INSERT INTO threads VALUES ('${t.id}','${file}',${at - 600},${at - seen},'${source}','${t.cwd ?? root}','SECRET','SECRET','SECRET',NULL,'gpt-6.3-astra','low',${t.name ? `'/root/${t.name}'` : "NULL"},'${t.originator ?? "codex-tui"}');`,
+			`INSERT INTO threads VALUES ('${t.id}','${file}',${at - (t.created ?? 600)},${at - seen},'${source}','${t.cwd ?? root}','SECRET','SECRET','SECRET',NULL,'gpt-6.3-astra','low',${t.name ? `'/root/${t.name}'` : "NULL"},'${t.originator ?? "codex-tui"}');`,
 		);
 		if (t.parent)
 			sql.push(
@@ -701,3 +704,388 @@ it.skipIf(!sqlite)("hides a hook start with a recorded end", async () => {
 		vi.unstubAllEnvs();
 	}
 });
+
+// Stands in for `ps`. The processes hold the logs open, as a running Codex does.
+function processTable() {
+	const registry = path.join(claude, "sessions");
+	const bin = path.join(tmp, "bin");
+	const base = 2 ** 29;
+	const rows = new Map<number, string>();
+	const children: ReturnType<typeof spawn>[] = [];
+	fs.mkdirSync(registry);
+	fs.mkdirSync(bin);
+	const script = (body: string) =>
+		fs.writeFileSync(path.join(bin, "ps"), "#!/bin/sh\n" + body + "\n", {
+			mode: 0o755,
+		});
+	const add = (pid: number, parent: number, seconds: number, name: string) => {
+		const [day, month, n, year, clock] = new Date(now - seconds * 1000)
+			.toString()
+			.split(" ") as [string, string, string, string, string];
+		const date = [day, month, String(Number(n)).padStart(2), clock, year];
+		rows.set(pid, [pid, parent, date.join(" "), name].join(" "));
+		fs.writeFileSync(
+			path.join(bin, "table"),
+			[...rows.values(), ""].join("\n"),
+		);
+		script(`cat '${path.join(bin, "table")}'`);
+	};
+	vi.stubEnv("PATH", bin + path.delimiter + process.env.PATH);
+	return {
+		fail: () => script("exit 1"),
+		// A Claude Code process, whose record can be from an earlier process.
+		claude: (n: number, sessionId: string, recorded = 900) => {
+			const pid = base + n;
+			add(pid, 1, 900, "claude");
+			fs.writeFileSync(
+				path.join(registry, pid + ".json"),
+				JSON.stringify({ pid, sessionId, startedAt: now - recorded * 1000 }),
+			);
+			return pid;
+		},
+		codex: (parent: number, ids: string[], seconds = 30) => {
+			const files = ids.map((id) =>
+				// A path is another open file, for example the output of `--json`.
+				fs.openSync(path.isAbsolute(id) ? id : log(id), "a"),
+			);
+			const child = spawn("sleep", ["60"], { stdio: ["ignore", ...files] });
+			for (const fd of files) fs.closeSync(fd);
+			children.push(child);
+			const shell = base + 100 + children.length;
+			add(shell, parent, seconds, "/bin/zsh");
+			add(child.pid!, shell, seconds, "/opt/my tools/codex");
+			return {
+				orphan: () => add(child.pid!, 1, seconds, "/opt/my tools/codex"),
+				end: () => {
+					child.kill();
+					rows.delete(child.pid!);
+					add(shell, parent, seconds, "/bin/zsh");
+				},
+			};
+		},
+		script,
+		// A Codex of the user that already runs.
+		adopt: (child: ReturnType<typeof spawn>, seconds: number) => {
+			children.push(child);
+			add(child.pid!, 1, seconds, "codex");
+		},
+		stop: () => {
+			for (const child of children) child.kill();
+			vi.unstubAllEnvs();
+		},
+	};
+}
+const direct = (seconds: number) => ({
+	sessions: ["mine"],
+	at: now - seconds * 1000,
+	folder: "/work/other",
+	ran: true,
+});
+const rowsWith = async (calls: ReturnType<typeof direct>[] = []) =>
+	names(
+		codexActivity(
+			await codexRecords(claude, home, now),
+			[root],
+			["mine"],
+			now,
+			calls,
+		).groups,
+	).sort();
+// `lsof` has a time limit, and a busy machine can exceed it.
+const soon = (check: () => Promise<void>) =>
+	vi.waitFor(check, { timeout: 20000, interval: 50 });
+const elsewhere = { cwd: "/work/other", source: "exec" };
+const working = () => [event("task_started", 30)];
+
+it.skipIf(!sqlite || process.platform === "win32")(
+	"shows codex exec of a project session in another folder",
+	async () => {
+		const lines = working();
+		const ids = ["p-mine", "p-far", "p-user", "p-old", "p-job", "p-two"];
+		db([
+			...ids.map((id) => ({ id, ...elsewhere, created: 30, lines })),
+			{ id: "p-two2", ...elsewhere, created: 30, lines },
+			{ id: "p-kid", parent: "p-mine", name: "kid", lines },
+			// It ended before the monitor started, and a call names it.
+			{
+				id: "p-done",
+				...elsewhere,
+				created: 300,
+				lines: [event("task_started", 300), event("task_complete", 100)],
+			},
+		]);
+		job("task-exec00", { threadId: "p-job", pid: process.pid });
+		const table = processTable();
+		try {
+			const mine = table.claude(1, "mine");
+			const far = table.claude(2, "far");
+			// Its process ID now belongs to a later process.
+			const old = table.claude(3, "mine", 9000);
+			table.codex(far, ["p-far"]);
+			table.codex(1, ["p-user"]);
+			table.codex(old, ["p-old"]);
+			table.codex(mine, ["p-job"]);
+			// One process holds the logs of two threads.
+			table.codex(mine, ["p-two", "p-two2"]);
+			const calls = [direct(300)];
+			const known = [
+				"[완료] Codex · exec 실행 p-done",
+				"[작업중] Codex · 플러그인 작업 exec00",
+			];
+			// Without the process table the other rows stay.
+			table.fail();
+			expect(await rowsWith(calls)).toEqual([...known].sort());
+			const output = path.join(tmp, "events.jsonl");
+			table.codex(mine, [output, "p-mine", "p-kid"]);
+			const linked = [
+				...known,
+				"[작업중] Codex · exec 실행 p-mine",
+				"└ [작업중] Codex · kid",
+			].sort();
+			await soon(async () => expect(await rowsWith(calls)).toEqual(linked));
+			// The link stays when `ps` fails.
+			table.fail();
+			expect(await rowsWith(calls)).toEqual(linked);
+		} finally {
+			table.stop();
+		}
+	},
+);
+
+it.skipIf(!sqlite || process.platform === "win32")(
+	"does not give a codex of another origin to a call",
+	async () => {
+		db([
+			{ id: "o-user", ...elsewhere, created: 30, lines: working() },
+			{ id: "o-kept", ...elsewhere, created: 60, lines: working() },
+		]);
+		const table = processTable();
+		try {
+			const mine = table.claude(1, "mine");
+			// Both have a call that fits. One process is not from Claude Code.
+			const calls = [direct(30), direct(60)];
+			const kept = ["[작업중] Codex · exec 실행 o-kept"];
+			table.codex(1, ["o-user"]);
+			const own = table.codex(mine, ["o-kept"], 60);
+			await soon(async () => expect(await rowsWith(calls)).toEqual(kept));
+			// The parents end first, and then Codex.
+			own.orphan();
+			expect(await rowsWith(calls)).toEqual(kept);
+			own.end();
+			fs.appendFileSync(
+				log("o-kept"),
+				JSON.stringify(event("task_complete", 20)) + "\n",
+			);
+			const done = ["[완료] Codex · exec 실행 o-kept"];
+			expect(await rowsWith(calls)).toEqual(done);
+			// The user resumes the thread in a terminal.
+			fs.appendFileSync(
+				log("o-kept"),
+				JSON.stringify(event("task_started", 5)) + "\n",
+			);
+			table.codex(1, ["o-kept"], 6);
+			await soon(async () => expect(await rowsWith(calls)).toEqual([]));
+		} finally {
+			table.stop();
+		}
+	},
+);
+
+it.skipIf(!sqlite || process.platform === "win32")(
+	"follows an older codex that took over a thread",
+	async () => {
+		db([{ id: "t-over", ...elsewhere, created: 60, lines: working() }]);
+		const table = processTable();
+		try {
+			// The Codex of the user is older. It opens the thread after the first one.
+			const ready = path.join(tmp, "ready");
+			const user = spawn(
+				"sh",
+				[
+					"-c",
+					'while [ ! -e "$1" ]; do sleep 0.05; done; exec 4>>"$2"; : > "$1.open"; sleep 60 & wait',
+					"sh",
+					ready,
+					log("t-over"),
+				],
+				{ stdio: "ignore" },
+			);
+			table.adopt(user, 500);
+			const own = table.codex(table.claude(1, "mine"), ["t-over"], 60);
+			const kept = ["[작업중] Codex · exec 실행 t-over"];
+			await soon(async () => expect(await rowsWith()).toEqual(kept));
+			own.end();
+			expect(await rowsWith()).toEqual(kept);
+			fs.writeFileSync(ready, "");
+			await soon(async () => {
+				expect(fs.existsSync(ready + ".open")).toBe(true);
+			});
+			fs.appendFileSync(
+				log("t-over"),
+				[event("task_complete", 20), event("task_started", 5)]
+					.map((l) => JSON.stringify(l) + "\n")
+					.join(""),
+			);
+			await soon(async () => expect(await rowsWith()).toEqual([]));
+		} finally {
+			table.stop();
+		}
+	},
+);
+
+it.skipIf(!sqlite || process.platform === "win32")(
+	"runs ps only if there are recent threads",
+	async () => {
+		const table = processTable();
+		try {
+			const mark = path.join(tmp, "ran");
+			table.script(`echo x >> '${mark}'`);
+			await codexRecords(claude, path.join(tmp, "missing"), now);
+			db([]);
+			await codexRecords(claude, home, now);
+			expect(fs.existsSync(mark)).toBe(false);
+		} finally {
+			table.stop();
+		}
+		fs.rmSync(path.join(home, "shared db", "state_5.sqlite"));
+		db([{ id: "n-one", ...elsewhere, lines: working() }]);
+		const again = path.join(tmp, "again");
+		vi.stubEnv(
+			"PATH",
+			path.join(tmp, "bin") + path.delimiter + process.env.PATH,
+		);
+		try {
+			table.script(`echo x >> '${again}'`);
+			await codexRecords(claude, home, now);
+			expect(fs.existsSync(again)).toBe(true);
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	},
+);
+
+it.skipIf(!sqlite || process.platform === "win32")(
+	"counts a thread with an unknown process as a rival",
+	async () => {
+		const ended = [event("task_started", 30), event("task_complete", 5)];
+		db([
+			{ id: "v-open", ...elsewhere, created: 30, lines: working() },
+			{ id: "v-done", ...elsewhere, created: 30, lines: ended },
+		]);
+		const table = processTable();
+		try {
+			table.fail();
+			// One call fits both threads, so it cannot decide.
+			expect(await rowsWith([direct(30)])).toEqual([]);
+			expect(await rowsWith([direct(30), direct(30)])).toEqual([
+				"[완료] Codex · exec 실행 v-done",
+			]);
+		} finally {
+			table.stop();
+		}
+	},
+);
+
+it.skipIf(!sqlite || process.platform === "win32")(
+	"does not use a call while the process of a turn is not known",
+	async () => {
+		db([{ id: "f-open", ...elsewhere, created: 30, lines: working() }]);
+		const table = processTable();
+		try {
+			table.fail();
+			expect(await rowsWith([direct(30)])).toEqual([]);
+			// No Codex process has the log open.
+			table.claude(1, "mine");
+			await soon(async () =>
+				expect(await rowsWith([direct(30)])).toEqual([
+					"[작업중] Codex · exec 실행 f-open",
+				]),
+			);
+		} finally {
+			table.stop();
+		}
+	},
+);
+
+it.skipIf(!sqlite || process.platform === "win32")(
+	"shows a resumed thread before its new turn is in the log",
+	async () => {
+		db([
+			{
+				id: "r-again",
+				...elsewhere,
+				source: "cli",
+				created: 9000,
+				lines: [event("task_started", 8100), event("task_complete", 8000)],
+			},
+		]);
+		const table = processTable();
+		try {
+			const run = table.codex(table.claude(1, "mine"), ["r-again"]);
+			const row = "Codex · CLI 세션 -again";
+			await soon(async () =>
+				expect(await rowsWith()).toEqual(["[작업중] " + row]),
+			);
+			const { groups } = codexActivity(
+				await codexRecords(claude, home, now),
+				[root],
+				["mine"],
+				now,
+			);
+			expect(groups[0]!.lines[0]).toMatch(/진행 \(3[01]s\)/);
+			fs.appendFileSync(
+				log("r-again"),
+				[event("task_started", 25), event("task_complete", 3)]
+					.map((l) => JSON.stringify(l) + "\n")
+					.join(""),
+			);
+			run.end();
+			expect(await rowsWith()).toEqual(["[완료] " + row]);
+		} finally {
+			table.stop();
+		}
+	},
+);
+
+it.skipIf(!sqlite)(
+	"does not trust calls when a part of the records is missing",
+	async () => {
+		const project = fs.realpathSync(fs.mkdtempSync(path.join(tmp, "app-")));
+		vi.stubEnv("ORCA_CLI_COMMAND", path.join(tmp, "missing"));
+		vi.stubEnv("CODEX_HOME", home);
+		try {
+			db([
+				{
+					id: "s-done",
+					...elsewhere,
+					created: 60,
+					lines: [event("task_started", 60), event("task_complete", 30)],
+				},
+			]);
+			const none = { live: [], waiting: 0, unknown: 0, total: 0, ended: [] };
+			const shown = async (partial: boolean) => {
+				const usage = {
+					partial,
+					sessionIds: ["mine"],
+					codexCalls: [direct(60)],
+					sessions: none,
+					agents: none,
+					shells: none,
+				} as unknown as ClaudeUsage;
+				const { sub } = await snapshot(
+					project,
+					new Map(),
+					undefined,
+					undefined,
+					async () => usage,
+					claude,
+				);
+				return sub.some((l) => l.includes("s-done"));
+			};
+			expect(await shown(false)).toBe(true);
+			expect(await shown(true)).toBe(false);
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	},
+);

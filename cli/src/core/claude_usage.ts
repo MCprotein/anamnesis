@@ -3,6 +3,7 @@ import path from "node:path";
 import { setImmediate as yieldLoop } from "node:timers/promises";
 import { stripVTControlCharacters } from "node:util";
 import { claudeConfigDir } from "./checkpoint_transcript_locate.js";
+import { type CodexCall, codexExecFolder } from "./monitor_codex_exec.js";
 import { activityTime } from "./monitor_events.js";
 
 const minute = 60000;
@@ -95,6 +96,8 @@ export interface ClaudeUsage {
 	sessions: ClaudeActivity;
 	// Sessions that started in this project. A Codex job names its session.
 	sessionIds: string[];
+	// Shell calls of all sessions that run `codex exec`.
+	codexCalls?: CodexCall[];
 	agents: ClaudeActivity;
 	shells: ClaudeActivity;
 }
@@ -390,6 +393,9 @@ export function claudeUsage(
 			at: number;
 		}
 	>();
+	const codexCalls = new Map<string, CodexCall>();
+	// Calls without a result. There are few, so each line can be checked for them.
+	const codexPending = new Set<string>();
 	// The result of the Agent tool tells which agents run in the background. The
 	// input does not: a foreground agent can have run_in_background too.
 	const background = new Set<string>();
@@ -409,7 +415,26 @@ export function claudeUsage(
 		if (!(ends.get(id)?.end! >= end)) ends.set(id, { end, status });
 	}
 
+	// A call that was refused never ran. A command that ran and failed has its exit
+	// code in the result.
+	function settleCodex(line: Buffer) {
+		const ids = [...codexPending].filter((id) => line.includes(id));
+		if (!ids.length || !line.includes('"tool_result"')) return;
+		const content = object(
+			object(JSON.parse(line.toString("utf8")))?.message,
+		)?.content;
+		if (!Array.isArray(content)) return;
+		for (const b of content) {
+			if (b?.type !== "tool_result" || !ids.includes(b.tool_use_id)) continue;
+			const text = Array.isArray(b.content) ? b.content[0]?.text : b.content;
+			codexPending.delete(b.tool_use_id);
+			if (b.is_error !== true || /^\s*Exit code \d/.test(String(text)))
+				codexCalls.get(b.tool_use_id)!.ran = true;
+			else codexCalls.delete(b.tool_use_id);
+		}
+	}
 	function consume(source: Source, c: Cursor, line: Buffer, since: number) {
+		if (codexPending.size) settleCodex(line);
 		const usage = line.includes('"usage"') && line.includes('"assistant"');
 		if (
 			!usage &&
@@ -445,7 +470,21 @@ export function claudeUsage(
 						Number.isFinite(at) &&
 						(!block.name ||
 							["Bash", "Monitor", "TaskStop"].includes(block.name))
-					)
+					) {
+						const folder = codexExecFolder(input?.command, cwd);
+						if (folder) {
+							// A fork copies the call, so it can have more than one session.
+							const old = codexCalls.get(block.id);
+							codexCalls.set(block.id, {
+								sessions: [
+									...new Set([...(old?.sessions ?? []), source.session]),
+								],
+								at,
+								folder,
+								ran: old?.ran ?? false,
+							});
+							if (!old?.ran) codexPending.add(block.id);
+						}
 						calls.set(block.id, {
 							label:
 								clean(input?.description, 120) ||
@@ -456,6 +495,7 @@ export function claudeUsage(
 								block.name === "TaskStop" ? clean(input?.task_id, 200) : "",
 							at,
 						});
+					}
 				}
 			const u = object(m?.usage);
 			if (!u || typeof m?.id !== "string" || !(at > since)) return;
@@ -1065,6 +1105,11 @@ export function claudeUsage(
 			}
 		for (const [id, call] of calls)
 			if (call.at <= now - sessionWindow) calls.delete(id);
+		for (const [id, call] of codexCalls)
+			if (call.at <= now - sessionWindow) {
+				codexCalls.delete(id);
+				codexPending.delete(id);
+			}
 		for (const [id, { end: at }] of ends)
 			if (at <= now - sessionWindow) ends.delete(id);
 		for (let i = stops.length; i--; )
@@ -1099,6 +1144,7 @@ export function claudeUsage(
 			fifteen: sum(15),
 			sixty: sum(60),
 			sessionIds,
+			codexCalls: [...codexCalls.values()],
 			sessions: activity(sessionRows.filter(recent), now, commands),
 			agents: activity(
 				team.filter((r) => inside(r.cwd) && recent(r)),

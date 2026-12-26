@@ -308,7 +308,14 @@ export async function snapshot(
 		orcaRows(roots, ["orchestration", "worker-list"], "workers"),
 		orcaRows(roots, ["terminal", "list"], "terminals"),
 	]);
-	const codex = codexActivity(records, roots, claude?.sessionIds);
+	const codex = codexActivity(
+		records,
+		roots,
+		claude?.sessionIds,
+		Date.now(),
+		// With a part of the records missing, a call can look like the only one.
+		claude?.partial ? [] : claude?.codexCalls,
+	);
 	const events = roots
 		.flatMap((p) => observations(p))
 		.filter(
