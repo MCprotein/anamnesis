@@ -24,6 +24,8 @@ it("finds the folder of a direct codex exec call", () => {
 		["timeout 60 codex exec x", "/work/app"],
 		['codex exec -C /work/x "$(cat in.md)"', "/work/x"],
 		["codex exec -C /work/x - <<'EOF'\ncd /b\nEOF", "/work/x"],
+		["codex exec x # not -C /b", "/work/app"],
+		["codex exec x -C /work/x # not -C /b", "/work/x"],
 		// Words of the prompt are not options or commands.
 		["codex exec 'use git -C /elsewhere log'", "/work/app"],
 		["codex exec 'cd /b && codex exec -C /c'", "/work/app"],
@@ -127,6 +129,7 @@ it("links a thread to a call only without a doubt", () => {
 	expect(run([thread("a")], [], [["a", "mine"]])).toEqual(["a"]);
 	// Its process is not from Claude Code.
 	expect(run([thread("a")], [call("mine")], [["a", ""]])).toEqual([]);
+	expect(run(two, [call("mine")], [["b", ""]])).toEqual([]);
 });
 
 it("keeps the folder of a codex exec call but not its command", async () => {

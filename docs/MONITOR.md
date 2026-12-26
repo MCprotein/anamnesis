@@ -178,7 +178,8 @@ if one of them is clear, because a missing row is better than a wrong one.
    Codex process holds open names the thread (`lsof` on macOS, `/proc` on Linux).
    A running monitor keeps this link after the end, also if the parents end
    first. If the process has no such parent, or holds the logs of several
-   threads, the thread is not linked, and the second way is not used.
+   threads, the thread is not linked, and the second way is not used. Only
+   `rollout-*.jsonl` files count as logs, not the output of `codex exec --json`.
 2. **If no process was seen**, for example with `--once` after the end. A shell
    call in a Claude Code transcript must fit, and no call of another project and
    no other thread may fit too. The call must have a result and must not be
@@ -196,8 +197,11 @@ with `nohup`, looks like one that you started yourself, so it has no row.
 
 The monitor reads process names, not arguments or environment variables. It
 keeps the folder of such a command in memory, not the command. `ps` runs on each
-refresh. `lsof` runs only for a new process or a new turn. Each has a limit of
-one second. If one fails, the other rows stay and the next refresh tries again.
+refresh if Codex has threads of the last six hours. `lsof` runs only for a new
+process, a new turn or a thread that an older process took over. Each has a
+limit of one second. If one fails, the other rows stay and the next refresh
+tries again. Until then, a thread whose process is not known can still belong to
+a call, so it can also keep another thread from its row.
 
 An ended Claude Code session belongs to the folder in the session registry, or
 else to the folder where its transcript is, not to the last folder it used.

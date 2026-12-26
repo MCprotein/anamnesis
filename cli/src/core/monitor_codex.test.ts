@@ -40,6 +40,7 @@ const call = (seconds: number, name = "exec") => ({
 	type: "response_item",
 	payload: { type: "function_call", call_id: "c", name, arguments: "SECRET" },
 });
+const log = (id: string) => path.join(home, `rollout-${id}.jsonl`);
 type Seed = {
 	id: string;
 	cwd?: string;
@@ -59,7 +60,7 @@ function db(threads: Seed[]) {
  CREATE TABLE thread_spawn_edges(parent_thread_id,child_thread_id,status);`,
 	];
 	for (const t of threads) {
-		const file = path.join(home, t.id + ".jsonl");
+		const file = log(t.id);
 		const seen = t.seen ?? 0;
 		if (t.lines) {
 			fs.writeFileSync(
@@ -744,7 +745,8 @@ function processTable() {
 		},
 		codex: (parent: number, ids: string[], seconds = 30) => {
 			const files = ids.map((id) =>
-				fs.openSync(path.join(home, id + ".jsonl"), "a"),
+				// A path is another open file, for example the output of `--json`.
+				fs.openSync(path.isAbsolute(id) ? id : log(id), "a"),
 			);
 			const child = spawn("sleep", ["60"], { stdio: ["ignore", ...files] });
 			for (const fd of files) fs.closeSync(fd);
@@ -760,6 +762,12 @@ function processTable() {
 					add(shell, parent, seconds, "/bin/zsh");
 				},
 			};
+		},
+		script,
+		// A Codex of the user that already runs.
+		adopt: (child: ReturnType<typeof spawn>, seconds: number) => {
+			children.push(child);
+			add(child.pid!, 1, seconds, "codex");
 		},
 		stop: () => {
 			for (const child of children) child.kill();
@@ -827,7 +835,8 @@ it.skipIf(!sqlite || process.platform === "win32")(
 			// Without the process table the other rows stay.
 			table.fail();
 			expect(await rowsWith(calls)).toEqual([...known].sort());
-			table.codex(mine, ["p-mine", "p-kid"]);
+			const output = path.join(tmp, "events.jsonl");
+			table.codex(mine, [output, "p-mine", "p-kid"]);
 			const linked = [
 				...known,
 				"[작업중] Codex · exec 실행 p-mine",
@@ -864,18 +873,113 @@ it.skipIf(!sqlite || process.platform === "win32")(
 			expect(await rowsWith(calls)).toEqual(kept);
 			own.end();
 			fs.appendFileSync(
-				path.join(home, "o-kept.jsonl"),
+				log("o-kept"),
 				JSON.stringify(event("task_complete", 20)) + "\n",
 			);
 			const done = ["[완료] Codex · exec 실행 o-kept"];
 			expect(await rowsWith(calls)).toEqual(done);
 			// The user resumes the thread in a terminal.
 			fs.appendFileSync(
-				path.join(home, "o-kept.jsonl"),
+				log("o-kept"),
 				JSON.stringify(event("task_started", 5)) + "\n",
 			);
 			table.codex(1, ["o-kept"], 6);
 			await soon(async () => expect(await rowsWith(calls)).toEqual([]));
+		} finally {
+			table.stop();
+		}
+	},
+);
+
+it.skipIf(!sqlite || process.platform === "win32")(
+	"follows an older codex that took over a thread",
+	async () => {
+		db([{ id: "t-over", ...elsewhere, created: 60, lines: working() }]);
+		const table = processTable();
+		try {
+			// The Codex of the user is older. It opens the thread after the first one.
+			const ready = path.join(tmp, "ready");
+			const user = spawn(
+				"sh",
+				[
+					"-c",
+					'while [ ! -e "$1" ]; do sleep 0.05; done; exec 4>>"$2"; : > "$1.open"; sleep 60 & wait',
+					"sh",
+					ready,
+					log("t-over"),
+				],
+				{ stdio: "ignore" },
+			);
+			table.adopt(user, 500);
+			const own = table.codex(table.claude(1, "mine"), ["t-over"], 60);
+			const kept = ["[작업중] Codex · exec 실행 t-over"];
+			await soon(async () => expect(await rowsWith()).toEqual(kept));
+			own.end();
+			expect(await rowsWith()).toEqual(kept);
+			fs.writeFileSync(ready, "");
+			await soon(async () => {
+				expect(fs.existsSync(ready + ".open")).toBe(true);
+			});
+			fs.appendFileSync(
+				log("t-over"),
+				[event("task_complete", 20), event("task_started", 5)]
+					.map((l) => JSON.stringify(l) + "\n")
+					.join(""),
+			);
+			await soon(async () => expect(await rowsWith()).toEqual([]));
+		} finally {
+			table.stop();
+		}
+	},
+);
+
+it.skipIf(!sqlite || process.platform === "win32")(
+	"runs ps only if there are recent threads",
+	async () => {
+		const table = processTable();
+		try {
+			const mark = path.join(tmp, "ran");
+			table.script(`echo x >> '${mark}'`);
+			await codexRecords(claude, path.join(tmp, "missing"), now);
+			db([]);
+			await codexRecords(claude, home, now);
+			expect(fs.existsSync(mark)).toBe(false);
+		} finally {
+			table.stop();
+		}
+		fs.rmSync(path.join(home, "shared db", "state_5.sqlite"));
+		db([{ id: "n-one", ...elsewhere, lines: working() }]);
+		const again = path.join(tmp, "again");
+		vi.stubEnv(
+			"PATH",
+			path.join(tmp, "bin") + path.delimiter + process.env.PATH,
+		);
+		try {
+			table.script(`echo x >> '${again}'`);
+			await codexRecords(claude, home, now);
+			expect(fs.existsSync(again)).toBe(true);
+		} finally {
+			vi.unstubAllEnvs();
+		}
+	},
+);
+
+it.skipIf(!sqlite || process.platform === "win32")(
+	"counts a thread with an unknown process as a rival",
+	async () => {
+		const ended = [event("task_started", 30), event("task_complete", 5)];
+		db([
+			{ id: "v-open", ...elsewhere, created: 30, lines: working() },
+			{ id: "v-done", ...elsewhere, created: 30, lines: ended },
+		]);
+		const table = processTable();
+		try {
+			table.fail();
+			// One call fits both threads, so it cannot decide.
+			expect(await rowsWith([direct(30)])).toEqual([]);
+			expect(await rowsWith([direct(30), direct(30)])).toEqual([
+				"[완료] Codex · exec 실행 v-done",
+			]);
 		} finally {
 			table.stop();
 		}
@@ -930,7 +1034,7 @@ it.skipIf(!sqlite || process.platform === "win32")(
 			);
 			expect(groups[0]!.lines[0]).toMatch(/진행 \(3[01]s\)/);
 			fs.appendFileSync(
-				path.join(home, "r-again.jsonl"),
+				log("r-again"),
 				[event("task_started", 25), event("task_complete", 3)]
 					.map((l) => JSON.stringify(l) + "\n")
 					.join(""),

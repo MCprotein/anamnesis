@@ -54,19 +54,22 @@ call has a limit of one second. After that limit, a quiet job is shown as
 
 ## Check of `codex exec` in another folder
 
-Measured on 2026-12-27 02:07 KST on the same machine (macOS), with the change
+Measured on 2026-12-27 02:15 KST on the same machine (macOS), with the change
 that finds the Claude Code session of a `codex exec`, based on 1.40.3. The load
-average was 7.8. The running `codex exec` was real, but it used an empty
+average was 7.6. The running `codex exec` was real, but it used an empty
 `CODEX_HOME` and a local server that never answers, so no model was called.
 Times are in ms, from one process with 20 later refreshes for each case.
 
 | Case | First | Later p50 / max |
 | --- | ---: | ---: |
-| Real data, 6 `exec` threads, none running | 124.8 | 46.7 / 54.2 |
-| 2 `exec` threads, 1 running and linked | 46.0 | 47.0 / 56.6 |
+| Real data, 6 `exec` threads, none running | 164.3 | 55.0 / 60.3 |
+| 1 `exec` thread, running and linked | 57.8 | 53.9 / 73.1 |
+| No Codex database | 7.1 | 6.4 / 7.2 |
 
-A later refresh takes about 40 ms more than before, because `ps` now lists all
-processes each time. An earlier version ran `ps` only for a new turn and took
+A later refresh takes almost 50 ms more than before, because `ps` now lists all
+processes each time. It starts after the database is read, so that it does not
+run without recent threads. When both ran at the same time (02:07 KST), the p50
+was 46.7 and 47.0 ms. An earlier version ran `ps` only for a new turn and took
 7.3 ms (p50). It was replaced, because it could not see that a new process
 resumed an old thread. The wait does not block the screen, and the interval
 stays five seconds. Linux and a busy machine were not measured. The script was

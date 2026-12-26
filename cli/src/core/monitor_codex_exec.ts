@@ -35,6 +35,8 @@ function nextWord(command: string, from: number): Word | undefined {
 		if (/[ \t]/.test(command[i] ?? "")) i++;
 		else if (command.startsWith("\\\n", i)) i += 2;
 		else break;
+	// The rest of the line is a comment.
+	if (command[i] === "#") return undefined;
 	const start = i;
 	let text = "";
 	let known = true;
@@ -131,7 +133,7 @@ export function codexExecFolder(
 	if (!runs) return undefined;
 	// The words after a redirect or a substitution are not read.
 	const rest = command.slice(end);
-	if (!folder && !/^\s*(?:$|[;&|\n])/.test(rest) && /-C|--cd/.test(rest))
+	if (!folder && !/^\s*(?:$|[;&|\n#])/.test(rest) && /-C|--cd/.test(rest))
 		return undefined;
 	return path.isAbsolute(dir) ? (folder ?? dir) : undefined;
 }
@@ -163,7 +165,8 @@ export function execThreads(
 	for (const dir of folders.keys()) folders.set(dir, real(dir));
 	for (const t of threads) {
 		const link = links.get(t.id);
-		if (link) {
+		// Without a session, the thread can still be the one of a call.
+		if (link?.session) {
 			if (!mine.has(link.session)) continue;
 			result.add(t.id);
 		}
@@ -181,6 +184,7 @@ export function execThreads(
 		// More threads than calls means that something else started one of them.
 		const rivals = new Set(own.flatMap((c) => near.get(c)!));
 		if (
+			!links.has(id) &&
 			rivals.size <= own.filter((c) => c.ran).length &&
 			own.every((c) => c.sessions.every((s) => mine.has(s)))
 		)
@@ -194,7 +198,7 @@ type Process = {
 	start: number;
 	name: string;
 };
-export async function processes() {
+async function processes() {
 	const { stdout } = await exec(
 		"ps",
 		// The arguments of a process can hold a prompt, so read only its name.
@@ -238,8 +242,10 @@ function sessionOf(homes: string[], pid: number, start: number) {
 async function openLogs(pids: number[]) {
 	const logs = new Map<number, string[]>();
 	const add = (pid: number, file: string) => {
-		if (file.endsWith(".jsonl") && !/\/(?:history|session_index)\./.test(file))
-			logs.set(pid, [...(logs.get(pid) ?? []), path.basename(file)]);
+		// The output of `codex exec --json` can also be a .jsonl file.
+		const name = path.basename(file);
+		if (/^rollout-.+\.jsonl$/.test(name))
+			logs.set(pid, [...(logs.get(pid) ?? []), name]);
 	};
 	if (process.platform === "linux") {
 		for (const pid of pids)
@@ -285,17 +291,18 @@ const links = new Map<string, ExecLink>();
 const checked = new Map<string, string>();
 // Finds the Claude Code session above each running Codex, and the threads from
 // the logs that it holds open. `ps` runs each time, but `lsof` only for a new
-// process or a new open turn, whose start is the key of a thread.
+// process, a new open turn, whose start is the key of a thread, or a thread that
+// goes back to an older process.
 export async function execLinks(
 	homes: string[],
 	threads: (ExecThread & { key?: string; sub?: boolean })[],
 	now: number,
-	table: Promise<Map<number, Process>> = processes(),
 ) {
 	const known = new Set(threads.map((t) => t.id));
 	for (const map of [links, checked])
 		for (const id of map.keys()) if (!known.has(id)) map.delete(id);
 	const roots = threads.filter((t) => !t.sub);
+	if (!roots.length) return new Map<string, ExecLink>();
 	const subs = new Set(
 		threads.filter((t) => t.sub).map((t) => path.basename(t.rollout)),
 	);
@@ -304,7 +311,7 @@ export async function execLinks(
 			.filter((p) => p.files?.includes(path.basename(t.rollout)))
 			.sort((a, b) => b.start - a.start)[0];
 	try {
-		const all = await table;
+		const all = await processes();
 		const seen = new Set<string>();
 		for (const [pid, p] of all) {
 			if (!/^codex(?:-(?:x86|aarch|arm).*)?$/.test(p.name)) continue;
@@ -325,7 +332,11 @@ export async function execLinks(
 		const open = roots.filter(
 			(t) => t.key !== undefined && checked.get(t.id) !== t.key,
 		);
-		const every = open.some((t) => !holder(t));
+		// The list of an older process can be from before the end of the last one.
+		const older = roots.some(
+			(t) => (holder(t)?.start ?? Infinity) < (links.get(t.id)?.start ?? 0),
+		);
+		const every = older || open.some((t) => !holder(t));
 		const look = [...running.values()].filter(
 			(p) => every || !p.files || (!p.files.length && now - p.start < slack),
 		);
@@ -340,8 +351,7 @@ export async function execLinks(
 		for (const t of roots) {
 			const p = holder(t);
 			const old = links.get(t.id);
-			// An older process can have closed the log after it was read.
-			if (!p || p.start < (old?.start ?? 0)) {
+			if (!p) {
 				if (old) links.set(t.id, { ...old, running: false });
 				continue;
 			}

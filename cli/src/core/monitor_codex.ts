@@ -9,7 +9,6 @@ import {
 	type ExecLink,
 	execLinks,
 	execThreads,
-	processes,
 } from "./monitor_codex_exec.js";
 import { activityTime, agentId } from "./monitor_events.js";
 
@@ -312,16 +311,13 @@ export async function codexRecords(
 	const homes = claudeHome ? claudeHomes(claudeHome) : [];
 	const found = readJobs(homes, now);
 	const ids = found.flatMap((j) => j.thread ?? []);
-	const table = homes.length ? processes() : undefined;
-	// A failure is handled later.
-	table?.catch(() => {});
 	const [jobs, threads] = await Promise.all([
 		checkProcesses(found),
 		readThreads(home, ids).catch(() => undefined),
 	]);
 	const helper = (t: Thread) => !!t.parent || t.source.startsWith('{"subagent');
 	const links =
-		table && threads
+		homes.length && threads
 			? await execLinks(
 					homes,
 					threads.map((t) => {
@@ -332,7 +328,6 @@ export async function codexRecords(
 						return { ...t, key: turn?.open === false ? undefined : key };
 					}),
 					now,
-					table,
 				)
 			: new Map<string, ExecLink>();
 	// The record of a plugin job already names its session.
