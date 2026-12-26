@@ -12,6 +12,13 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+### Fixed
+
+- `anamnesis monitor` shows a `codex exec` that a Claude Code session of the project runs in another folder. `폴더` names that folder. Before, only the jobs of the Codex plugin had a row in this case.
+  - While Codex runs, the monitor finds the Claude Code session among its parent processes and the thread from the log that it holds open. It keeps this link in memory after the end.
+  - Without such a link, for example with `--once` after the end, the monitor uses the shell calls in the Claude Code transcripts. A call must run `codex exec` directly in the same folder, at most ten seconds before the thread started. If another session or another thread also fits, the thread has no row.
+  - The monitor does not read process arguments or environment variables. It keeps only the folders of a command, in memory. If `ps` or `lsof` fails, the other rows stay.
+
 ## [1.40.3] — 2026-12-24
 
 ### Changed

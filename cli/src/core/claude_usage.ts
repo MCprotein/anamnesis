@@ -3,6 +3,7 @@ import path from "node:path";
 import { setImmediate as yieldLoop } from "node:timers/promises";
 import { stripVTControlCharacters } from "node:util";
 import { claudeConfigDir } from "./checkpoint_transcript_locate.js";
+import { type CodexCall, codexExecFolders } from "./monitor_codex_exec.js";
 import { activityTime } from "./monitor_events.js";
 
 const minute = 60000;
@@ -95,6 +96,8 @@ export interface ClaudeUsage {
 	sessions: ClaudeActivity;
 	// Sessions that started in this project. A Codex job names its session.
 	sessionIds: string[];
+	// Shell calls of all sessions that run `codex exec`.
+	codexCalls?: CodexCall[];
 	agents: ClaudeActivity;
 	shells: ClaudeActivity;
 }
@@ -390,6 +393,7 @@ export function claudeUsage(
 			at: number;
 		}
 	>();
+	const codexCalls = new Map<string, CodexCall>();
 	// The result of the Agent tool tells which agents run in the background. The
 	// input does not: a foreground agent can have run_in_background too.
 	const background = new Set<string>();
@@ -445,7 +449,19 @@ export function claudeUsage(
 						Number.isFinite(at) &&
 						(!block.name ||
 							["Bash", "Monitor", "TaskStop"].includes(block.name))
-					)
+					) {
+						const folders = codexExecFolders(input?.command, cwd);
+						if (folders.length) {
+							// A fork copies the call, so it can have more than one session.
+							const old = codexCalls.get(block.id);
+							codexCalls.set(block.id, {
+								sessions: [
+									...new Set([...(old?.sessions ?? []), source.session]),
+								],
+								at,
+								folders,
+							});
+						}
 						calls.set(block.id, {
 							label:
 								clean(input?.description, 120) ||
@@ -456,6 +472,7 @@ export function claudeUsage(
 								block.name === "TaskStop" ? clean(input?.task_id, 200) : "",
 							at,
 						});
+					}
 				}
 			const u = object(m?.usage);
 			if (!u || typeof m?.id !== "string" || !(at > since)) return;
@@ -1065,6 +1082,8 @@ export function claudeUsage(
 			}
 		for (const [id, call] of calls)
 			if (call.at <= now - sessionWindow) calls.delete(id);
+		for (const [id, call] of codexCalls)
+			if (call.at <= now - sessionWindow) codexCalls.delete(id);
 		for (const [id, { end: at }] of ends)
 			if (at <= now - sessionWindow) ends.delete(id);
 		for (let i = stops.length; i--; )
@@ -1099,6 +1118,7 @@ export function claudeUsage(
 			fifteen: sum(15),
 			sixty: sum(60),
 			sessionIds,
+			codexCalls: [...codexCalls.values()],
 			sessions: activity(sessionRows.filter(recent), now, commands),
 			agents: activity(
 				team.filter((r) => inside(r.cwd) && recent(r)),

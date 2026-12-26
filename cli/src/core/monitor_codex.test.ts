@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -49,6 +49,8 @@ type Seed = {
 	name?: string;
 	// Seconds since the last write.
 	seen?: number;
+	// Seconds since the start.
+	created?: number;
 	lines?: object[];
 };
 function db(threads: Seed[]) {
@@ -69,7 +71,7 @@ function db(threads: Seed[]) {
 		const at = Math.floor(now / 1000);
 		const source = t.source ?? (t.parent ? '{"subagent":{}}' : "cli");
 		sql.push(
-			`INSERT INTO threads VALUES ('${t.id}','${file}',${at - 600},${at - seen},'${source}','${t.cwd ?? root}','SECRET','SECRET','SECRET',NULL,'gpt-6.3-astra','low',${t.name ? `'/root/${t.name}'` : "NULL"},'${t.originator ?? "codex-tui"}');`,
+			`INSERT INTO threads VALUES ('${t.id}','${file}',${at - (t.created ?? 600)},${at - seen},'${source}','${t.cwd ?? root}','SECRET','SECRET','SECRET',NULL,'gpt-6.3-astra','low',${t.name ? `'/root/${t.name}'` : "NULL"},'${t.originator ?? "codex-tui"}');`,
 		);
 		if (t.parent)
 			sql.push(
@@ -701,3 +703,113 @@ it.skipIf(!sqlite)("hides a hook start with a recorded end", async () => {
 		vi.unstubAllEnvs();
 	}
 });
+
+it.skipIf(!sqlite || process.platform === "win32")(
+	"shows codex exec of a project session in another folder",
+	async () => {
+		const other = { cwd: "/work/other", source: "exec" };
+		const open = [event("task_started", 30)];
+		const ids = ["x-mine", "x-far", "x-user", "x-old", "x-job"];
+		db([
+			...ids.map((id) => ({ id, ...other, created: 30, lines: open })),
+			// It ended before the monitor started, and a call names it.
+			{
+				id: "x-done",
+				...other,
+				created: 300,
+				lines: [event("task_started", 300), event("task_complete", 100)],
+			},
+		]);
+		job("task-exec00", { threadId: "x-job", pid: process.pid });
+		const at = (seconds: number) =>
+			new Date(now - seconds * 1000).toString().split(" GMT")[0]!;
+		const registry = path.join(claude, "sessions");
+		fs.mkdirSync(registry);
+		const session = (pid: number, sessionId: string, started: number) =>
+			fs.writeFileSync(
+				path.join(registry, pid + ".json"),
+				JSON.stringify({ pid, sessionId, startedAt: now - started * 1000 }),
+			);
+		const base = 2 ** 29;
+		session(base + 1, "mine", 900);
+		session(base + 2, "far", 900);
+		// Its process ID now belongs to a later process.
+		session(base + 3, "mine", 9000);
+		const parents: Record<string, number> = {
+			"x-mine": base + 1,
+			"x-far": base + 2,
+			"x-user": 1,
+			"x-old": base + 3,
+			"x-job": base + 1,
+		};
+		// These processes hold the logs open, as a running Codex does.
+		const held = ids.map((id) => {
+			const fd = fs.openSync(path.join(home, id + ".jsonl"), "a");
+			const child = spawn("sleep", ["60"], {
+				stdio: ["ignore", fd, "ignore"],
+			});
+			fs.closeSync(fd);
+			return { id, child };
+		});
+		const date = (seconds: number) => {
+			const [day, month, n, year, clock] = at(seconds).split(" ");
+			return [day, month, String(Number(n)).padStart(2), clock, year].join(" ");
+		};
+		const table = [
+			...[1, 2, 3].map((n) => `${base + n} 1 ${date(900)} claude`),
+			...held.flatMap(({ id, child }, n) => [
+				`${base + 10 + n} ${parents[id]} ${date(30)} /bin/zsh`,
+				`${child.pid} ${base + 10 + n} ${date(30)} /opt/my tools/codex`,
+			]),
+		];
+		const bin = path.join(tmp, "bin");
+		fs.mkdirSync(bin);
+		fs.writeFileSync(path.join(bin, "table"), table.join("\n") + "\n");
+		const ps = (body: string) =>
+			fs.writeFileSync(path.join(bin, "ps"), "#!/bin/sh\n" + body + "\n", {
+				mode: 0o755,
+			});
+		const calls = [
+			{ sessions: ["mine"], at: now - 300000, folders: ["/work/other"] },
+		];
+		const rows = async () =>
+			names(
+				codexActivity(
+					await codexRecords(claude, home, now),
+					[root],
+					["mine"],
+					now,
+					calls,
+				).groups,
+			).sort();
+		const known = [
+			"[완료] Codex · exec 실행 x-done",
+			"[작업중] Codex · 플러그인 작업 exec00",
+		].sort();
+		const linked = [...known, "[작업중] Codex · exec 실행 x-mine"].sort();
+		vi.stubEnv("PATH", bin + path.delimiter + process.env.PATH);
+		try {
+			// Without the process table the other rows stay.
+			ps("exit 1");
+			expect(await rows()).toEqual(known);
+			ps(`cat '${path.join(bin, "table")}'`);
+			await vi.waitFor(async () => expect(await rows()).toEqual(linked), {
+				timeout: 20000,
+				interval: 50,
+			});
+			// The link stays after the end, when the parents are gone.
+			for (const { child } of held) child.kill();
+			ps("exit 1");
+			fs.appendFileSync(
+				path.join(home, "x-mine.jsonl"),
+				JSON.stringify(event("task_complete", 1)) + "\n",
+			);
+			expect(await rows()).toEqual(
+				[...known, "[완료] Codex · exec 실행 x-mine"].sort(),
+			);
+		} finally {
+			for (const { child } of held) child.kill();
+			vi.unstubAllEnvs();
+		}
+	},
+);

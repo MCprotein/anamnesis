@@ -158,7 +158,7 @@ Orca and hook rows are not in these counts.
 | --- | --- |
 | `Claude · 본 세션` | A main Claude Code session of this project, with the start of its session ID. |
 | `Claude · <name>` | A Claude Code subagent or teammate. |
-| `Codex · CLI 세션`, `exec 실행`, `앱 세션` | A Codex thread that was started directly in this project or its worktrees. |
+| `Codex · CLI 세션`, `exec 실행`, `앱 세션` | A Codex thread that was started directly in this project or its worktrees. `exec 실행` can also run in another folder, if a Claude Code session of this project started it. |
 | `Codex · 플러그인 작업`, `플러그인 리뷰` | A job that Claude Code gave to its Codex plugin. |
 | `└ ... Codex · <name>` | A Codex subagent, below the thread that started it. |
 
@@ -169,6 +169,30 @@ is counted once. A job record that did not change for six hours is not read.
 At its start, a job does not know its thread yet. If the thread is in this
 project, both have a row until the plugin records the thread ID, because no
 other record links them for certain.
+`codex exec` keeps no record of the Claude Code session that started it. The
+monitor finds the session in two ways, and shows a thread in another folder only
+if one of them is clear:
+
+1. **While it runs.** `ps` gives the parent processes of Codex. The nearest
+   parent in the Claude Code session registry is the session. The log that this
+   Codex process holds open names the thread (`lsof` on macOS, `/proc` on Linux).
+   A running monitor keeps this link after the end.
+2. **Without a process link**, for example with `--once` after the end. A shell
+   call in a Claude Code transcript must run `codex exec` directly, in the folder
+   of the thread, at most ten seconds before the thread started. If a call of
+   another project also fits, or more threads than calls fit, the thread has no
+   row.
+
+So a `codex exec` inside a script has a row only if a monitor was open while it
+ran, or if you use `--once` during the run. The same is true if the folder is a
+shell variable, or if the command waited more than ten seconds, for example for
+a permission. A process that left its parents, for example with `nohup`, has only
+the second way. The monitor reads process names, not arguments or environment
+variables. It keeps the folders of these commands in memory, not the commands.
+`ps` and `lsof` have a limit of one second each. They run only for a thread that
+was not checked yet. If they fail, the other rows stay and the next refresh
+tries again.
+
 An ended Claude Code session belongs to the folder in the session registry, or
 else to the folder where its transcript is, not to the last folder it used.
 The reverse is not supported: no record was found that links a Codex thread to
@@ -198,7 +222,8 @@ events and tool names. Titles, prompts, commands and results are not shown.
 Ended rows leave the list after an hour. An unknown row also leaves after an
 hour, or after six hours if a tool call has no result. If the
 database cannot be read, the panel says `Codex 기록 조회 불가`.
-`--no-claude-usage` also turns off the plugin jobs.
+`--no-claude-usage` also turns off the plugin jobs and the `codex exec` rows of
+other folders.
 
 Codex does not record its process ID. If a directly started Codex stops
 without a last event, its row can stay `작업중` for 90 seconds, or

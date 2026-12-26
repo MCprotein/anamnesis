@@ -52,6 +52,24 @@ The `ps` call stays as it is. The refresh interval is five seconds, and the
 call has a limit of one second. After that limit, a quiet job is shown as
 `작업중 추정`.
 
+## Check of `codex exec` in another folder
+
+Measured on 2026-12-27 01:57 KST on the same machine (macOS), with the change
+that finds the Claude Code session of a `codex exec`, based on 1.40.3. The load
+average was 7.6. The running `codex exec` was real, but it used an empty
+`CODEX_HOME` and a local server that never answers, so no model was called.
+Times are in ms, from one process with 20 later refreshes for each case.
+
+| Case | First | Later p50 / max |
+| --- | ---: | ---: |
+| Real data, 6 `exec` threads, none running | 20.9 | 7.8 / 11.4 |
+| 3 `exec` threads, 1 running and linked | 107.0 | 7.1 / 8.6 |
+| The check alone, with `ps` and `lsof` | | 93.6 / 102.8 |
+
+The check runs once for each thread. For a thread that is still not linked, it
+repeats in the first minute. Later refreshes keep their speed. Linux and a busy
+machine were not measured. The script was temporary and is not in this folder.
+
 ## Earlier attempts
 
 Four refreshes of an earlier version on real data took 149 to 243 ms to read,

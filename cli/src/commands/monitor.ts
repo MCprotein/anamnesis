@@ -308,7 +308,13 @@ export async function snapshot(
 		orcaRows(roots, ["orchestration", "worker-list"], "workers"),
 		orcaRows(roots, ["terminal", "list"], "terminals"),
 	]);
-	const codex = codexActivity(records, roots, claude?.sessionIds);
+	const codex = codexActivity(
+		records,
+		roots,
+		claude?.sessionIds,
+		Date.now(),
+		claude?.codexCalls,
+	);
 	const events = roots
 		.flatMap((p) => observations(p))
 		.filter(
