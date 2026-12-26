@@ -54,27 +54,29 @@ call has a limit of one second. After that limit, a quiet job is shown as
 
 ## Check of `codex exec` in another folder
 
-Measured on 2026-12-27 02:01 KST on the same machine (macOS), with the change
+Measured on 2026-12-27 02:07 KST on the same machine (macOS), with the change
 that finds the Claude Code session of a `codex exec`, based on 1.40.3. The load
-average was 11.3. The running `codex exec` was real, but it used an empty
+average was 7.8. The running `codex exec` was real, but it used an empty
 `CODEX_HOME` and a local server that never answers, so no model was called.
 Times are in ms, from one process with 20 later refreshes for each case.
 
 | Case | First | Later p50 / max |
 | --- | ---: | ---: |
-| Real data, 6 `exec` threads, none running | 16.1 | 7.3 / 10.5 |
-| 4 `exec` threads, 1 running and linked | 133.9 | 6.3 / 8.5 |
-| The check alone, with `ps` and `lsof` | | 120.0 / 139.1 |
+| Real data, 6 `exec` threads, none running | 124.8 | 46.7 / 54.2 |
+| 2 `exec` threads, 1 running and linked | 46.0 | 47.0 / 56.6 |
 
-The check runs once for each open turn. For a new thread without a turn in its
-log, it repeats in the first minute. Later refreshes keep their speed. An
-earlier version repeated the check for a minute after the start of each turn. It
-took 46.3 ms (p50) for real data at a load average of 12.6, so this was removed.
+A later refresh takes about 40 ms more than before, because `ps` now lists all
+processes each time. An earlier version ran `ps` only for a new turn and took
+7.3 ms (p50). It was replaced, because it could not see that a new process
+resumed an old thread. The wait does not block the screen, and the interval
+stays five seconds. Linux and a busy machine were not measured. The script was
+temporary and is not in this folder.
 
 A separate run compared the shell calls in the transcripts with the 33 `exec`
-threads of the last five days on this machine. 25 matched one session, none
-matched two, and 8 had no clear call and so no link. Linux and a busy
-machine were not measured. The script was temporary and is not in this folder.
+threads of the last five days on this machine. 8 matched one session and none
+matched two. An earlier version accepted more forms of commands and matched 25,
+but it also took text such as a commit message for a call. The other threads
+need a monitor that is open while they run.
 
 ## Earlier attempts
 

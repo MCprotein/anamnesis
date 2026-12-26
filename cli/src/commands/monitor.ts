@@ -313,7 +313,8 @@ export async function snapshot(
 		roots,
 		claude?.sessionIds,
 		Date.now(),
-		claude?.codexCalls,
+		// With a part of the records missing, a call can look like the only one.
+		claude?.partial ? [] : claude?.codexCalls,
 	);
 	const events = roots
 		.flatMap((p) => observations(p))

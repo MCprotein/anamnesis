@@ -170,29 +170,34 @@ At its start, a job does not know its thread yet. If the thread is in this
 project, both have a row until the plugin records the thread ID, because no
 other record links them for certain.
 `codex exec` keeps no record of the Claude Code session that started it. The
-monitor finds the session in two ways, and shows a thread in another folder only
-if one of them is clear:
+monitor finds the session in two ways. A thread in another folder has a row only
+if one of them is clear, because a missing row is better than a wrong one.
 
 1. **While it runs.** `ps` gives the parent processes of Codex. The nearest
    parent in the Claude Code session registry is the session. The log that this
    Codex process holds open names the thread (`lsof` on macOS, `/proc` on Linux).
-   A running monitor keeps this link after the end. A Codex with a terminal and
-   without such a parent is yours, so the second way is not used.
-2. **Without a process link**, for example with `--once` after the end. A shell
-   call in a Claude Code transcript must run `codex exec` directly, in the folder
-   of the thread, at most five seconds before the thread started. If a call of
-   another project also fits, or more threads than calls fit, the thread has no
-   row.
+   A running monitor keeps this link after the end, also if the parents end
+   first. If the process has no such parent, or holds the logs of several
+   threads, the thread is not linked, and the second way is not used.
+2. **If no process was seen**, for example with `--once` after the end. A shell
+   call in a Claude Code transcript must fit, and no call of another project and
+   no other thread may fit too. The call must have a result and must not be
+   refused. It must run in the folder of the thread, at most five seconds before
+   the thread started. If a part of the transcripts was not read
+   (`부분 집계`), this way is off.
 
-So a `codex exec` inside a script has a row only if a monitor was open while it
-ran, or if you use `--once` during the run. The same is true if the folder is a
-shell variable, or if the command waited more than five seconds, for example for
-a permission, or used `codex exec resume`. A process that left its parents, for example with `nohup`, has only
-the second way. The monitor reads process names, not arguments or environment
-variables. It keeps the folders of these commands in memory, not the commands.
-`ps` and `lsof` have a limit of one second each. They run only for a thread that
-was not checked yet. If they fail, the other rows stay and the next refresh
-tries again.
+The second way knows only a simple command: `codex exec`, or `cd <folder>` and
+then `codex exec`, with `-C` or `--cd` if needed. Variables, `nohup` and
+`timeout` before `codex` are also possible. A command that does something else
+first, a script, a folder in a shell variable and `codex exec resume` have a row
+only if a monitor was open while they ran, or with `--once` during the run. A
+Codex that already lost its parents when the monitor first saw it, for example
+with `nohup`, looks like one that you started yourself, so it has no row.
+
+The monitor reads process names, not arguments or environment variables. It
+keeps the folder of such a command in memory, not the command. `ps` runs on each
+refresh. `lsof` runs only for a new process or a new turn. Each has a limit of
+one second. If one fails, the other rows stay and the next refresh tries again.
 
 An ended Claude Code session belongs to the folder in the session registry, or
 else to the folder where its transcript is, not to the last folder it used.

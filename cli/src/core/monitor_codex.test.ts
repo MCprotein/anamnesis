@@ -704,132 +704,283 @@ it.skipIf(!sqlite)("hides a hook start with a recorded end", async () => {
 	}
 });
 
+// Stands in for `ps`. The processes hold the logs open, as a running Codex does.
+function processTable() {
+	const registry = path.join(claude, "sessions");
+	const bin = path.join(tmp, "bin");
+	const base = 2 ** 29;
+	const rows = new Map<number, string>();
+	const children: ReturnType<typeof spawn>[] = [];
+	fs.mkdirSync(registry);
+	fs.mkdirSync(bin);
+	const script = (body: string) =>
+		fs.writeFileSync(path.join(bin, "ps"), "#!/bin/sh\n" + body + "\n", {
+			mode: 0o755,
+		});
+	const add = (pid: number, parent: number, seconds: number, name: string) => {
+		const [day, month, n, year, clock] = new Date(now - seconds * 1000)
+			.toString()
+			.split(" ") as [string, string, string, string, string];
+		const date = [day, month, String(Number(n)).padStart(2), clock, year];
+		rows.set(pid, [pid, parent, date.join(" "), name].join(" "));
+		fs.writeFileSync(
+			path.join(bin, "table"),
+			[...rows.values(), ""].join("\n"),
+		);
+		script(`cat '${path.join(bin, "table")}'`);
+	};
+	vi.stubEnv("PATH", bin + path.delimiter + process.env.PATH);
+	return {
+		fail: () => script("exit 1"),
+		// A Claude Code process, whose record can be from an earlier process.
+		claude: (n: number, sessionId: string, recorded = 900) => {
+			const pid = base + n;
+			add(pid, 1, 900, "claude");
+			fs.writeFileSync(
+				path.join(registry, pid + ".json"),
+				JSON.stringify({ pid, sessionId, startedAt: now - recorded * 1000 }),
+			);
+			return pid;
+		},
+		codex: (parent: number, ids: string[], seconds = 30) => {
+			const files = ids.map((id) =>
+				fs.openSync(path.join(home, id + ".jsonl"), "a"),
+			);
+			const child = spawn("sleep", ["60"], { stdio: ["ignore", ...files] });
+			for (const fd of files) fs.closeSync(fd);
+			children.push(child);
+			const shell = base + 100 + children.length;
+			add(shell, parent, seconds, "/bin/zsh");
+			add(child.pid!, shell, seconds, "/opt/my tools/codex");
+			return {
+				orphan: () => add(child.pid!, 1, seconds, "/opt/my tools/codex"),
+				end: () => {
+					child.kill();
+					rows.delete(child.pid!);
+					add(shell, parent, seconds, "/bin/zsh");
+				},
+			};
+		},
+		stop: () => {
+			for (const child of children) child.kill();
+			vi.unstubAllEnvs();
+		},
+	};
+}
+const direct = (seconds: number) => ({
+	sessions: ["mine"],
+	at: now - seconds * 1000,
+	folder: "/work/other",
+	ran: true,
+});
+const rowsWith = async (calls: ReturnType<typeof direct>[] = []) =>
+	names(
+		codexActivity(
+			await codexRecords(claude, home, now),
+			[root],
+			["mine"],
+			now,
+			calls,
+		).groups,
+	).sort();
+// `lsof` has a time limit, and a busy machine can exceed it.
+const soon = (check: () => Promise<void>) =>
+	vi.waitFor(check, { timeout: 20000, interval: 50 });
+const elsewhere = { cwd: "/work/other", source: "exec" };
+const working = () => [event("task_started", 30)];
+
 it.skipIf(!sqlite || process.platform === "win32")(
 	"shows codex exec of a project session in another folder",
 	async () => {
-		const other = { cwd: "/work/other", source: "exec" };
-		const open = [event("task_started", 30)];
-		const ids = ["x-mine", "x-far", "x-user", "x-old", "x-job", "x-two"];
+		const lines = working();
+		const ids = ["p-mine", "p-far", "p-user", "p-old", "p-job", "p-two"];
 		db([
-			...ids.map((id) => ({ id, ...other, created: 30, lines: open })),
+			...ids.map((id) => ({ id, ...elsewhere, created: 30, lines })),
+			{ id: "p-two2", ...elsewhere, created: 30, lines },
+			{ id: "p-kid", parent: "p-mine", name: "kid", lines },
 			// It ended before the monitor started, and a call names it.
 			{
-				id: "x-done",
-				...other,
+				id: "p-done",
+				...elsewhere,
 				created: 300,
 				lines: [event("task_started", 300), event("task_complete", 100)],
 			},
-			// `codex exec resume` continues an old thread of the CLI.
-			{
-				id: "x-again",
-				...other,
-				source: "cli",
-				created: 9000,
-				lines: [event("task_complete", 8000), ...open],
-			},
-			// One process holds the logs of two threads.
-			{ id: "x-two2", ...other, created: 30, lines: open },
 		]);
-		ids.push("x-again");
-		job("task-exec00", { threadId: "x-job", pid: process.pid });
-		const at = (seconds: number) =>
-			new Date(now - seconds * 1000).toString().split(" GMT")[0]!;
-		const registry = path.join(claude, "sessions");
-		fs.mkdirSync(registry);
-		const session = (pid: number, sessionId: string, started: number) =>
-			fs.writeFileSync(
-				path.join(registry, pid + ".json"),
-				JSON.stringify({ pid, sessionId, startedAt: now - started * 1000 }),
-			);
-		const base = 2 ** 29;
-		session(base + 1, "mine", 900);
-		session(base + 2, "far", 900);
-		// Its process ID now belongs to a later process.
-		session(base + 3, "mine", 9000);
-		const parents: Record<string, number> = {
-			"x-mine": base + 1,
-			"x-far": base + 2,
-			"x-user": 1,
-			"x-old": base + 3,
-			"x-job": base + 1,
-			"x-two": base + 1,
-			"x-again": base + 1,
-		};
-		// These processes hold the logs open, as a running Codex does.
-		const held = ids.map((id) => {
-			const fd = fs.openSync(path.join(home, id + ".jsonl"), "a");
-			const more = fs.openSync(
-				path.join(home, (id === "x-two" ? "x-two2" : id) + ".jsonl"),
-				"a",
-			);
-			const child = spawn("sleep", ["60"], { stdio: ["ignore", fd, more] });
-			fs.closeSync(fd);
-			fs.closeSync(more);
-			return { id, child };
-		});
-		const date = (seconds: number) => {
-			const [day, month, n, year, clock] = at(seconds).split(" ");
-			return [day, month, String(Number(n)).padStart(2), clock, year].join(" ");
-		};
-		const table = [
-			...[1, 2, 3].map((n) => `${base + n} 1 ${date(900)} ttys001 claude`),
-			...held.flatMap(({ id, child }, n) => [
-				`${base + 10 + n} ${parents[id]} ${date(30)} ?? /bin/zsh`,
-				`${child.pid} ${base + 10 + n} ${date(30)} ${id === "x-user" ? "ttys002" : "??"} /opt/my tools/codex`,
-			]),
-		];
-		const bin = path.join(tmp, "bin");
-		fs.mkdirSync(bin);
-		fs.writeFileSync(path.join(bin, "table"), table.join("\n") + "\n");
-		const ps = (body: string) =>
-			fs.writeFileSync(path.join(bin, "ps"), "#!/bin/sh\n" + body + "\n", {
-				mode: 0o755,
-			});
-		const calls = [
-			{ sessions: ["mine"], at: now - 300000, folders: ["/work/other"] },
-		];
-		const rows = async () =>
-			names(
-				codexActivity(
-					await codexRecords(claude, home, now),
-					[root],
-					["mine"],
-					now,
-					calls,
-				).groups,
-			).sort();
-		const known = [
-			"[완료] Codex · exec 실행 x-done",
-			"[작업중] Codex · 플러그인 작업 exec00",
-		].sort();
-		const again = "[작업중] Codex · CLI 세션 -again";
-		const linked = [
-			...known,
-			"[작업중] Codex · exec 실행 x-mine",
-			again,
-		].sort();
-		vi.stubEnv("PATH", bin + path.delimiter + process.env.PATH);
+		job("task-exec00", { threadId: "p-job", pid: process.pid });
+		const table = processTable();
 		try {
+			const mine = table.claude(1, "mine");
+			const far = table.claude(2, "far");
+			// Its process ID now belongs to a later process.
+			const old = table.claude(3, "mine", 9000);
+			table.codex(far, ["p-far"]);
+			table.codex(1, ["p-user"]);
+			table.codex(old, ["p-old"]);
+			table.codex(mine, ["p-job"]);
+			// One process holds the logs of two threads.
+			table.codex(mine, ["p-two", "p-two2"]);
+			const calls = [direct(300)];
+			const known = [
+				"[완료] Codex · exec 실행 p-done",
+				"[작업중] Codex · 플러그인 작업 exec00",
+			];
 			// Without the process table the other rows stay.
-			ps("exit 1");
-			expect(await rows()).toEqual(known);
-			ps(`cat '${path.join(bin, "table")}'`);
-			await vi.waitFor(async () => expect(await rows()).toEqual(linked), {
-				timeout: 20000,
-				interval: 50,
-			});
-			// The link stays after the end, when the parents are gone.
-			for (const { child } of held) child.kill();
-			ps("exit 1");
+			table.fail();
+			expect(await rowsWith(calls)).toEqual([...known].sort());
+			table.codex(mine, ["p-mine", "p-kid"]);
+			const linked = [
+				...known,
+				"[작업중] Codex · exec 실행 p-mine",
+				"└ [작업중] Codex · kid",
+			].sort();
+			await soon(async () => expect(await rowsWith(calls)).toEqual(linked));
+			// The link stays when `ps` fails.
+			table.fail();
+			expect(await rowsWith(calls)).toEqual(linked);
+		} finally {
+			table.stop();
+		}
+	},
+);
+
+it.skipIf(!sqlite || process.platform === "win32")(
+	"does not give a codex of another origin to a call",
+	async () => {
+		db([
+			{ id: "o-user", ...elsewhere, created: 30, lines: working() },
+			{ id: "o-kept", ...elsewhere, created: 60, lines: working() },
+		]);
+		const table = processTable();
+		try {
+			const mine = table.claude(1, "mine");
+			// Both have a call that fits. One process is not from Claude Code.
+			const calls = [direct(30), direct(60)];
+			const kept = ["[작업중] Codex · exec 실행 o-kept"];
+			table.codex(1, ["o-user"]);
+			const own = table.codex(mine, ["o-kept"], 60);
+			await soon(async () => expect(await rowsWith(calls)).toEqual(kept));
+			// The parents end first, and then Codex.
+			own.orphan();
+			expect(await rowsWith(calls)).toEqual(kept);
+			own.end();
 			fs.appendFileSync(
-				path.join(home, "x-mine.jsonl"),
-				JSON.stringify(event("task_complete", 1)) + "\n",
+				path.join(home, "o-kept.jsonl"),
+				JSON.stringify(event("task_complete", 20)) + "\n",
 			);
-			expect(await rows()).toEqual(
-				[...known, again, "[완료] Codex · exec 실행 x-mine"].sort(),
+			const done = ["[완료] Codex · exec 실행 o-kept"];
+			expect(await rowsWith(calls)).toEqual(done);
+			// The user resumes the thread in a terminal.
+			fs.appendFileSync(
+				path.join(home, "o-kept.jsonl"),
+				JSON.stringify(event("task_started", 5)) + "\n",
+			);
+			table.codex(1, ["o-kept"], 6);
+			await soon(async () => expect(await rowsWith(calls)).toEqual([]));
+		} finally {
+			table.stop();
+		}
+	},
+);
+
+it.skipIf(!sqlite || process.platform === "win32")(
+	"does not use a call while the process of a turn is not known",
+	async () => {
+		db([{ id: "f-open", ...elsewhere, created: 30, lines: working() }]);
+		const table = processTable();
+		try {
+			table.fail();
+			expect(await rowsWith([direct(30)])).toEqual([]);
+			// No Codex process has the log open.
+			table.claude(1, "mine");
+			await soon(async () =>
+				expect(await rowsWith([direct(30)])).toEqual([
+					"[작업중] Codex · exec 실행 f-open",
+				]),
 			);
 		} finally {
-			for (const { child } of held) child.kill();
+			table.stop();
+		}
+	},
+);
+
+it.skipIf(!sqlite || process.platform === "win32")(
+	"shows a resumed thread before its new turn is in the log",
+	async () => {
+		db([
+			{
+				id: "r-again",
+				...elsewhere,
+				source: "cli",
+				created: 9000,
+				lines: [event("task_started", 8100), event("task_complete", 8000)],
+			},
+		]);
+		const table = processTable();
+		try {
+			const run = table.codex(table.claude(1, "mine"), ["r-again"]);
+			const row = "Codex · CLI 세션 -again";
+			await soon(async () =>
+				expect(await rowsWith()).toEqual(["[작업중] " + row]),
+			);
+			const { groups } = codexActivity(
+				await codexRecords(claude, home, now),
+				[root],
+				["mine"],
+				now,
+			);
+			expect(groups[0]!.lines[0]).toMatch(/진행 \(3[01]s\)/);
+			fs.appendFileSync(
+				path.join(home, "r-again.jsonl"),
+				[event("task_started", 25), event("task_complete", 3)]
+					.map((l) => JSON.stringify(l) + "\n")
+					.join(""),
+			);
+			run.end();
+			expect(await rowsWith()).toEqual(["[완료] " + row]);
+		} finally {
+			table.stop();
+		}
+	},
+);
+
+it.skipIf(!sqlite)(
+	"does not trust calls when a part of the records is missing",
+	async () => {
+		const project = fs.realpathSync(fs.mkdtempSync(path.join(tmp, "app-")));
+		vi.stubEnv("ORCA_CLI_COMMAND", path.join(tmp, "missing"));
+		vi.stubEnv("CODEX_HOME", home);
+		try {
+			db([
+				{
+					id: "s-done",
+					...elsewhere,
+					created: 60,
+					lines: [event("task_started", 60), event("task_complete", 30)],
+				},
+			]);
+			const none = { live: [], waiting: 0, unknown: 0, total: 0, ended: [] };
+			const shown = async (partial: boolean) => {
+				const usage = {
+					partial,
+					sessionIds: ["mine"],
+					codexCalls: [direct(60)],
+					sessions: none,
+					agents: none,
+					shells: none,
+				} as unknown as ClaudeUsage;
+				const { sub } = await snapshot(
+					project,
+					new Map(),
+					undefined,
+					undefined,
+					async () => usage,
+					claude,
+				);
+				return sub.some((l) => l.includes("s-done"));
+			};
+			expect(await shown(false)).toBe(true);
+			expect(await shown(true)).toBe(false);
+		} finally {
 			vi.unstubAllEnvs();
 		}
 	},

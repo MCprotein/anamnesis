@@ -6,8 +6,10 @@ import { promisify } from "node:util";
 import { clean, duration, working } from "./claude_usage.js";
 import {
 	type CodexCall,
+	type ExecLink,
 	execLinks,
 	execThreads,
+	processes,
 } from "./monitor_codex_exec.js";
 import { activityTime, agentId } from "./monitor_events.js";
 
@@ -92,7 +94,7 @@ export type CodexRecords = {
 	threads: Thread[];
 	jobs: Job[];
 	// The Claude Code session whose process started a thread.
-	links: Map<string, string>;
+	links: Map<string, ExecLink>;
 };
 // One root thread and its subagents. The lines stay together on the screen.
 // The IDs are those of the hook rows of the same subagents.
@@ -310,33 +312,33 @@ export async function codexRecords(
 	const homes = claudeHome ? claudeHomes(claudeHome) : [];
 	const found = readJobs(homes, now);
 	const ids = found.flatMap((j) => j.thread ?? []);
+	const table = homes.length ? processes() : undefined;
+	// A failure is handled later.
+	table?.catch(() => {});
 	const [jobs, threads] = await Promise.all([
 		checkProcesses(found),
 		readThreads(home, ids).catch(() => undefined),
 	]);
-	const jobThreads = new Set(ids);
+	const helper = (t: Thread) => !!t.parent || t.source.startsWith('{"subagent');
 	const links =
-		homes.length && threads
-		? await execLinks(
-				homes,
-				threads
-					// `codex exec resume` can continue a thread of another source.
-					.filter(
-						(t) =>
-							!t.parent &&
-							!t.source.startsWith('{"subagent') &&
-							t.originator !== "Claude Code" &&
-							!jobThreads.has(t.id),
-					)
-					.map((t) => {
+		table && threads
+			? await execLinks(
+					homes,
+					threads.map((t) => {
+						if (helper(t)) return { ...t, sub: true };
 						const turn = lastTurn(t.rollout);
 						// Empty: the log has no turn yet. Not defined: the turn ended.
 						const key = turn?.open ? String(turn.started) : "";
 						return { ...t, key: turn?.open === false ? undefined : key };
 					}),
-				now,
-			)
-		: new Map<string, string>();
+					now,
+					table,
+				)
+			: new Map<string, ExecLink>();
+	// The record of a plugin job already names its session.
+	for (const t of threads ?? [])
+		if (ids.includes(t.id) || t.originator === "Claude Code")
+			links.delete(t.id);
 	return { available: !!threads, jobs, threads: threads ?? [], links };
 }
 
@@ -572,7 +574,16 @@ export function codexActivity(
 		if (t.source.startsWith('{"subagent')) continue;
 		if (!inside(t.cwd) && !linked(job) && !started.has(t.id)) continue;
 		if (job) used.add(job.id);
-		const turn = lastTurn(t.rollout);
+		const link = job ? undefined : records.links.get(t.id);
+		let turn = lastTurn(t.rollout);
+		// `codex exec resume` runs, but its turn is not in the log yet.
+		if (
+			link?.session &&
+			link.running &&
+			turn?.open === false &&
+			(turn.at ?? turn.seen) < link.start
+		)
+			turn = { open: true, aborted: false, seen: link.start };
 		const own = judge(now, turn, job);
 		const kids = (children.get(t.id) ?? [])
 			.map((child) => {
@@ -605,8 +616,11 @@ export function codexActivity(
 						: t.source === "exec"
 							? "exec 실행 "
 							: "앱 세션 ") + clean(t.id.slice(-6));
+		const created = t.created * 1000;
+		const resumed = link?.session && created < link.start - slack;
+		const start = job?.start ?? (resumed ? link.start : created);
 		const ends = [own.end, ...kids.map((k) => k.status.end)];
-		const lines = [line(own, kind, job?.start ?? t.created * 1000, t.cwd, t)];
+		const lines = [line(own, kind, start, t.cwd, t)];
 		const ids: string[] = [];
 		let ended = 0;
 		for (const { child, status } of kids) {
