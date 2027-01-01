@@ -723,7 +723,8 @@ function stagePromptAtBoundary(
 				? agentfile.settings?.work_prompt_capture
 				: undefined,
 		);
-		if (!policy.enabled) return { status: "disabled" };
+		// comment: a hook that did not authorize capture sends an empty prompt.
+		if (!policy.enabled || boundary.prompt === "") return { status: "disabled" };
 		const body = Buffer.from(boundary.prompt, "utf8");
 		const stage = (boundaryId: string) =>
 			stageWorkPrompt({

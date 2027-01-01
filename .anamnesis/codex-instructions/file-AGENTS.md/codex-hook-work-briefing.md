@@ -449,7 +449,8 @@ function sanitizedPromptInput(payload) {
   );
 }
 
-function capturePolicyIsValid(executable, projectRoot) {
+// comment: the probe exits 0 for every policy, so another exit means a broken or too old CLI.
+function probeCapturePolicy(executable, projectRoot) {
   const result = spawnSync(
     executable,
     ["work", "hook-policy-probe", "--project-root", projectRoot],
@@ -461,17 +462,21 @@ function capturePolicyIsValid(executable, projectRoot) {
       timeout: 10_000,
     },
   );
-  if (result.error || result.status !== 0) return false;
+  if (result.error || result.status !== 0) {
+    return { enabled: false, failed: true };
+  }
   try {
     const output = safeObject(
       JSON.parse(Buffer.isBuffer(result.stdout) ? result.stdout.toString("utf8") : ""),
     );
-    return (
-      output.schema_version === "anamnesis.work-prompt-policy-probe.v1" &&
-      output.capture_enabled === true
-    );
+    return {
+      enabled:
+        output.schema_version === "anamnesis.work-prompt-policy-probe.v1" &&
+        output.capture_enabled === true,
+      failed: false,
+    };
   } catch {
-    return false;
+    return { enabled: false, failed: false };
   }
 }
 
@@ -521,9 +526,16 @@ function writeOutput(stdout) {
   if (stdout.length > 0) process.stdout.write(stdout);
 }
 
-function failOpen(reason = "") {
+// comment: stderr of a hook that exits 0 is not a user message; systemMessage is.
+const CLI_FAILURE_NOTICE =
+  "[anamnesis] Work prompt hook skipped: the anamnesis command failed. Run `anamnesis --version`; reinstall or update the CLI if it fails or is old.";
+
+function failOpen(reason = "", notice = "") {
   if (reason) {
     process.stderr.write(`[anamnesis] Work prompt hook skipped: ${reason}.\n`);
+  }
+  if (notice) {
+    process.stdout.write(`${JSON.stringify({ systemMessage: notice })}\n`);
   }
 }
 
@@ -573,8 +585,15 @@ async function main() {
     failOpen("executable unavailable");
     return;
   }
-  const captureAuthorized =
-    policy.capture && capturePolicyIsValid(executable, projectRoot);
+  const probe = policy.capture
+    ? probeCapturePolicy(executable, projectRoot)
+    : { enabled: false, failed: false };
+  // comment: without a policy the Work command would store the emptied prompt as the user's.
+  if (probe.failed) {
+    failOpen("command failed", CLI_FAILURE_NOTICE);
+    return;
+  }
+  const captureAuthorized = probe.enabled;
   if (!captureAuthorized && !policy.reconciliation && !cursorExists) {
     failOpen();
     return;
@@ -592,7 +611,7 @@ async function main() {
     },
   );
   if (result.error || result.status !== 0) {
-    failOpen("command failed");
+    failOpen("command failed", CLI_FAILURE_NOTICE);
     return;
   }
   writeOutput(Buffer.isBuffer(result.stdout) ? result.stdout : Buffer.alloc(0));

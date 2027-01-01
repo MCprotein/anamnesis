@@ -898,7 +898,9 @@ describe("executableHookRenderer (claude-code)", () => {
     });
 
     expect(result.status).toBe(0);
-    expect(result.stdout).toBe("");
+    expect(Object.keys(JSON.parse(result.stdout))).toEqual(["systemMessage"]);
+    expect(result.stdout).toContain("anamnesis command failed");
+    expect(result.stdout).not.toContain("claude private failure sentinel");
     expect(result.stderr).toContain("command failed");
     expect(result.stderr).not.toContain("child failure detail");
     expect(result.stderr).not.toContain("claude private failure sentinel");

@@ -12,6 +12,13 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+### Fixed
+
+- The `UserPromptSubmit` hooks for Claude Code and Codex tell the user when the `anamnesis` command does not run, for example after a Node version change. Before, the hook skipped the prompt without a visible reason. Run `anamnesis apply --allow-exec-adapters` to update the hooks (base 43).
+  - The message names the check to do: `anamnesis --version`. It has no prompt text and no output of the command. The prompt itself continues as before.
+  - If the policy check fails, the hook does not run the Work command. Before, with `reconciliation` on, it could store an empty text as the user prompt. The CLI also no longer stores an empty prompt.
+  - There is no message if the hook has no Work command to run (capture and `reconciliation` are off and the session has no linked Work), or if no `anamnesis` command is on `PATH`. A version manager that removes the command from `PATH` is in this group.
+
 ## [1.40.4] — 2026-12-26
 
 ### Fixed

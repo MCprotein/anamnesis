@@ -208,6 +208,24 @@ describe("foreground Work UserPromptSubmit hook", () => {
 		expect(staged?.record.fidelity).toBe("client_exact");
 	});
 
+	it.each(["codex", "claude-code"] as const)(
+		"does not stage the empty prompt that a %s hook sends without capture authority",
+		(client) => {
+			const root = projectRoot("frequent", "off", true);
+			const payload = client === "codex" ? codexPayload : claudePayload;
+			const result = handleWorkUserPromptSubmit({
+				project_root: root,
+				client,
+				payload: payload("empty-session", "empty-turn", ""),
+				now: "2026-08-14T00:00:00.000Z",
+			});
+			expect(result.context ?? "").not.toContain("Stage token");
+			expect(
+				fs.existsSync(path.join(root, ".anamnesis/work-prompt-stage")),
+			).toBe(false);
+		},
+	);
+
 	it("does not report a failed capture when Claude reuses a classified prompt_id", () => {
 		const root = projectRoot("off", "off", true);
 		const state = resolveWorkStateRoot(root);
