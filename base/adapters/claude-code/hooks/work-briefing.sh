@@ -438,7 +438,8 @@ function sanitizedPromptInput(payload) {
   );
 }
 
-function capturePolicyIsValid(executable, projectRoot) {
+// comment: the probe exits 0 for every policy, so another exit means that the CLI did not run.
+function probeCapturePolicy(executable, projectRoot) {
   const result = spawnSync(
     executable,
     ["work", "hook-policy-probe", "--project-root", projectRoot],
@@ -450,17 +451,21 @@ function capturePolicyIsValid(executable, projectRoot) {
       timeout: 10_000,
     },
   );
-  if (result.error || result.status !== 0) return false;
+  if (result.error || result.status !== 0) {
+    return { enabled: false, failed: true };
+  }
   try {
     const output = safeObject(
       JSON.parse(Buffer.isBuffer(result.stdout) ? result.stdout.toString("utf8") : ""),
     );
-    return (
-      output.schema_version === "anamnesis.work-prompt-policy-probe.v1" &&
-      output.capture_enabled === true
-    );
+    return {
+      enabled:
+        output.schema_version === "anamnesis.work-prompt-policy-probe.v1" &&
+        output.capture_enabled === true,
+      failed: false,
+    };
   } catch {
-    return false;
+    return { enabled: false, failed: false };
   }
 }
 
@@ -510,9 +515,16 @@ function writeOutput(stdout) {
   if (stdout.length > 0) process.stdout.write(stdout);
 }
 
-function failOpen(reason = "") {
+// comment: neither client shows stderr of a hook that exits 0; systemMessage reaches the user.
+const CLI_FAILURE_NOTICE =
+  "[anamnesis] Work prompt hook skipped: the anamnesis command failed. Run `anamnesis --version` to check the installation.";
+
+function failOpen(reason = "", notice = "") {
   if (reason) {
     process.stderr.write(`[anamnesis] Work prompt hook skipped: ${reason}.\n`);
+  }
+  if (notice) {
+    process.stdout.write(`${JSON.stringify({ systemMessage: notice })}\n`);
   }
 }
 
@@ -562,10 +574,13 @@ async function main() {
     failOpen("executable unavailable");
     return;
   }
-  const captureAuthorized =
-    policy.capture && capturePolicyIsValid(executable, projectRoot);
+  const probe = policy.capture
+    ? probeCapturePolicy(executable, projectRoot)
+    : { enabled: false, failed: false };
+  const captureAuthorized = probe.enabled;
   if (!captureAuthorized && !policy.reconciliation && !cursorExists) {
-    failOpen();
+    if (probe.failed) failOpen("command failed", CLI_FAILURE_NOTICE);
+    else failOpen();
     return;
   }
   const result = spawnSync(
@@ -581,7 +596,7 @@ async function main() {
     },
   );
   if (result.error || result.status !== 0) {
-    failOpen("command failed");
+    failOpen("command failed", CLI_FAILURE_NOTICE);
     return;
   }
   writeOutput(Buffer.isBuffer(result.stdout) ? result.stdout : Buffer.alloc(0));

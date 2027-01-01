@@ -12,6 +12,18 @@ Install globally:
 npm install -g @mcprotein/anamnesis
 ```
 
+A version manager such as mise keeps global npm packages per Node version. A
+new default Node version then has no `anamnesis` command. With mise, register
+the CLI as its own tool, before the `node` line in
+`~/.config/mise/config.toml`, and update it with
+`mise upgrade npm:@mcprotein/anamnesis`:
+
+```toml
+[tools]
+"npm:@mcprotein/anamnesis" = "latest"
+node = "latest"
+```
+
 Or preview without a global install:
 
 ```bash

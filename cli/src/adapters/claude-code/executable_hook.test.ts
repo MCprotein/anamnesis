@@ -898,10 +898,56 @@ describe("executableHookRenderer (claude-code)", () => {
     });
 
     expect(result.status).toBe(0);
-    expect(result.stdout).toBe("");
+    expect(Object.keys(JSON.parse(result.stdout))).toEqual(["systemMessage"]);
+    expect(result.stdout).toContain("anamnesis command failed");
+    expect(result.stdout).not.toContain("claude private failure sentinel");
     expect(result.stderr).toContain("command failed");
     expect(result.stderr).not.toContain("child failure detail");
     expect(result.stderr).not.toContain("claude private failure sentinel");
+  });
+
+  it.each([
+    ["cannot run", "process.exit(1);", true],
+    ["says capture is off", DISABLE_CAPTURE_POLICY_PROBE, false],
+  ])("tells the user only when the CLI did not run: the probe %s", (_name, body, notice) => {
+    const projectRoot = tmpDir();
+    const shimPath = path.join(projectRoot, "anamnesis-shim.mjs");
+    fs.writeFileSync(
+      path.join(projectRoot, "Agentfile"),
+      claudeAgentfile("work_prompt_capture:\n  preset: bounded"),
+    );
+    fs.writeFileSync(shimPath, `#!${process.execPath}\n${body}\n`);
+    fs.chmodSync(shimPath, 0o755);
+
+    const result = spawnSync(
+      "bash",
+      [repoPath("base/adapters/claude-code/hooks/work-briefing.sh")],
+      {
+        cwd: projectRoot,
+        env: {
+          ...process.env,
+          ANAMNESIS_BIN: shimPath,
+          ANAMNESIS_NODE: process.execPath,
+          CLAUDE_PROJECT_DIR: projectRoot,
+        },
+        input: `${JSON.stringify({
+          cwd: projectRoot,
+          session_id: "probe-session",
+          prompt_id: "probe-prompt",
+          prompt: "private probe sentinel",
+        })}\n`,
+        encoding: "utf8",
+      },
+    );
+
+    expect(result.status).toBe(0);
+    if (notice) {
+      expect(JSON.parse(result.stdout).systemMessage).toContain("anamnesis --version");
+      expect(result.stdout).not.toContain("private probe sentinel");
+    } else {
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toBe("");
+    }
   });
 
   it("does not start the Work CLI for a clear default-off unlinked Claude prompt", () => {
