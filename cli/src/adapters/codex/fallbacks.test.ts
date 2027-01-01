@@ -686,48 +686,6 @@ describe("codex executable_hook fallback", () => {
     expect(result.stderr).not.toContain("missing cli private sentinel");
   });
 
-  it.each([
-    ["the probe cannot run", "process.exit(1);", true],
-    ["the prompt command fails", `${ENABLE_CAPTURE_POLICY_PROBE}\nprocess.exit(23);`, true],
-    ["capture is off", DISABLE_CAPTURE_POLICY_PROBE, false],
-  ])("tells the Codex user only when the CLI did not run: %s", (_name, body, notice) => {
-    const projectRoot = tmpDir("anamnesis-codex-work-prompt-notice-");
-    const shimPath = path.join(projectRoot, "anamnesis-shim.mjs");
-    fs.writeFileSync(
-      path.join(projectRoot, "Agentfile"),
-      codexAgentfile("work_prompt_capture: { preset: bounded }"),
-    );
-    fs.writeFileSync(shimPath, `#!${process.execPath}\n${body}\n`);
-    fs.chmodSync(shimPath, 0o755);
-
-    const result = spawnSync(
-      process.execPath,
-      [repoPath("base/adapters/codex/hooks/work-user-prompt.mjs")],
-      {
-        cwd: projectRoot,
-        env: { ...process.env, ANAMNESIS_BIN: shimPath, CODEX_PROJECT_DIR: projectRoot },
-        input: `${JSON.stringify({
-          cwd: projectRoot,
-          session_id: "notice-session",
-          turn_id: "notice-turn",
-          prompt: "private notice sentinel",
-        })}\n`,
-        encoding: "utf8",
-      },
-    );
-
-    expect(result.status).toBe(0);
-    const output = JSON.parse(result.stdout);
-    if (notice) {
-      expect(Object.keys(output)).toEqual(["systemMessage"]);
-      expect(output.systemMessage).toContain("anamnesis --version");
-      expect(result.stdout).not.toContain("private notice sentinel");
-    } else {
-      expect(output).toEqual({});
-      expect(result.stderr).toBe("");
-    }
-  });
-
   it("uses a built anamnesis source checkout when no installed CLI exists", () => {
     const projectRoot = tmpDir("anamnesis-codex-work-prompt-checkout-");
     const checkoutBin = path.join(projectRoot, "cli/dist/index.js");

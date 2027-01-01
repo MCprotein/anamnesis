@@ -26,7 +26,8 @@ The handler requires `session_id` plus Codex `turn_id`, or Claude Code
 invalid JSON, missing executables, and command failures are fail-open and do
 not inject a briefing. If the `anamnesis` command is found but fails, for
 example after a Node version change, the hook also returns a fixed
-`systemMessage` that tells the user to run `anamnesis --version`. Prompt text is decoded only from the documented string
+`systemMessage` that tells the user to run `anamnesis --version`. A failed
+policy check ends the hook, so it gives no briefing for that prompt. Prompt text is decoded only from the documented string
 field and is never logged, fingerprinted, or returned. When
 `settings.work_prompt_capture` is absent or `off`, it is not persisted. Fresh
 `init` projects explicitly configure `bounded`; omission preserves legacy off

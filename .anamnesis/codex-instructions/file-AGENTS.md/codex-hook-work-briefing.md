@@ -449,7 +449,7 @@ function sanitizedPromptInput(payload) {
   );
 }
 
-// comment: the probe exits 0 for every policy, so another exit means that the CLI did not run.
+// comment: the probe exits 0 for every policy, so another exit means a broken or too old CLI.
 function probeCapturePolicy(executable, projectRoot) {
   const result = spawnSync(
     executable,
@@ -526,9 +526,9 @@ function writeOutput(stdout) {
   if (stdout.length > 0) process.stdout.write(stdout);
 }
 
-// comment: neither client shows stderr of a hook that exits 0; systemMessage reaches the user.
+// comment: stderr of a hook that exits 0 is not a user message; systemMessage is.
 const CLI_FAILURE_NOTICE =
-  "[anamnesis] Work prompt hook skipped: the anamnesis command failed. Run `anamnesis --version` to check the installation.";
+  "[anamnesis] Work prompt hook skipped: the anamnesis command failed. Run `anamnesis --version`; reinstall or update the CLI if it fails or is old.";
 
 function failOpen(reason = "", notice = "") {
   if (reason) {
@@ -588,10 +588,14 @@ async function main() {
   const probe = policy.capture
     ? probeCapturePolicy(executable, projectRoot)
     : { enabled: false, failed: false };
+  // comment: without a policy the Work command would store the emptied prompt as the user's.
+  if (probe.failed) {
+    failOpen("command failed", CLI_FAILURE_NOTICE);
+    return;
+  }
   const captureAuthorized = probe.enabled;
   if (!captureAuthorized && !policy.reconciliation && !cursorExists) {
-    if (probe.failed) failOpen("command failed", CLI_FAILURE_NOTICE);
-    else failOpen();
+    failOpen();
     return;
   }
   const result = spawnSync(
