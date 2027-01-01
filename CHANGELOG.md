@@ -12,6 +12,8 @@ Older entries live in `docs/changelog/`:
 
 ## [Unreleased]
 
+## [1.40.5] — 2027-01-01
+
 ### Fixed
 
 - The `UserPromptSubmit` hooks for Claude Code and Codex tell the user when the `anamnesis` command does not run, for example after a Node version change. Before, the hook skipped the prompt without a visible reason. Run `anamnesis apply --allow-exec-adapters` to update the hooks (base 43).
