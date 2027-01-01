@@ -78,13 +78,16 @@ describe.each(CLIENTS)("%s prompt hook failure notice", (...client) => {
     expect(workRan).toBe(false);
   });
 
-  it("tells the user if the Work command fails", () => {
-    const { output, workRan } = runHook(client, [BOUNDED], policy(true), "process.exit(23);");
+  it.each([
+    ["capture", [BOUNDED]],
+    ["only reconciliation", [RECONCILE]],
+  ])("tells the user if the Work command fails with %s", (_name, settings) => {
+    const { output, workRan } = runHook(client, settings, policy(true), "process.exit(23);");
     expect(Object.keys(output)).toEqual(["systemMessage"]);
     expect(workRan).toBe(true);
   });
 
-  it("says nothing if capture is off", () => {
+  it("says nothing if capture and reconciliation are off", () => {
     expect(runHook(client, [BOUNDED], policy(false), "")).toEqual({ output: {}, workRan: false });
   });
 });
